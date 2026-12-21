@@ -1,0 +1,279 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
+import { fail, ok, type ActionState } from "@/lib/action-state";
+import {
+  cancelledEntryMessage,
+  paymentOutcomeNote,
+  planTeamRemoval,
+  promoteNextLeagueWaitlist,
+  promoteNextTournamentWaitlist,
+  removeTeamFromDrawOrSchedule,
+  settleCancelledEntryPayment,
+  teamRemovalBlockedMessage,
+} from "@/lib/registration-admin";
+import type { CurrentUser } from "@/lib/auth";
+
+async function loadTeam(teamId: string, user: CurrentUser) {
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    include: {
+      tournamentDivision: { include: { tournament: true } },
+      leagueDivision: { include: { league: true } },
+      tournamentReg: { include: { payment: true } },
+      leagueReg: { include: { payment: true } },
+      members: { include: { user: { select: { id: true, firstName: true, lastName: true, username: true, email: true } } } },
+    },
+  });
+  if (!team) throw new AppError("Team not found.");
+  if (team.tournamentDivision) {
+    await assertCanManageTournament(user, team.tournamentDivision.tournament);
+  } else if (team.leagueDivision) {
+    await assertCanManageLeague(user, team.leagueDivision.league);
+  } else {
+    throw new AppError("This team is not attached to a tournament or league division.");
+  }
+  return team;
+}
+
+function teamLockedMessage(team: Awaited<ReturnType<typeof loadTeam>>, verb: string) {
+  return team.leagueDivision
+    ? `This team already has scheduled or played matches. Reset the league schedule before ${verb}.`
+    : `This team is already in a draw. Reset the draw before ${verb}.`;
+}
+
+function backPath(team: Awaited<ReturnType<typeof loadTeam>>) {
+  if (team.tournamentDivision) return `/manage/tournaments/${team.tournamentDivision.tournamentId}/teams`;
+  return `/manage/leagues/${team.leagueDivision!.leagueId}/teams`;
+}
+
+async function teamHasLiveMatches(teamId: string) {
+  return prisma.match.count({
+    where: {
+      status: { not: "CANCELLED" },
+      OR: [{ teamAId: teamId }, { teamBId: teamId }, { winnerTeamId: teamId }],
+    },
+  });
+}
+
+export async function updateTeamAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const teamId = String(formData.get("teamId") || "");
+  const name = String(formData.get("name") || "").trim().slice(0, 60) || null;
+  const seedRaw = String(formData.get("seed") || "").trim();
+  const seed = seedRaw ? Number(seedRaw) : null;
+  let status = ["ACTIVE", "WAITLISTED", "WITHDRAWN", "DISQUALIFIED"].includes(String(formData.get("status"))) ? String(formData.get("status")) : "ACTIVE";
+  if (seed !== null && (!Number.isInteger(seed) || seed < 1 || seed > 256)) return fail("Seed must be a whole number between 1 and 256, or blank.");
+  try {
+    const team = await loadTeam(teamId, user);
+    // Waitlist status changes only through registration confirmation or promotion, never from this form.
+    if (team.status === "WAITLISTED" || status === "WAITLISTED") status = team.status;
+    const releasing = status !== team.status && status !== "ACTIVE";
+    const withRefund = formData.get("refund") === "on";
+    const kind = team.tournamentDivision ? "tournament" : "league";
+    const divisionId = (team.tournamentDivisionId || team.leagueDivisionId)!;
+    let removalMode: "none" | "rebuild" | "cancel" = "none";
+    if (releasing) {
+      const plan = await planTeamRemoval(kind, divisionId, teamId);
+      if (!plan.ok) return fail(teamRemovalBlockedMessage(plan.reason, "It cannot be withdrawn or disqualified."));
+      removalMode = plan.mode;
+    }
+
+    // A withdrawn or disqualified team releases its spot: cancel the linked entry with the same
+    // payment and notification rules as cancelling from the registrations page.
+    const reg = team.tournamentDivision ? team.tournamentReg : team.leagueReg;
+    const entryReleased = releasing && !!reg && !["CANCELLED", "WAITLISTED"].includes(reg.status);
+    const outcome = entryReleased && reg ? await settleCancelledEntryPayment(reg.payment, withRefund) : null;
+    const teamWord = status === "DISQUALIFIED" ? "disqualified" : "withdrawn";
+    const paymentNote = paymentOutcomeNote(outcome);
+    const ops: Prisma.PrismaPromise<unknown>[] = [
+      prisma.team.update({ where: { id: teamId }, data: { name: name || null, seed, status } }),
+    ];
+    if (entryReleased && reg) {
+      if (team.tournamentDivision) {
+        ops.push(
+          prisma.tournamentRegistration.update({ where: { teamId }, data: { status: "CANCELLED" } }),
+          prisma.notification.create({
+            data: {
+              userId: reg.userId, type: "REGISTRATION", title: "Entry cancelled",
+              body: `${team.tournamentDivision.tournament.name} · ${team.tournamentDivision.name}: your team was ${teamWord}, so your entry was cancelled${paymentNote}.`,
+              link: "/my-tournaments",
+            },
+          }),
+        );
+      } else if (team.leagueDivision) {
+        ops.push(
+          prisma.leagueRegistration.update({ where: { teamId }, data: { status: "CANCELLED" } }),
+          prisma.notification.create({
+            data: {
+              userId: reg.userId, type: "REGISTRATION", title: "League entry cancelled",
+              body: `${team.leagueDivision.league.name} · ${team.leagueDivision.name}: your team was ${teamWord}, so your entry was cancelled${paymentNote}.`,
+              link: "/my-leagues",
+            },
+          }),
+        );
+      }
+    }
+    await prisma.$transaction(ops);
+
+    const scheduleNote = releasing ? await removeTeamFromDrawOrSchedule(kind, divisionId, teamId, removalMode) : "";
+
+    let promotedId: string | null = null;
+    if (entryReleased) {
+      try {
+        promotedId = team.tournamentDivisionId
+          ? await promoteNextTournamentWaitlist(team.tournamentDivisionId)
+          : await promoteNextLeagueWaitlist(team.leagueDivisionId!);
+      } catch (error) {
+        console.error("updateTeamAction promote", error);
+      }
+    }
+    revalidatePath("/", "layout");
+    if (!releasing) return ok("Team saved.");
+    let message = status === "DISQUALIFIED" ? "Team disqualified." : "Team withdrawn.";
+    if (entryReleased) message += ` ${cancelledEntryMessage("Entry", outcome)}`;
+    if (promotedId) message += kind === "tournament" ? " The first waitlisted team was offered the spot." : " The next waitlisted team was offered the spot.";
+    return ok(`${message}${scheduleNote}`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("updateTeamAction", error);
+    return fail("Could not save the team.");
+  }
+}
+
+export async function addTeamMemberAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const teamId = String(formData.get("teamId") || "");
+  const query = String(formData.get("member") || "").trim().toLowerCase().replace(/^@/, "");
+  const requestedRole = ["CAPTAIN", "PARTNER", "PLAYER"].includes(String(formData.get("role"))) ? String(formData.get("role")) : "PLAYER";
+  if (!query) return fail("Enter the player's username or email.");
+  try {
+    const team = await loadTeam(teamId, user);
+    const division = team.tournamentDivision || team.leagueDivision;
+    if (!division) throw new AppError("Team division not found.");
+    if (team.members.length >= division.teamSize) {
+      return fail(`This team is already full (${division.teamSize} player${division.teamSize === 1 ? "" : "s"}). Remove a player first.`);
+    }
+    const player = await prisma.user.findFirst({
+      where: { isActive: true, OR: [{ username: query }, { email: query }] },
+      select: { id: true, firstName: true, lastName: true, username: true },
+    });
+    if (!player) return fail("No active player account matches that username or email. Ask them to sign up first.");
+    if (team.members.some((m) => m.userId === player.id)) return fail("That player is already on this team.");
+
+    const duplicate = await prisma.teamMember.findFirst({
+      where: {
+        userId: player.id,
+        team: team.tournamentDivisionId
+          ? { tournamentDivisionId: team.tournamentDivisionId, status: { not: "WITHDRAWN" } }
+          : { leagueDivisionId: team.leagueDivisionId!, status: { not: "WITHDRAWN" } },
+      },
+      include: { team: { select: { name: true } } },
+    });
+    if (duplicate) {
+      return fail(`That player is already on another team in this division${duplicate.team.name ? ` (${duplicate.team.name})` : ""}. A player can only play for one team per division.`);
+    }
+
+    const legacyReg = team.tournamentDivisionId
+      ? await prisma.tournamentRegistration.findUnique({ where: { divisionId_userId: { divisionId: team.tournamentDivisionId, userId: player.id } } })
+      : await prisma.leagueRegistration.findUnique({ where: { divisionId_userId: { divisionId: team.leagueDivisionId!, userId: player.id } } });
+    if (legacyReg) return fail("That player already has their own entry in this division.");
+
+    const role = team.members.length === 0 ? "CAPTAIN" : requestedRole === "CAPTAIN" ? "CAPTAIN" : requestedRole;
+    await prisma.teamMember.create({ data: { teamId, userId: player.id, role } });
+
+    if (!team.captainId || role === "CAPTAIN") {
+      await prisma.team.update({ where: { id: teamId }, data: { captainId: player.id } });
+    }
+    if (team.members.length + 1 >= division.teamSize) {
+      if (team.tournamentDivisionId) {
+        await prisma.tournamentRegistration.updateMany({
+          where: { teamId, notes: { in: ["Looking for a partner", "Roster to be completed", "Added by organizer"] } },
+          data: { notes: null },
+        });
+      } else {
+        await prisma.leagueRegistration.updateMany({
+          where: { teamId, notes: { in: ["Roster to be completed", "Added by organizer"] } },
+          data: { notes: null },
+        });
+      }
+    }
+    await prisma.notification.create({
+      data: {
+        userId: player.id,
+        type: "CLUB",
+        title: "You were added to a team",
+        body: team.tournamentDivision
+          ? `You joined ${team.name || "a team"} in ${team.tournamentDivision.tournament.name} · ${team.tournamentDivision.name}.`
+          : `You joined ${team.name || "a team"} in ${team.leagueDivision!.league.name} · ${team.leagueDivision!.name}.`,
+        link: team.tournamentDivision ? "/my-tournaments" : "/my-leagues",
+      },
+    });
+    revalidatePath("/", "layout");
+    return ok(`${player.firstName} ${player.lastName} added to the team.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("addTeamMemberAction", error);
+    return fail("Could not add that player to the team.");
+  }
+}
+
+export async function removeTeamMemberAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const teamId = String(formData.get("teamId") || "");
+  const memberId = String(formData.get("memberId") || "");
+  try {
+    const team = await loadTeam(teamId, user);
+    const member = team.members.find((m) => m.id === memberId);
+    if (!member) return fail("That player is not on this team.");
+    if (team.members.length <= 1) return fail("A team must keep at least one player. Withdraw the whole team instead.");
+    if (await teamHasLiveMatches(teamId)) return fail(teamLockedMessage(team, "changing its roster"));
+
+    await prisma.teamMember.delete({ where: { id: memberId } });
+    if (team.captainId === member.userId) {
+      const next = team.members.find((m) => m.id !== memberId);
+      if (next) {
+        await prisma.team.update({ where: { id: teamId }, data: { captainId: next.userId } });
+        await prisma.teamMember.update({ where: { id: next.id }, data: { role: "CAPTAIN" } });
+      }
+    }
+    const division = team.tournamentDivision || team.leagueDivision;
+    if (division && team.members.length - 1 < division.teamSize) {
+      const note = team.tournamentDivision ? "Looking for a partner" : "Roster to be completed";
+      if (team.tournamentDivision) await prisma.tournamentRegistration.updateMany({ where: { teamId }, data: { notes: note } });
+      else await prisma.leagueRegistration.updateMany({ where: { teamId }, data: { notes: note } });
+    }
+    await prisma.notification.create({
+      data: {
+        userId: member.userId,
+        type: "CLUB",
+        title: "Removed from a team",
+        body: `You were removed from ${team.name || "a team"}${team.tournamentDivision ? ` in ${team.tournamentDivision.tournament.name}` : team.leagueDivision ? ` in ${team.leagueDivision.league.name}` : ""}.`,
+        link: team.tournamentDivision ? "/my-tournaments" : "/my-leagues",
+      },
+    });
+    revalidatePath("/", "layout");
+    return ok("Player removed from the team.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("removeTeamMemberAction", error);
+    return fail("Could not remove that player.");
+  }
+}
+
+export async function redirectTargetForTeam(teamId: string) {
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    include: { tournamentDivision: true, leagueDivision: true },
+  });
+  if (!team) return "/manage";
+  if (team.tournamentDivision) return backPath({ tournamentDivision: { tournamentId: team.tournamentDivision.tournamentId } } as never);
+  return "/manage/leagues";
+}

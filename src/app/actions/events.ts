@@ -1,0 +1,85 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { createPendingPayment, refundPayment } from "@/lib/payments";
+import { AppError } from "@/lib/rbac";
+import { fail, type ActionState } from "@/lib/action-state";
+
+export async function registerEventAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  const eventId = String(formData.get("eventId") || "");
+  if (!user) return fail("Please sign in to register for this event.");
+  const event = await prisma.clubEvent.findUnique({
+    where: { id: eventId },
+    include: { _count: { select: { registrations: { where: { status: { not: "CANCELLED" } } } } } },
+  });
+  if (!event || !event.published) return fail("This event is not available.");
+  if (!event.registrationOpen) return fail("Registration is closed for this event.");
+  if (event.endsAt < new Date()) return fail("This event has already ended.");
+  if (event.capacity != null && event._count.registrations >= event.capacity) return fail("This event is full. Contact the club to join the waitlist.");
+
+  const existing = await prisma.clubEventRegistration.findUnique({
+    where: { eventId_userId: { eventId, userId: user.id } },
+    include: { payment: true },
+  });
+  if (existing && existing.status !== "CANCELLED") return fail("You are already registered for this event.");
+  if (existing && existing.status === "CANCELLED") {
+    if (existing.payment && existing.payment.status === "PENDING") {
+      await prisma.payment.delete({ where: { id: existing.payment.id } });
+    }
+    await prisma.clubEventRegistration.delete({ where: { id: existing.id } });
+  }
+
+  if (event.feeCents <= 0) {
+    await prisma.clubEventRegistration.create({ data: { eventId, userId: user.id, status: "CONFIRMED" } });
+    await prisma.notification.create({
+      data: { userId: user.id, type: "EVENT", title: "You're registered", body: `Your spot at ${event.title} is confirmed.`, link: `/events/${event.id}` },
+    });
+    revalidatePath(`/events/${event.id}`);
+    redirect(`/events/${event.id}?notice=registered`);
+  }
+
+  const registration = await prisma.clubEventRegistration.create({
+    data: { eventId, userId: user.id, status: "PENDING_PAYMENT" },
+  });
+  const payment = await createPendingPayment({
+    userId: user.id,
+    purpose: "CLUB_EVENT",
+    description: `${event.title} — event entry`,
+    amountCents: event.feeCents,
+    clubEventRegistrationId: registration.id,
+  });
+  redirect(`/checkout/${payment.id}`);
+}
+
+export async function cancelEventRegistrationAction(formData: FormData) {
+  const user = await getCurrentUser();
+  const eventId = String(formData.get("eventId") || "");
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/events/${eventId}`)}`);
+  let target = `/events/${eventId}`;
+  try {
+    const reg = await prisma.clubEventRegistration.findUnique({
+      where: { eventId_userId: { eventId, userId: user.id } },
+      include: { payment: true, event: true },
+    });
+    if (!reg || reg.status === "CANCELLED") throw new AppError("You are not registered for this event.");
+    if (reg.payment?.status === "PAID") {
+      await refundPayment(reg.payment.id);
+    } else if (reg.payment && reg.payment.status === "PENDING") {
+      await prisma.payment.update({ where: { id: reg.payment.id }, data: { status: "CANCELLED" } });
+    }
+    await prisma.clubEventRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } });
+    await prisma.notification.create({
+      data: { userId: user.id, type: "EVENT", title: "Event registration cancelled", body: `Your spot at ${reg.event.title} was cancelled.`, link: `/events/${eventId}` },
+    });
+    revalidatePath(`/events/${eventId}`);
+    target = `/events/${eventId}?notice=cancelled`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not cancel registration.";
+    redirect(`/events/${eventId}?error=${encodeURIComponent(message)}`);
+  }
+  redirect(target);
+}

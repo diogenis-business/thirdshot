@@ -1,0 +1,164 @@
+import { GENDERS, LEAGUE_FORMATS, US_STATES } from "@/lib/constants";
+import { addDays, toDateInput, toDateTimeInput } from "@/lib/format";
+import { dollarsInput } from "@/lib/manage";
+import { ActionForm } from "@/components/client/ActionForm";
+import { saveLeagueAction } from "@/app/actions/manage-leagues";
+
+export function LeagueForm({
+  club,
+  isAdmin,
+  league,
+}: {
+  club: { id: string; name: string; city: string; state: string };
+  isAdmin: boolean;
+  league?: {
+    id: string;
+    name: string;
+    summary: string | null;
+    description: string;
+    format: string;
+    gender: string;
+    skillLevel: string | null;
+    startDate: Date;
+    endDate: Date;
+    regClosesAt: Date | null;
+    feeCents: number;
+    bestOf: number;
+    gamesTo: number;
+    winBy: number;
+    pointsCap: number | null;
+    venueName: string | null;
+    city: string;
+    state: string;
+    isFeatured: boolean;
+  };
+}) {
+  const now = new Date();
+  return (
+    <ActionForm
+      action={saveLeagueAction}
+      submitLabel={league ? "Save league details" : "Create league & add divisions"}
+      pendingText={league ? "Saving…" : "Creating…"}
+      submitClassName="btn btn-primary btn-lg"
+    >
+      <input type="hidden" name="clubId" value={club.id} />
+      {league ? <input type="hidden" name="leagueId" value={league.id} /> : null}
+      <div className="form-grid">
+        <div className="field span-2">
+          <label className="label" htmlFor="l-name">League name</label>
+          <input className="input" id="l-name" name="name" required minLength={3} maxLength={120} defaultValue={league?.name || ""} placeholder="e.g. Harbor Point Wednesday Doubles" />
+          <span className="hint">The public URL is generated from the name.</span>
+        </div>
+        <div className="field span-2">
+          <label className="label" htmlFor="l-summary">
+            <span>Short summary</span>
+            <span className="opt">Shown on league cards</span>
+          </label>
+          <input className="input" id="l-summary" name="summary" maxLength={220} defaultValue={league?.summary || ""} placeholder="One line players see when browsing leagues." />
+        </div>
+        <div className="field span-2">
+          <label className="label" htmlFor="l-description">Full description</label>
+          <textarea className="textarea" id="l-description" name="description" rows={4} maxLength={6000} defaultValue={league?.description || ""} placeholder="Season format, weekly night, skill levels, what teams need to know…" />
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="l-format">League format</label>
+          <select className="select" id="l-format" name="format" defaultValue={league?.format || "FIXED_DOUBLES"}>
+            {LEAGUE_FORMATS.map((f) => (
+              <option key={f.value} value={f.value}>{f.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-gender">Eligibility</label>
+          <select className="select" id="l-gender" name="gender" defaultValue={league?.gender || "ANY"}>
+            {GENDERS.map((g) => (
+              <option key={g.value} value={g.value}>{g.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-skill">
+            <span>Skill level note</span>
+            <span className="opt">Optional display text</span>
+          </label>
+          <input className="input" id="l-skill" name="skillLevel" maxLength={40} defaultValue={league?.skillLevel || ""} placeholder="e.g. 3.0–4.0" />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-fee">Team fee (USD)</label>
+          <input className="input" id="l-fee" name="fee" type="number" min="0" step="0.01" defaultValue={dollarsInput(league?.feeCents ?? 0) || "0"} />
+          <span className="hint">One fee covers a whole team for the season. Set 0 for free leagues.</span>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="l-start">Season start date</label>
+          <input className="input" id="l-start" name="startDate" type="date" required defaultValue={league ? toDateInput(league.startDate) : toDateInput(addDays(now, 14))} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-end">Season end date</label>
+          <input className="input" id="l-end" name="endDate" type="date" required defaultValue={league ? toDateInput(league.endDate) : toDateInput(addDays(now, 70))} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-regclose">
+            <span>Registration closes</span>
+            <span className="opt">Optional</span>
+          </label>
+          <input className="input" id="l-regclose" name="regClosesAt" type="datetime-local" defaultValue={toDateTimeInput(league?.regClosesAt)} />
+          <span className="hint">Team registration blocks new entries after this time.</span>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-venue">
+            <span>Venue name</span>
+            <span className="opt">Optional — defaults to club name</span>
+          </label>
+          <input className="input" id="l-venue" name="venueName" maxLength={120} defaultValue={league?.venueName || ""} placeholder={club.name} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-city">City</label>
+          <input className="input" id="l-city" name="city" required maxLength={60} defaultValue={league?.city ?? club.city} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-state">State</label>
+          <select className="select" id="l-state" name="state" required defaultValue={league?.state ?? club.state}>
+            {US_STATES.map(([code, label]) => (
+              <option key={code} value={code}>{label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="l-bestof">Match length</label>
+          <select className="select" id="l-bestof" name="bestOf" defaultValue={String(league?.bestOf ?? 1)}>
+            <option value="1">Single game</option>
+            <option value="3">Best of 3 games</option>
+            <option value="5">Best of 5 games</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-gamesto">Games to</label>
+          <input className="input" id="l-gamesto" name="gamesTo" type="number" required min={5} max={21} step={1} defaultValue={league?.gamesTo ?? 11} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-winby">Win by</label>
+          <input className="input" id="l-winby" name="winBy" type="number" required min={1} max={5} step={1} defaultValue={league?.winBy ?? 2} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="l-cap">
+            <span>Points cap</span>
+            <span className="opt">Optional</span>
+          </label>
+          <input className="input" id="l-cap" name="pointsCap" type="number" min={5} max={40} step={1} defaultValue={league?.pointsCap ?? ""} placeholder="No cap" />
+          <span className="hint">At the cap, a one-point margin wins the game.</span>
+        </div>
+        {isAdmin ? (
+          <label className="check span-2">
+            <input type="checkbox" name="isFeatured" defaultChecked={league?.isFeatured ?? false} />
+            <span>
+              <strong>Feature on the home page.</strong> Platform admin only. Featured published leagues appear in the featured strip.
+            </span>
+          </label>
+        ) : null}
+      </div>
+    </ActionForm>
+  );
+}

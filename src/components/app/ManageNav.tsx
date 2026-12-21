@@ -1,0 +1,49 @@
+import { Tabs } from "@/components/ui";
+
+export function TournamentTabs({ id, active }: { id: string; active: string }) {
+  const base = `/manage/tournaments/${id}`;
+  return (
+    <Tabs
+      tabs={[
+        { href: base, label: "Overview", active: active === "overview" },
+        { href: `${base}/divisions`, label: "Divisions", active: active === "divisions" },
+        { href: `${base}/registrations`, label: "Registrations", active: active === "registrations" },
+        { href: `${base}/teams`, label: "Teams", active: active === "teams" },
+        { href: `${base}/schedule`, label: "Schedule", active: active === "schedule" },
+        { href: `${base}/brackets`, label: "Brackets", active: active === "brackets" },
+        { href: `${base}/results`, label: "Results", active: active === "results" },
+      ]}
+    />
+  );
+}
+
+export function LeagueTabs({ id, active }: { id: string; active: string }) {
+  const base = `/manage/leagues/${id}`;
+  return (
+    <Tabs
+      tabs={[
+        { href: base, label: "Overview", active: active === "overview" },
+        { href: `${base}/divisions`, label: "Divisions", active: active === "divisions" },
+        { href: `${base}/registrations`, label: "Registrations", active: active === "registrations" },
+        { href: `${base}/teams`, label: "Teams", active: active === "teams" },
+        { href: `${base}/sessions`, label: "Sessions", active: active === "sessions" },
+        { href: `${base}/schedule`, label: "Schedule", active: active === "schedule" },
+        { href: `${base}/standings`, label: "Standings", active: active === "standings" },
+      ]}
+    />
+  );
+}
+
+export function ClubTabs({ active }: { active: string }) {
+  return (
+    <Tabs
+      tabs={[
+        { href: "/manage/club", label: "Overview", active: active === "overview" },
+        { href: "/manage/club/events", label: "Events", active: active === "events" },
+        { href: "/manage/club/members", label: "Members & staff", active: active === "members" },
+        { href: "/manage/club/courts", label: "Courts", active: active === "courts" },
+        { href: "/manage/club/settings", label: "Settings & plan", active: active === "settings" },
+      ]}
+    />
+  );
+}

@@ -1,0 +1,319 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { createPendingPayment } from "@/lib/payments";
+import { AppError } from "@/lib/rbac";
+import { fail, type ActionState } from "@/lib/action-state";
+import type { CurrentUser } from "@/lib/auth";
+
+type PartnerMode = "partner" | "solo";
+
+function isRedirect(error: unknown) {
+  const digest = (error as { digest?: string } | null)?.digest;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
+
+async function findPartner(query: string, primaryUserId: string) {
+  const value = query.trim().toLowerCase().replace(/^@/, "");
+  if (!value) throw new AppError("Enter your partner's username or email, or choose “Match me with a partner”.");
+  const partner = await prisma.user.findFirst({
+    where: {
+      isActive: true,
+      OR: [{ username: value }, { email: value }],
+    },
+    include: { profile: true },
+  });
+  if (!partner) throw new AppError("We could not find a player with that username or email. Ask them to create a free account first.");
+  if (partner.id === primaryUserId) throw new AppError("You cannot list yourself as your own partner.");
+  return partner;
+}
+
+function disciplineRating(
+  user: { profile?: { duprDoubles?: number | null; duprSingles?: number | null; skillLevel?: string | null } | null },
+  category: string,
+): number | null {
+  const p = user.profile;
+  if (!p) return null;
+  if (category === "SINGLES") return p.duprSingles ?? p.duprDoubles ?? null;
+  return p.duprDoubles ?? p.duprSingles ?? null;
+}
+
+async function assertFreeOfDivision(
+  userId: string,
+  divisionId: string,
+  opts: { tournament: boolean; label: string },
+) {
+  if (opts.tournament) {
+    const existing = await prisma.tournamentRegistration.findUnique({
+      where: { divisionId_userId: { divisionId, userId } },
+    });
+    if (existing) throw new AppError(`You already have an entry in ${opts.label}. Check My tournaments to view it.`);
+    const onTeam = await prisma.teamMember.findFirst({
+      where: { userId, team: { tournamentDivisionId: divisionId } },
+    });
+    if (onTeam) throw new AppError(`That player is already part of a team in ${opts.label}.`);
+  } else {
+    const existing = await prisma.leagueRegistration.findUnique({
+      where: { divisionId_userId: { divisionId, userId } },
+    });
+    if (existing) throw new AppError(`You already have an entry in ${opts.label}. Check My leagues to view it.`);
+    const onTeam = await prisma.teamMember.findFirst({
+      where: { userId, team: { leagueDivisionId: divisionId } },
+    });
+    if (onTeam) throw new AppError(`That player is already part of a team in ${opts.label}.`);
+  }
+}
+
+export async function registerTournamentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in to register. Your session may have expired.");
+
+  const tournamentId = String(formData.get("tournamentId") || "");
+  const divisionId = String(formData.get("divisionId") || "");
+  const partnerMode: PartnerMode = formData.get("partnerMode") === "solo" ? "solo" : "partner";
+  const partnerQuery = String(formData.get("partnerQuery") || "");
+  const teamName = String(formData.get("teamName") || "").trim().slice(0, 60) || null;
+  const agree = formData.get("agree") === "on";
+
+  try {
+    if (!agree) throw new AppError("Please agree to the event rules and refund policy before registering.");
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      include: {
+        divisions: { where: { id: divisionId } },
+        _count: { select: { divisions: true } },
+      },
+    });
+    if (!tournament) throw new AppError("Tournament not found.");
+    const division = tournament.divisions[0];
+    if (!division) throw new AppError("Choose a division to enter.");
+    if (tournament.status !== "PUBLISHED") throw new AppError("Registration is not open for this tournament.");
+    const now = new Date();
+    if (tournament.regOpensAt && now < tournament.regOpensAt) throw new AppError("Registration has not opened yet.");
+    if (tournament.regClosesAt && now > tournament.regClosesAt) throw new AppError("Registration has closed for this tournament.");
+    if (division.status !== "OPEN") throw new AppError("This division is closed to new entries.");
+
+    const teamSize = division.teamSize;
+    const existing = await prisma.tournamentRegistration.findUnique({
+      where: { divisionId_userId: { divisionId, userId: user.id } },
+    });
+    if (existing) throw new AppError("You already have an entry in this division. Check My tournaments to view it.");
+
+    let partner: Awaited<ReturnType<typeof findPartner>> | null = null;
+    if (teamSize > 1 && partnerMode === "partner") {
+      partner = await findPartner(partnerQuery, user.id);
+      await assertFreeOfDivision(partner.id, divisionId, { tournament: true, label: division.name });
+    }
+
+    // Skill / rating eligibility check for the division's discipline.
+    if (division.skillMin != null || division.skillMax != null) {
+      const primaryRating = disciplineRating(user, division.category);
+      const partnerRating = partner ? disciplineRating(partner, division.category) : null;
+      const teamRating =
+        teamSize > 1 && partner ? (primaryRating != null && partnerRating != null ? (primaryRating + partnerRating) / 2 : null) : primaryRating;
+      if (teamRating == null) {
+        throw new AppError("Add your doubles/singles rating to your profile before entering a skill-bounded division.");
+      }
+      if (division.skillMin != null && teamRating < division.skillMin - 0.0001) {
+        throw new AppError(`Team average rating ${teamRating.toFixed(2)} is below the minimum of ${division.skillMin.toFixed(2)} for this division.`);
+      }
+      if (division.skillMax != null && teamRating > division.skillMax + 0.0001) {
+        throw new AppError(`Team average rating ${teamRating.toFixed(2)} is above the ${division.skillMax.toFixed(2)} limit for this division. Choose another division or partner.`);
+      }
+    }
+
+    const activeCount = await prisma.tournamentRegistration.count({
+      where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
+    });
+    const full = activeCount >= division.maxTeams;
+    const feeCents = tournament.registrationFeeCents + division.entryFeeCents;
+    const members: Array<{ userId: string; role: string }> = [{ userId: user.id, role: "CAPTAIN" }];
+    if (partner) members.push({ userId: partner.id, role: "PARTNER" });
+    const needsPartner = teamSize > 1 && !partner;
+
+    const team = await prisma.team.create({
+      data: {
+        name: teamName,
+        captainId: user.id,
+        status: full ? "WAITLISTED" : "ACTIVE",
+        tournamentDivisionId: divisionId,
+        members: { create: members },
+      },
+    });
+
+    if (full) {
+      await prisma.tournamentRegistration.create({
+        data: {
+          tournamentId, divisionId, userId: user.id, teamId: team.id,
+          status: "WAITLISTED", notes: needsPartner ? "Looking for a partner" : null,
+        },
+      });
+      await prisma.notification.create({
+        data: {
+          userId: user.id, type: "REGISTRATION", title: "You're on the waitlist",
+          body: `${tournament.name} · ${division.name} is full. We'll notify you if a spot opens.`,
+          link: "/my-tournaments",
+        },
+      });
+      revalidatePath("/my-tournaments");
+      revalidatePath(`/tournaments/${tournament.slug}`);
+      revalidatePath(`/tournaments/${tournament.slug}/players`);
+      redirect("/my-tournaments?notice=waitlisted");
+    }
+
+    const status = feeCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
+    const registration = await prisma.tournamentRegistration.create({
+      data: {
+        tournamentId, divisionId, userId: user.id, teamId: team.id, status,
+        notes: needsPartner ? "Looking for a partner" : null,
+      },
+    });
+
+    if (feeCents > 0) {
+      const payment = await createPendingPayment({
+        userId: user.id,
+        purpose: "TOURNAMENT_REGISTRATION",
+        description: `${tournament.name} · ${division.name}`,
+        amountCents: feeCents,
+        tournamentRegistrationId: registration.id,
+      });
+      redirect(`/checkout/${payment.id}`);
+    }
+
+    await prisma.notification.create({
+      data: {
+        userId: user.id, type: "REGISTRATION", title: "You're in!",
+        body: `Your place in ${tournament.name} · ${division.name} is confirmed.`,
+        link: "/my-tournaments",
+      },
+    });
+    revalidatePath("/my-tournaments");
+    revalidatePath(`/tournaments/${tournament.slug}`);
+    revalidatePath(`/tournaments/${tournament.slug}/players`);
+    redirect("/my-tournaments?notice=registered");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    if (isRedirect(error)) throw error;
+    console.error("registerTournamentAction", error);
+    return fail("We could not complete your registration. Please try again.");
+  }
+}
+
+export async function registerLeagueAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in to register. Your session may have expired.");
+
+  const leagueId = String(formData.get("leagueId") || "");
+  const divisionId = String(formData.get("divisionId") || "");
+  const partnerMode: PartnerMode = formData.get("partnerMode") === "solo" ? "solo" : "partner";
+  const partnerQuery = String(formData.get("partnerQuery") || "");
+  const teamName = String(formData.get("teamName") || "").trim().slice(0, 60) || null;
+  const agree = formData.get("agree") === "on";
+
+  try {
+    if (!agree) throw new AppError("Please agree to the league rules and refund policy before registering.");
+    if (!teamName) throw new AppError("Give your team a name so the standings can show it.");
+    const league = await prisma.league.findUnique({
+      where: { id: leagueId },
+      include: { divisions: { where: { id: divisionId } } },
+    });
+    if (!league) throw new AppError("League not found.");
+    const division = league.divisions[0];
+    if (!division) throw new AppError("Choose a division to enter.");
+    if (league.status !== "PUBLISHED") throw new AppError("Registration is not open for this league.");
+    const now = new Date();
+    if (league.regClosesAt && now > league.regClosesAt) throw new AppError("Registration has closed for this league.");
+
+    const existing = await prisma.leagueRegistration.findUnique({
+      where: { divisionId_userId: { divisionId, userId: user.id } },
+    });
+    if (existing) throw new AppError("You already have an entry in this division. Check My leagues to view it.");
+
+    const teamSize = division.teamSize;
+    let partner: Awaited<ReturnType<typeof findPartner>> | null = null;
+    if (teamSize === 2 && partnerMode === "partner") {
+      partner = await findPartner(partnerQuery, user.id);
+      await assertFreeOfDivision(partner.id, divisionId, { tournament: false, label: division.name });
+    }
+    if (teamSize > 2) {
+      // Larger league rosters are completed by the organizer from the teams page.
+      await assertFreeOfDivision(user.id, divisionId, { tournament: false, label: division.name });
+    }
+
+    const activeCount = await prisma.leagueRegistration.count({
+      where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
+    });
+    const full = activeCount >= division.maxTeams;
+    const feeCents = league.feeCents;
+    const members: Array<{ userId: string; role: string }> = [{ userId: user.id, role: "CAPTAIN" }];
+    if (partner) members.push({ userId: partner.id, role: "PARTNER" });
+    const needsRoster = teamSize > 1 && !partner;
+
+    const team = await prisma.team.create({
+      data: {
+        name: teamName,
+        captainId: user.id,
+        status: full ? "WAITLISTED" : "ACTIVE",
+        leagueDivisionId: divisionId,
+        members: { create: members },
+      },
+    });
+
+    if (full) {
+      await prisma.leagueRegistration.create({
+        data: {
+          leagueId, divisionId, userId: user.id, teamId: team.id, status: "WAITLISTED",
+          notes: needsRoster ? "Roster to be completed" : null,
+        },
+      });
+      await prisma.notification.create({
+        data: {
+          userId: user.id, type: "REGISTRATION", title: "You're on the league waitlist",
+          body: `${league.name} · ${division.name} is full. We'll notify you if a team spot opens.`,
+          link: "/my-leagues",
+        },
+      });
+      revalidatePath("/my-leagues");
+      revalidatePath(`/leagues/${league.slug}`);
+      redirect("/my-leagues?notice=waitlisted");
+    }
+
+    const status = feeCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
+    const registration = await prisma.leagueRegistration.create({
+      data: {
+        leagueId, divisionId, userId: user.id, teamId: team.id, status,
+        notes: needsRoster ? "Roster to be completed" : null,
+      },
+    });
+
+    if (feeCents > 0) {
+      const payment = await createPendingPayment({
+        userId: user.id,
+        purpose: "LEAGUE_REGISTRATION",
+        description: `${league.name} · ${division.name}`,
+        amountCents: feeCents,
+        leagueRegistrationId: registration.id,
+      });
+      redirect(`/checkout/${payment.id}`);
+    }
+
+    await prisma.notification.create({
+      data: {
+        userId: user.id, type: "REGISTRATION", title: "League spot confirmed",
+        body: `You're registered for ${league.name} · ${division.name}.`,
+        link: "/my-leagues",
+      },
+    });
+    revalidatePath("/my-leagues");
+    revalidatePath(`/leagues/${league.slug}`);
+    redirect("/my-leagues?notice=registered");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    if (isRedirect(error)) throw error;
+    console.error("registerLeagueAction", error);
+    return fail("We could not complete your league registration. Please try again.");
+  }
+}

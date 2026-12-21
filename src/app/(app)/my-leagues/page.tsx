@@ -1,0 +1,185 @@
+import Link from "next/link";
+import { ArrowRight, CreditCard, ListOrdered, Search, Users } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
+import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
+
+const NOTICES: Record<string, string> = {
+  registered: "You're registered. Your team entry is ready for the season.",
+  waitlisted: "That division is full, so your team joined the waitlist. No payment is due unless a spot opens.",
+};
+
+export default async function MyLeaguesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const sp = await searchParams;
+  const user = await requireUser("/my-leagues");
+  const regs = await prisma.leagueRegistration.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    include: {
+      league: { include: { club: { select: { name: true } }, _count: { select: { sessions: true } } } },
+      division: true,
+      team: { include: { members: { include: { user: true } } } },
+      payment: true,
+    },
+  });
+  const now = new Date();
+  const active = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate >= now);
+  const past = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate < now);
+  const cancelled = regs.filter((r) => r.status === "CANCELLED");
+
+  function LeagueEntry({ reg, dim }: { reg: (typeof regs)[number]; dim?: boolean }) {
+    const pending = reg.status === "PENDING_PAYMENT" && reg.payment?.status === "PENDING";
+    const duplicateRegIds = regs.filter((r) => r.divisionId === reg.divisionId && r.status !== "CANCELLED" && r.id !== reg.id).map((r) => r.id);
+    return (
+      <div className="card card-pad" style={{ opacity: dim ? 0.72 : 1 }}>
+        <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+          <div className="row" style={{ alignItems: "flex-start" }}>
+            <span className="mini-item-icon">
+              <Users size={16} />
+            </span>
+            <div>
+              <Link href={`/leagues/${reg.league.slug}`} style={{ fontFamily: "var(--font-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>
+                {reg.league.name}
+              </Link>
+              <div className="small muted mt-1">
+                {reg.division.name} · {fmtDateRangeCompact(reg.league.startDate, reg.league.endDate)} · {reg.league.venueName || reg.league.club.name}
+              </div>
+              <div className="small muted" style={{ marginTop: 3 }}>
+                {reg.league.city}, {reg.league.state} · {reg.league._count.sessions} session{reg.league._count.sessions === 1 ? "" : "s"} season
+              </div>
+            </div>
+          </div>
+          <div className="row-wrap">
+            <StatusBadge status={reg.status} />
+            <Link href={`/leagues/${reg.league.slug}`} className="btn btn-outline btn-sm">
+              League page
+            </Link>
+            <Link href={`/leagues/${reg.league.slug}?tab=standings`} className="btn btn-outline btn-sm">
+              <ListOrdered size={14} /> Standings
+            </Link>
+          </div>
+        </div>
+        <div className="divider" />
+        <div className="row-wrap" style={{ gap: 18 }}>
+          <div className="row" style={{ gap: 7 }}>
+            <Users size={14} style={{ color: "var(--muted)" }} />
+            <span className="small">
+              <strong>{teamName(reg.team)}</strong>{" "}
+              {reg.team.members.length > 0 ? `· ${reg.team.members.map((m) => (m.userId === user.id ? `${fullName(m.user)} (you)` : fullName(m.user))).join(" & ")}` : ""}
+            </span>
+          </div>
+          {reg.division.teamSize > 1 && reg.team.members.length < reg.division.teamSize ? (
+            <span className="badge badge-amber">
+              {reg.division.teamSize - reg.team.members.length} roster spot{reg.division.teamSize - reg.team.members.length === 1 ? "" : "s"} to fill — organizer adds players
+            </span>
+          ) : null}
+          {duplicateRegIds.length > 0 ? <span className="badge badge-neutral">Also on another team in this division</span> : null}
+        </div>
+        {pending && reg.payment ? (
+          <div className="alert alert-warning mt-3" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <span className="row" style={{ gap: 8 }}>
+              <CreditCard size={16} />
+              <span>
+                <strong>{money(reg.payment.amountCents)} is still due.</strong> Your team spot is held until payment is complete.
+              </span>
+            </span>
+            <Link href={`/checkout/${reg.payment.id}`} className="btn btn-primary btn-sm">
+              Complete payment <ArrowRight size={14} />
+            </Link>
+          </div>
+        ) : reg.payment?.status === "PAID" ? (
+          <p className="tiny muted mt-2">Paid {money(reg.payment.amountCents)} · Ref {reg.payment.reference} · {reg.payment.method === "DEMO" ? "Demo card" : reg.payment.method === "MANUAL" ? "recorded offline" : reg.payment.method || "Payment"}</p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PageHead
+        eyebrow="My leagues"
+        title="League entries"
+        description="Teams you captain or play on, with season dates, roster status and payments."
+        actions={
+          <Link href="/leagues" className="btn btn-primary btn-sm">
+            <Search size={15} /> Find a league
+          </Link>
+        }
+      />
+      <Flash notice={NOTICES[firstParam(sp.notice) || ""] || firstParam(sp.notice)} error={firstParam(sp.error)} />
+
+      {regs.length === 0 ? (
+        <div className="card card-pad-lg">
+          <div className="empty">
+            <div className="empty-icon">
+              <Users size={22} />
+            </div>
+            <h2>No league entries yet</h2>
+            <p>Join a seasonal league as a team captain or with a partner. Schedules, standings and your matches appear automatically.</p>
+            <Link href="/leagues" className="btn btn-primary">
+              Browse leagues
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="stack-lg">
+          <section>
+            <div className="section-head" style={{ marginBottom: 12 }}>
+              <h2 style={{ fontSize: 22 }}>Active &amp; upcoming <span className="badge badge-neutral">{active.length}</span></h2>
+              <p>Seasons that are open for registration or currently in progress.</p>
+            </div>
+            {active.length === 0 ? (
+              <div className="card card-pad">
+                <div className="empty" style={{ padding: "20px 12px" }}>
+                  <h3 style={{ fontSize: 17 }}>No active league entries</h3>
+                  <p style={{ marginBottom: 12 }}>Your completed seasons are listed below.</p>
+                  <Link href="/leagues" className="btn btn-primary btn-sm">
+                    Browse leagues
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="stack">
+                {active.map((reg) => (
+                  <LeagueEntry key={reg.id} reg={reg} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {past.length > 0 ? (
+            <section>
+              <div className="section-head" style={{ marginBottom: 12 }}>
+                <h2 style={{ fontSize: 22 }}>Past seasons <span className="badge badge-neutral">{past.length}</span></h2>
+                <p>Finished seasons. Open the league page for final standings and match history.</p>
+              </div>
+              <div className="stack">
+                {past.map((reg) => (
+                  <LeagueEntry key={reg.id} reg={reg} dim />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {cancelled.length > 0 ? (
+            <section>
+              <div className="section-head" style={{ marginBottom: 12 }}>
+                <h2 style={{ fontSize: 22 }}>Cancelled entries <span className="badge badge-neutral">{cancelled.length}</span></h2>
+              </div>
+              <div className="stack">
+                {cancelled.map((reg) => (
+                  <LeagueEntry key={reg.id} reg={reg} dim />
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      )}
+    </>
+  );
+}

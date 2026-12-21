@@ -1,0 +1,179 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, CalendarDays, ShieldCheck } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { fmtDate, fmtDateRange, fullName, label as pretty, money } from "@/lib/format";
+import { ClubMark, EmptyState, firstParam } from "@/components/ui";
+import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
+import { registerLeagueAction } from "@/app/actions/registrations";
+
+export const metadata = { title: "Register for league" };
+
+export default async function LeagueRegisterPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const user = await requireUser(`/leagues/${slug}/register`);
+
+  const league = await prisma.league.findUnique({
+    where: { slug },
+    include: {
+      club: true,
+      _count: { select: { sessions: true } },
+      divisions: {
+        orderBy: { sortOrder: "asc" },
+        include: {
+          teams: { where: { status: "ACTIVE" }, select: { id: true } },
+          _count: { select: { registrations: { where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } } } } },
+        },
+      },
+    },
+  });
+  if (!league || league.status === "DRAFT") notFound();
+
+  const now = new Date();
+  const closedReason =
+    league.status !== "PUBLISHED"
+      ? league.status === "IN_PROGRESS" || league.status === "COMPLETED"
+        ? "This season has already started or finished, so online registration is closed."
+        : "Registration is not open for this league."
+      : league.regClosesAt && now > league.regClosesAt
+        ? `Registration closed on ${fmtDate(league.regClosesAt, "long")}.`
+        : null;
+
+  const options: RegisterDivisionOption[] = league.divisions.map((d) => ({
+    id: d.id,
+    name: d.name,
+    formatLabel: pretty(league.format),
+    categoryLabel: d.teamSize === 1 ? "Singles" : d.teamSize === 2 ? "Doubles" : `${d.teamSize}-player teams`,
+    teamSize: d.teamSize,
+    totalFeeCents: league.feeCents,
+    maxTeams: d.maxTeams,
+    registeredCount: Math.max(d._count.registrations, d.teams.length),
+    skillMin: null,
+    skillMax: null,
+  }));
+  const requested = firstParam(sp.division);
+  const defaultDivisionId = options.find((o) => o.id === requested)?.id || options[0]?.id;
+
+  return (
+    <>
+      <section className="page-hero">
+        <div className="wrap">
+          <div className="breadcrumb breadcrumb-light">
+            <Link href="/leagues">Leagues</Link>
+            <span>/</span>
+            <Link href={`/leagues/${league.slug}`}>{league.name}</Link>
+            <span>/</span>
+            <span className="current">Register</span>
+          </div>
+          <span className="eyebrow eyebrow-lime">League entry</span>
+          <h1>Register for {league.name}.</h1>
+          <p>
+            {fmtDateRange(league.startDate, league.endDate)} · {league.venueName || league.club.name}, {league.city}, {league.state}
+          </p>
+        </div>
+      </section>
+
+      <div className="wrap overlap-top">
+        {closedReason ? (
+          <div className="card card-pad-lg">
+            <EmptyState
+              icon={<CalendarDays />}
+              title="Registration is closed"
+              action={
+                <div className="row-wrap" style={{ justifyContent: "center" }}>
+                  <Link href={`/leagues/${league.slug}`} className="btn btn-primary btn-sm">
+                    Back to league
+                  </Link>
+                  <Link href="/leagues" className="btn btn-outline btn-sm">
+                    Find another league
+                  </Link>
+                </div>
+              }
+            >
+              {closedReason}
+            </EmptyState>
+          </div>
+        ) : options.length === 0 ? (
+          <div className="card card-pad-lg">
+            <EmptyState icon={<CalendarDays />} title="No divisions are open" action={<Link href={`/leagues/${league.slug}`} className="btn btn-primary btn-sm">Back to league</Link>}>
+              This league has no open divisions. Contact the club for help.
+            </EmptyState>
+          </div>
+        ) : (
+          <div className="detail-grid">
+            <div className="detail-main">
+              <div className="card card-pad-lg">
+                <div className="row-between mb-3" style={{ flexWrap: "wrap" }}>
+                  <div>
+                    <span className="eyebrow">Registration form</span>
+                    <h2 style={{ fontSize: 25, marginTop: 3 }}>Your team entry</h2>
+                    <p className="small muted mt-1">
+                      Registering as captain with <strong>{fullName(user)}</strong> (@{user.username}).
+                    </p>
+                  </div>
+                  <Link href={`/leagues/${league.slug}`} className="btn btn-outline btn-sm">
+                    <ArrowLeft size={14} /> League page
+                  </Link>
+                </div>
+                <RegisterForm
+                  action={registerLeagueAction}
+                  kind="league"
+                  eventId={league.id}
+                  eventName={league.name}
+                  divisions={options}
+                  defaultDivisionId={defaultDivisionId}
+                />
+              </div>
+            </div>
+            <aside className="detail-side">
+              <div className="side-box reg-box">
+                <span className="eyebrow eyebrow-lime">Season summary</span>
+                <h3 style={{ marginTop: 5 }}>{league.name}</h3>
+                <p className="side-sub">{fmtDateRange(league.startDate, league.endDate)}</p>
+                <div className="price-row">
+                  <span>Format</span>
+                  <strong>{pretty(league.format)}</strong>
+                </div>
+                <div className="price-row">
+                  <span>Team fee</span>
+                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                </div>
+                <div className="price-row total">
+                  <span>Due at checkout</span>
+                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                </div>
+                <div className="alert mt-2" style={{ background: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.16)", color: "#dbe9df", fontSize: 12.5 }}>
+                  <ShieldCheck size={16} />
+                  <span>One fee covers the team for the whole season. Your spot is held while you complete checkout.</span>
+                </div>
+              </div>
+              <div className="side-box">
+                <span className="eyebrow">Host club</span>
+                <div className="row mt-2">
+                  <ClubMark club={league.club} />
+                  <div className="grow">
+                    <strong style={{ display: "block", fontSize: 14 }}>{league.club.name}</strong>
+                    <span className="small muted">{league.club.city}, {league.club.state}</span>
+                  </div>
+                </div>
+                <div className="stack-sm mt-2 small muted">
+                  <span>Registration closes {league.regClosesAt ? fmtDate(league.regClosesAt, "long") : "when the season begins"}.</span>
+                  <span>{league._count.sessions} session{league._count.sessions === 1 ? "" : "s"} planned.</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+        <div style={{ height: 30 }} />
+      </div>
+    </>
+  );
+}

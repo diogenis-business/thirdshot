@@ -1,0 +1,246 @@
+import { prisma } from "./db";
+import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
+import { createPendingPayment, refundPayment } from "./payments";
+
+export type EntryKind = "tournament" | "league";
+
+export type TeamRemovalPlan =
+  | { ok: false; reason: "TEAM_PLAYED" | "DIVISION_STARTED" }
+  | { ok: true; mode: "none" | "rebuild" | "cancel" };
+
+/**
+ * Check whether a team can leave its draw or schedule (cancel entry, withdraw or disqualify).
+ * - TEAM_PLAYED: the team has started or finished matches and must stay in the draw or schedule.
+ * - DIVISION_STARTED: a tournament team has unplayed matches, but other matches in the division
+ *   have started, so the draw cannot be rebuilt without it.
+ * - mode "none": the team has no unplayed matches.
+ * - mode "rebuild": no match in the division has started, so rebuild the draw or schedule without the team.
+ * - mode "cancel": league only; other matches have started, so cancel this team's unplayed matches.
+ */
+export async function planTeamRemoval(kind: EntryKind, divisionId: string, teamId: string): Promise<TeamRemovalPlan> {
+  const teamMatchWhere = { OR: [{ teamAId: teamId }, { teamBId: teamId }] };
+  const played = await prisma.match.count({
+    where: { status: { in: ["IN_PROGRESS", "COMPLETED"] }, ...teamMatchWhere },
+  });
+  if (played > 0) return { ok: false, reason: "TEAM_PLAYED" };
+  const scheduled = await prisma.match.count({ where: { status: "SCHEDULED", ...teamMatchWhere } });
+  if (scheduled === 0) return { ok: true, mode: "none" };
+  const playedWhere = { status: { in: ["IN_PROGRESS", "COMPLETED"] } };
+  const divisionPlayed = await prisma.match.count({
+    where: kind === "tournament" ? { divisionId, ...playedWhere } : { leagueDivisionId: divisionId, ...playedWhere },
+  });
+  if (divisionPlayed === 0) return { ok: true, mode: "rebuild" };
+  return kind === "tournament" ? { ok: false, reason: "DIVISION_STARTED" } : { ok: true, mode: "cancel" };
+}
+
+async function countCompleteTeams(where: { tournamentDivisionId: string } | { leagueDivisionId: string }, teamSize: number) {
+  const active = await prisma.team.findMany({
+    where: { ...where, status: "ACTIVE" },
+    select: { _count: { select: { members: true } } },
+  });
+  return active.filter((t) => t._count.members >= teamSize).length;
+}
+
+/**
+ * Remove a team's matches after the team left the division (team is no longer ACTIVE and
+ * its entry is cancelled). Call planTeamRemoval first and pass its mode.
+ * Returns a sentence to append to the action message.
+ */
+export async function removeTeamFromDrawOrSchedule(
+  kind: EntryKind,
+  divisionId: string,
+  teamId: string,
+  mode: "none" | "rebuild" | "cancel",
+): Promise<string> {
+  if (mode === "none") return "";
+  if (kind === "tournament") {
+    const division = await prisma.division.findUnique({ where: { id: divisionId }, select: { teamSize: true } });
+    if (!division) return "";
+    if ((await countCompleteTeams({ tournamentDivisionId: divisionId }, division.teamSize)) >= 2) {
+      const rebuilt = await generateTournamentDraw(divisionId, { reset: true });
+      return ` The draw was rebuilt without them (${rebuilt.matches} match${rebuilt.matches === 1 ? "" : "es"}).`;
+    }
+    await prisma.match.deleteMany({ where: { divisionId } });
+    await prisma.bracket.deleteMany({ where: { divisionId } });
+    return " The draw was removed because fewer than two complete teams remain.";
+  }
+  if (mode === "cancel") {
+    await prisma.match.updateMany({
+      where: { status: "SCHEDULED", OR: [{ teamAId: teamId }, { teamBId: teamId }] },
+      data: { status: "CANCELLED" },
+    });
+    return " Unplayed matches for this team were cancelled.";
+  }
+  const division = await prisma.leagueDivision.findUnique({ where: { id: divisionId }, select: { teamSize: true, leagueId: true } });
+  if (!division) return "";
+  if ((await countCompleteTeams({ leagueDivisionId: divisionId }, division.teamSize)) >= 2) {
+    const rebuilt = await generateLeagueSchedule(division.leagueId, divisionId, { reset: true });
+    return ` The schedule was rebuilt without them (${rebuilt.matches} match${rebuilt.matches === 1 ? "" : "es"}).`;
+  }
+  await prisma.match.deleteMany({ where: { leagueDivisionId: divisionId } });
+  return " The schedule was removed because fewer than two complete teams remain.";
+}
+
+export type EntryPaymentOutcome = { refunded: boolean; keptPaid: boolean; cancelledPending: boolean };
+
+/** Error text when a team cannot leave its draw or schedule. Pass the last sentence for the action. */
+export function teamRemovalBlockedMessage(reason: "TEAM_PLAYED" | "DIVISION_STARTED", nextStep: string): string {
+  return reason === "TEAM_PLAYED"
+    ? `This team has already started or finished matches. ${nextStep}`
+    : `Other matches in this division have already started or finished, so the draw cannot be rebuilt without this team. ${nextStep}`;
+}
+
+/** End of a cancellation notification, based on the payment outcome. */
+export function paymentOutcomeNote(outcome: EntryPaymentOutcome | null): string {
+  if (outcome?.refunded) return " and your payment was refunded";
+  if (outcome?.keptPaid) return ". Contact the club about your payment";
+  return "";
+}
+
+/** Alert sentence after an entry is cancelled, based on the payment outcome. */
+export function cancelledEntryMessage(entryLabel: "Entry" | "League entry", outcome: EntryPaymentOutcome | null): string {
+  if (outcome?.refunded) return `${entryLabel} cancelled and refunded.`;
+  if (outcome?.keptPaid) return `${entryLabel} cancelled. Payment was kept (not refunded).`;
+  if (outcome?.cancelledPending) return `${entryLabel} cancelled and unpaid checkout cancelled.`;
+  return `${entryLabel} cancelled.`;
+}
+
+/**
+ * Settle the payment of an entry that is cancelled, using the same rules as the
+ * registrations page: refund a paid entry when asked, cancel an unpaid checkout, or keep the payment.
+ */
+export async function settleCancelledEntryPayment(
+  payment: { id: string; status: string } | null | undefined,
+  withRefund: boolean,
+): Promise<EntryPaymentOutcome> {
+  // A paid entry is refunded only when asked; an unpaid checkout is cancelled. Other states stay as they are.
+  if (payment?.status === "PAID" && withRefund) {
+    await refundPayment(payment.id);
+    return { refunded: true, keptPaid: false, cancelledPending: false };
+  }
+  if (payment?.status === "PENDING") {
+    await prisma.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
+    return { refunded: false, keptPaid: false, cancelledPending: true };
+  }
+  return { refunded: false, keptPaid: payment?.status === "PAID", cancelledPending: false };
+}
+
+/**
+ * Offer a freed tournament division spot to the first team on the waitlist.
+ * Creates a pending payment (or confirms immediately for free divisions) and
+ * notifies the captain. Returns the promoted registration id, if any.
+ */
+export async function promoteNextTournamentWaitlist(divisionId: string): Promise<string | null> {
+  const division = await prisma.division.findUnique({
+    where: { id: divisionId },
+    include: { tournament: true },
+  });
+  if (!division) return null;
+  const activeCount = await prisma.tournamentRegistration.count({
+    where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
+  });
+  if (activeCount >= division.maxTeams) return null;
+
+  const next = await prisma.tournamentRegistration.findFirst({
+    where: { divisionId, status: "WAITLISTED" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!next) return null;
+
+  const feeCents = division.tournament.registrationFeeCents + division.entryFeeCents;
+  if (feeCents > 0) {
+    const payment = await createPendingPayment({
+      userId: next.userId,
+      purpose: "TOURNAMENT_REGISTRATION",
+      description: `${division.tournament.name} · ${division.name}`,
+      amountCents: feeCents,
+      tournamentRegistrationId: next.id,
+    });
+    await prisma.$transaction([
+      prisma.team.update({ where: { id: next.teamId }, data: { status: "ACTIVE" } }),
+      prisma.tournamentRegistration.update({ where: { id: next.id }, data: { status: "PENDING_PAYMENT" } }),
+      prisma.notification.create({
+        data: {
+          userId: next.userId,
+          type: "REGISTRATION",
+          title: "A spot opened up!",
+          body: `You are off the waitlist for ${division.tournament.name} · ${division.name}. Complete payment to lock in your place.`,
+          link: `/checkout/${payment.id}`,
+        },
+      }),
+    ]);
+  } else {
+    await prisma.$transaction([
+      prisma.team.update({ where: { id: next.teamId }, data: { status: "ACTIVE" } }),
+      prisma.tournamentRegistration.update({ where: { id: next.id }, data: { status: "CONFIRMED" } }),
+      prisma.notification.create({
+        data: {
+          userId: next.userId,
+          type: "REGISTRATION",
+          title: "You're off the waitlist",
+          body: `A spot opened in ${division.tournament.name} · ${division.name}. Your entry is confirmed.`,
+          link: "/my-tournaments",
+        },
+      }),
+    ]);
+  }
+  return next.id;
+}
+
+/** Offer a freed league division spot to the first team on the waitlist. */
+export async function promoteNextLeagueWaitlist(divisionId: string): Promise<string | null> {
+  const division = await prisma.leagueDivision.findUnique({
+    where: { id: divisionId },
+    include: { league: true },
+  });
+  if (!division) return null;
+  const activeCount = await prisma.leagueRegistration.count({
+    where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
+  });
+  if (activeCount >= division.maxTeams) return null;
+
+  const next = await prisma.leagueRegistration.findFirst({
+    where: { divisionId, status: "WAITLISTED" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!next) return null;
+
+  const feeCents = division.league.feeCents;
+  if (feeCents > 0) {
+    const payment = await createPendingPayment({
+      userId: next.userId,
+      purpose: "LEAGUE_REGISTRATION",
+      description: `${division.league.name} · ${division.name}`,
+      amountCents: feeCents,
+      leagueRegistrationId: next.id,
+    });
+    await prisma.$transaction([
+      prisma.team.update({ where: { id: next.teamId }, data: { status: "ACTIVE" } }),
+      prisma.leagueRegistration.update({ where: { id: next.id }, data: { status: "PENDING_PAYMENT" } }),
+      prisma.notification.create({
+        data: {
+          userId: next.userId,
+          type: "REGISTRATION",
+          title: "A team spot opened up!",
+          body: `Your team is off the waitlist for ${division.league.name} · ${division.name}. Complete payment to lock in your place.`,
+          link: `/checkout/${payment.id}`,
+        },
+      }),
+    ]);
+  } else {
+    await prisma.$transaction([
+      prisma.team.update({ where: { id: next.teamId }, data: { status: "ACTIVE" } }),
+      prisma.leagueRegistration.update({ where: { id: next.id }, data: { status: "CONFIRMED" } }),
+      prisma.notification.create({
+        data: {
+          userId: next.userId,
+          type: "REGISTRATION",
+          title: "You're off the waitlist",
+          body: `A team spot opened in ${division.league.name} · ${division.name}. Your entry is confirmed.`,
+          link: "/my-leagues",
+        },
+      }),
+    ]);
+  }
+  return next.id;
+}

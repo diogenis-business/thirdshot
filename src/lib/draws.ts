@@ -1,0 +1,321 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "./db";
+import {
+  buildDoubleEliminationPlan,
+  buildPoolPlayPlans,
+  buildRoundRobinNodes,
+  buildRoundRobinPlan,
+  buildSingleEliminationPlan,
+  type PlannedBracket,
+} from "./bracket-plans";
+import { computeStandings } from "./standings";
+import { addDays } from "./format";
+import { propagateTournamentDivision } from "./matches";
+
+type Tx = Prisma.TransactionClient;
+
+export type EligibleTeam = {
+  id: string;
+  name: string | null;
+  seed: number | null;
+  members: Array<{ userId: string; user?: { firstName: string; lastName: string } | null }>;
+};
+
+export function orderTeams<T extends { id: string; seed?: number | null; name?: string | null }>(teams: T[]): T[] {
+  return [...teams].sort((a, b) => {
+    if (a.seed != null && b.seed != null && a.seed !== b.seed) return a.seed - b.seed;
+    if (a.seed != null && b.seed == null) return -1;
+    if (a.seed == null && b.seed != null) return 1;
+    return (a.name || a.id).localeCompare(b.name || b.id);
+  });
+}
+
+async function persistPlans(
+  tx: Tx,
+  division: { id: string; tournamentId: string; bestOf: number },
+  teams: EligibleTeam[],
+  plans: PlannedBracket[],
+) {
+  const teamIds = teams.map((t) => t.id);
+  let matchesCreated = 0;
+
+  for (const plan of plans) {
+    const bracket = await tx.bracket.create({
+      data: {
+        tournamentId: division.tournamentId,
+        divisionId: division.id,
+        name: plan.name,
+        format: plan.format,
+        stage: plan.stage,
+        poolName: plan.poolName ?? null,
+        size: plan.size ?? null,
+        sortOrder: plan.sortOrder,
+      },
+    });
+
+    const idByKey = new Map<string, string>();
+    for (const node of plan.nodes) {
+      const match = await tx.match.create({
+        data: {
+          tournamentId: division.tournamentId,
+          divisionId: division.id,
+          bracketId: bracket.id,
+          bracketType: node.bracketType,
+          round: node.round,
+          matchNumber: node.matchNumber,
+          poolName: node.poolName ?? plan.poolName ?? null,
+          bestOf: division.bestOf,
+          teamAId: node.teamAIndex != null ? teamIds[node.teamAIndex] ?? null : null,
+          teamBId: node.teamBIndex != null ? teamIds[node.teamBIndex] ?? null : null,
+          status: "SCHEDULED",
+        },
+      });
+      idByKey.set(node.key, match.id);
+      matchesCreated += 1;
+    }
+
+    for (const node of plan.nodes) {
+      const matchId = idByKey.get(node.key);
+      if (!matchId) continue;
+      const data: Prisma.MatchUncheckedUpdateInput = {};
+      if (node.next) {
+        const nextId = idByKey.get(node.next.key);
+        if (!nextId) throw new Error(`Draw plan error: missing target ${node.next.key}`);
+        data.nextMatchId = nextId;
+        data.nextMatchSlot = node.next.slot;
+      }
+      if (node.loserNext) {
+        const nextId = idByKey.get(node.loserNext.key);
+        if (!nextId) throw new Error(`Draw plan error: missing loser target ${node.loserNext.key}`);
+        data.loserNextMatchId = nextId;
+        data.loserNextMatchSlot = node.loserNext.slot;
+      }
+      if (Object.keys(data).length > 0) {
+        await tx.match.update({ where: { id: matchId }, data });
+      }
+    }
+  }
+
+  return matchesCreated;
+}
+
+/** Generate a tournament division draw. Refuses to overwrite played matches. */
+export async function generateTournamentDraw(
+  divisionId: string,
+  opts: { poolCount?: number; reset?: boolean } = {},
+): Promise<{ matches: number; brackets: number }> {
+  const division = await prisma.division.findUnique({
+    where: { id: divisionId },
+    include: {
+      teams: {
+        where: { status: "ACTIVE" },
+        include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      },
+      tournament: { select: { status: true } },
+    },
+  });
+  if (!division) throw new Error("Division not found.");
+
+  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  if (eligible.length < 2) {
+    throw new Error(
+      `At least two complete teams are needed (${division.teamSize} player${division.teamSize > 1 ? "s" : ""} per team). Add players or assign missing partners first.`,
+    );
+  }
+
+  const played = await prisma.match.count({
+    where: { divisionId, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+  });
+  const existing = await prisma.match.count({ where: { divisionId } });
+  if (played > 0) throw new Error("This draw already has played matches. Reset is blocked to protect results.");
+  if (existing > 0 && !opts.reset) throw new Error("A draw already exists for this division.");
+  if (existing > 0 && opts.reset) {
+    await prisma.bracket.deleteMany({ where: { divisionId } });
+    await prisma.match.deleteMany({ where: { divisionId } });
+  }
+
+  let plans: PlannedBracket[];
+  switch (division.format) {
+    case "SINGLE_ELIMINATION":
+      plans = [buildSingleEliminationPlan(eligible.map((_, i) => i))];
+      break;
+    case "DOUBLE_ELIMINATION":
+      plans = [buildDoubleEliminationPlan(eligible.map((_, i) => i))];
+      break;
+    case "ROUND_ROBIN":
+      plans = [buildRoundRobinPlan(eligible.map((_, i) => i))];
+      break;
+    case "POOL_PLAY":
+      plans = buildPoolPlayPlans(eligible.length, opts.poolCount ?? (eligible.length >= 6 ? 2 : 1));
+      break;
+    default:
+      throw new Error("Choose a supported division format first.");
+  }
+
+  const matchesCreated = await prisma.$transaction(async (tx) => {
+    const count = await persistPlans(tx, division, eligible, plans);
+    await tx.tournament.update({
+      where: { id: division.tournamentId },
+      data: { updatedAt: new Date() },
+    });
+    return count;
+  });
+
+  await propagateTournamentDivision(divisionId);
+
+  return { matches: matchesCreated, brackets: plans.length };
+}
+
+/** Create the knockout playoff from completed pool play (top two from each of two pools). */
+export async function generatePoolPlayoffs(divisionId: string): Promise<{ matches: number }> {
+  const division = await prisma.division.findUnique({
+    where: { id: divisionId },
+    include: {
+      teams: {
+        where: { status: "ACTIVE" },
+        include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      },
+      brackets: {
+        where: { stage: "POOL" },
+        orderBy: { sortOrder: "asc" },
+        include: { matches: { include: { games: true } } },
+      },
+    },
+  });
+  if (!division) throw new Error("Division not found.");
+  if (division.format !== "POOL_PLAY") throw new Error("Playoffs are only available for pool play divisions.");
+  if (division.brackets.length === 0) throw new Error("Generate the pool draw first.");
+  const existingPlayoff = await prisma.bracket.count({ where: { divisionId, stage: "PLAYOFF" } });
+  if (existingPlayoff > 0) throw new Error("The playoff bracket already exists.");
+
+  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  const eligibleIndex = new Map(eligible.map((t, i) => [t.id, i]));
+
+  const poolMatches = division.brackets.flatMap((b) => b.matches);
+  if (poolMatches.some((m) => m.status !== "COMPLETED" && m.status !== "CANCELLED")) {
+    throw new Error("Complete all pool matches before generating the playoff.");
+  }
+
+  let seeds: Array<number | null> = [];
+  if (division.brackets.length === 2) {
+    const [poolA, poolB] = division.brackets;
+    const teamsA = eligible.filter((t) => poolA.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
+    const teamsB = eligible.filter((t) => poolB.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
+    const standingsA = computeStandings(teamsA, poolA.matches);
+    const standingsB = computeStandings(teamsB, poolB.matches);
+    const a1 = standingsA[0]?.teamId;
+    const a2 = standingsA[1]?.teamId;
+    const b1 = standingsB[0]?.teamId;
+    const b2 = standingsB[1]?.teamId;
+    if (!a1 || !a2 || !b1 || !b2) throw new Error("Each pool needs at least two teams with completed results.");
+    seeds = [a1, b2, b1, a2].map((id) => eligibleIndex.get(id) ?? null);
+  } else if (division.brackets.length === 1) {
+    const pool = division.brackets[0];
+    const poolTeams = eligible.filter((t) => pool.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
+    const standings = computeStandings(poolTeams, pool.matches);
+    const top = standings.slice(0, 4).map((s) => eligibleIndex.get(s.teamId) ?? null);
+    if (top.length < 4 || top.some((v) => v === null)) {
+      throw new Error("A single pool needs at least four teams for playoffs. Add teams or use two pools.");
+    }
+    seeds = [top[0], top[3], top[1], top[2]];
+  } else {
+    throw new Error("Playoff generation supports one or two pools.");
+  }
+
+  const plan = buildSingleEliminationPlan(seeds, {
+    format: "POOL_PLAY",
+    stage: "PLAYOFF",
+    name: "Playoff bracket",
+    sortOrder: 100,
+  });
+
+  const matchesCreated = await prisma.$transaction(async (tx) => {
+    return persistPlans(tx, division, eligible, [plan]);
+  });
+  await propagateTournamentDivision(divisionId);
+  return { matches: matchesCreated };
+}
+
+/** Generate a round-robin league schedule across the league's sessions. */
+export async function generateLeagueSchedule(
+  leagueId: string,
+  divisionId: string,
+  opts: { reset?: boolean } = {},
+): Promise<{ matches: number; createdSessions: number; rounds: number }> {
+  const division = await prisma.leagueDivision.findUnique({
+    where: { id: divisionId },
+    include: {
+      league: true,
+      teams: {
+        where: { status: "ACTIVE" },
+        include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      },
+    },
+  });
+  if (!division || division.leagueId !== leagueId) throw new Error("Division not found.");
+
+  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  if (eligible.length < 2) throw new Error("Add at least two complete teams before generating a schedule.");
+
+  const played = await prisma.match.count({
+    where: { leagueDivisionId: divisionId, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+  });
+  const existing = await prisma.match.count({ where: { leagueDivisionId: divisionId } });
+  if (played > 0) throw new Error("This schedule already has played matches. Reset is blocked to protect results.");
+  if (existing > 0 && !opts.reset) throw new Error("A schedule already exists for this division.");
+  if (existing > 0 && opts.reset) await prisma.match.deleteMany({ where: { leagueDivisionId: divisionId } });
+
+  const nodes = buildRoundRobinNodes(eligible.map((_, i) => i), { keyPrefix: "league" });
+  if (nodes.length === 0) throw new Error("Not enough teams to build a schedule.");
+  const rounds = Math.max(...nodes.map((n) => n.round));
+
+  let sessions = await prisma.leagueSession.findMany({
+    where: { leagueId },
+    orderBy: { sessionNumber: "asc" },
+  });
+  let createdSessions = 0;
+  if (sessions.length === 0) {
+    for (let i = 0; i < rounds; i++) {
+      await prisma.leagueSession.create({
+        data: {
+          leagueId,
+          name: `Week ${i + 1}`,
+          sessionNumber: i + 1,
+          date: addDays(division.league.startDate, i * 7),
+          startTime: "18:30",
+          endTime: "21:00",
+          venue: division.league.venueName,
+        },
+      });
+      createdSessions += 1;
+    }
+    sessions = await prisma.leagueSession.findMany({
+      where: { leagueId },
+      orderBy: { sessionNumber: "asc" },
+    });
+  }
+
+  const teamIds = eligible.map((t) => t.id);
+  await prisma.match.createMany({
+    data: nodes.map((node) => {
+      const session = sessions[(node.round - 1) % sessions.length];
+      return {
+        leagueId,
+        leagueDivisionId: divisionId,
+        leagueSessionId: session.id,
+        bracketType: "ROUND_ROBIN",
+        round: node.round,
+        matchNumber: node.matchNumber,
+        bestOf: division.league.bestOf,
+        scheduledAt: session.date,
+        status: "SCHEDULED",
+        teamAId: node.teamAIndex != null ? teamIds[node.teamAIndex] ?? null : null,
+        teamBId: node.teamBIndex != null ? teamIds[node.teamBIndex] ?? null : null,
+      };
+    }),
+  });
+
+  await prisma.league.update({ where: { id: leagueId }, data: { updatedAt: new Date() } });
+
+  return { matches: nodes.length, createdSessions, rounds };
+}

@@ -1,0 +1,187 @@
+# ThirdShot — Product Plan and Reference Audit
+
+## 1. CourtCut reference audit
+
+Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event platform with a public discovery site and a signed-in organizer/player application.
+
+### Public pages observed
+
+| Area | Reference route | What is visible |
+| --- | --- | --- |
+| Home | `/` | Search by keyword, location, dates. Featured tournament, "More Events" cards with venue, dates, player count and starting price. Create Tournament call to action. |
+| Tournaments | Links point to `/clubs/{club}/tournaments/{id}` | No separate flat tournament directory was found from the homepage; events are nested under clubs. |
+| Tournament detail | `/clubs/{club}/tournaments/{id}` | When, register-by date, venue, club link, contact, play notes, player count link, share button, long description with prize/format/start-time sections, registration fee tiers, event fees, Register Now. |
+| Tournament players | `/clubs/{club}/tournaments/{id}/players` | Route exists; sampled response showed only title/back link. |
+| Tournament registration | `/clubs/{club}/tournaments/{id}/register` | Route exists; sampled response stayed on "Loading…". Full flow not verifiable without an account. |
+| Leagues | `/leagues` | Keyword, format, location, date filters. Featured league and list cards with format, player count, venue, dates, price/registration status. |
+| League detail | `/clubs/{club}/leagues/{id}/.../public` | Season summary, tabs for Schedule, Standings, Playoffs, Rosters, Player Stats. Tab contents were not exposed in the sampled response. |
+| Clubs | `/clubs` | Search, state filter, Near Me, paginated club cards (12 per page), Create Club. |
+| Club profile | `/clubs/{club}` | Address, courts, member count, Share, tabs for Leagues/Tournaments/Events/Members, leaderboard block, archived filter. |
+| Club members | `/clubs/{club}?tab=members` | Member table with DUPR Doubles, DUPR Singles, Club Doubles, Club Singles columns and outbound DUPR links. |
+| Club events | `/clubs/{club}?tab=events` | Event cards such as socials and spectator passes with registration state and dates. |
+| Results | `/results` | Keyword, From Date, To Date, Clear All, pagination, past tournament and league cards. |
+| Tournament software | `/create` | Long-form product page: registration/payments, partner finding, brackets, court assignment, live results, Basic vs Premium fees, FAQ. |
+| League software | `/pickleball-league-software` | Formats, recurring sessions, registration, public results, per-player-per-session pricing explanation. |
+| Organizer guide | `/guides/how-to-run-a-pickleball-tournament` | Long-form guide and checklist. |
+| Other marketing | `/pickleball-instant-replay`, `/compare/pickleballtournaments`, `/whats-new`, `/pickleball-tournaments/{location}` | Feature, comparison, changelog and location landing pages. |
+| About / legal | `/about`, `/privacy` | Product description, support email, combined privacy/terms. |
+| Auth | `/login`, `/signup` | Split marketing panel and form. Sign in: email, password, forgot password. Sign up: name, email, username, optional address/phone, marketing preferences, gender, date of birth, password and confirmation, 13+ terms consent. |
+| Create club / wizard | `/clubs/create`, `/create/wizard` | Redirects to account/sign-in. Wizard copy describes club → card → optional bank → tournament. |
+| Rankings | `/rankings` | Returned 404. Ratings are exposed through club leaderboards and member tables. |
+
+### Design language observed
+
+- Deep forest-green navigation and hero surfaces, lime accent, warm off-white content background, white cards.
+- Display sans typography (Archivo family in the reference), uppercase micro-labels, strong numeric/date hierarchy.
+- Pill navigation with a centered link group; lime pill primary buttons; dark secondary buttons.
+- Filter bars with dividers between keyword/location/date fields.
+- Repeated event cards with a strong title, muted location line, bold date line and price/status at the bottom.
+- Compact facts rows (When / Where / Contact / Play) and tabbed profiles.
+- Mobile bottom navigation and stacked layouts are part of the public experience.
+
+### Limits of the audit
+
+- Signed-in organizer tools (brackets, court queue, payment ledgers, registration management, staff permissions, payouts) and player account pages could not be inspected without credentials. Their existence is evidenced by marketing copy and release notes, not by direct inspection.
+- Exact fonts, spacing tokens and hover/focus details were not reliably extractable from text-rendered pages; the palette and type direction were inferred from the public stylesheet.
+- The live registration flow, league tab contents, ranking route and leaderboard data did not resolve in the public audit. No implementation detail is claimed for those areas.
+- Reference research informs structure and quality only. ThirdShot uses original branding, copy, colors, components and code.
+
+## 2. ThirdShot route map
+
+### Public
+
+- `/` — homepage with search, featured tournament, upcoming events, leagues, clubs and organizer CTA
+- `/tournaments` — searchable directory with upcoming/past/all views, location and date filters
+- `/tournaments/[slug]` — tournament overview, divisions, fees, registration call to action
+- `/tournaments/[slug]/players` — registered players and teams
+- `/tournaments/[slug]/brackets` — public brackets, pools, round-robin tables and results
+- `/tournaments/[slug]/register` — authenticated registration and checkout entry
+- `/leagues` — searchable league directory with format, location and date filters
+- `/leagues/[slug]` — tabs for overview, schedule, standings, teams and player stats
+- `/leagues/[slug]/register` — authenticated league registration
+- `/clubs` — club directory with search, state filter and sorting
+- `/clubs/[slug]` — tabs for overview, tournaments, leagues, events and members
+- `/events/[id]` — club event detail and registration
+- `/players/[username]` — public player profile, ratings, history and stats
+- `/rankings` — doubles/singles rankings, global or by club, with win data
+- `/results` — completed tournament and league archive with keyword/date filters
+- `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`
+
+### Authentication
+
+- `/login`, `/signup`
+- Session cookie `ts_session`; passwords hashed with bcrypt; server-side session records; route guards in layouts and actions.
+
+### Player account
+
+- `/dashboard` — upcoming events, next matches, results, notifications, suggested events
+- `/profile` — profile, photo upload, DUPR fields, skill, bio, partner preference
+- `/my-tournaments` — registrations, payment status, check-in state
+- `/my-leagues` — league registrations, teams and standings
+- `/my-matches` — upcoming and completed matches
+- `/notifications` — list, mark read, mark all read
+- `/settings` — account details, email/SMS preferences, password change
+
+### Management
+
+- `/manage` — role-aware workspace overview
+- `/manage/tournaments` — tournaments for clubs the user can manage
+- `/manage/tournaments/new` — create tournament
+- `/manage/tournaments/[id]` — edit details, change status, division summary
+- `/manage/tournaments/[id]/registrations` — registrations, payments, check-in, waitlist, cancel/refund, manual entry
+- `/manage/tournaments/[id]/divisions` — division CRUD and open/close
+- `/manage/tournaments/[id]/teams` — team names, seeds, partners, withdrawals
+- `/manage/tournaments/[id]/schedule` — matches, court/time assignment, manual match creation, draw controls
+- `/manage/tournaments/[id]/brackets` — visual brackets, generate draws, score links
+- `/manage/tournaments/[id]/results` — computed final standings, publish/complete
+- `/manage/leagues` — leagues for managed clubs
+- `/manage/leagues/new` — create league
+- `/manage/leagues/[id]` — edit league, divisions, status
+- `/manage/leagues/[id]/registrations` — league registration and payments
+- `/manage/leagues/[id]/teams` — team management
+- `/manage/leagues/[id]/sessions` — session CRUD
+- `/manage/leagues/[id]/schedule` — generate schedule, assign courts/times, add matches, scoring links
+- `/manage/leagues/[id]/standings` — computed standings and player stats, complete league
+- `/manage/clubs` — managed clubs and create action
+- `/manage/clubs/new` — create a club (creator becomes owner)
+- `/manage/club` — active managed club overview (switch via cookie if multiple)
+- `/manage/club/members`, `/manage/club/staff`, `/manage/club/courts`, `/manage/club/events`, `/manage/club/settings`
+- `/manage/matches/[id]` — assign court/time, start, validate and save scores; bracket progression
+
+### Platform administration
+
+- `/admin` — analytics
+- `/admin/users`, `/admin/clubs`, `/admin/tournaments`, `/admin/leagues`, `/admin/subscriptions`, `/admin/messages`
+
+### Checkout and APIs
+
+- `/checkout/[paymentId]`, `/checkout/success`
+- `/api/webhooks/stripe`, `/api/health`
+
+## 3. Feature breakdown by role
+
+### Visitor
+
+Search and filter tournaments, leagues, clubs and results; view tournament details, registered teams, public brackets and standings; view league schedules/standings/rosters/stats; view club tabs and events; view player profiles and rankings; read pricing/about/contact; submit a contact message.
+
+### Player
+
+Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; register for club events; change account settings and password.
+
+### Tournament director (club staff with `canManageTournaments`)
+
+Create and edit tournaments; publish/close registration; CRUD divisions with category, gender, skill/age bounds, team size, cap, fee, best-of and scoring rules; view and manage registrations, waitlist, check-in, payments and refunds; manage teams and partners; generate single-elimination, double-elimination, round-robin and pool-play draws; generate playoffs from pool play; assign courts/times; create matches; enter validated scores; automatic bracket and bye progression; auto-promote waitlist; compute standings/placements; complete and publish results.
+
+### League director (club staff with `canManageLeagues`)
+
+Create leagues and divisions; set format, rules, fee and dates; manage registrations; manage teams; create sessions; generate round-robin schedules with sessions; assign courts/times; create matches; enter scores; compute standings and player stats; complete league and retain history.
+
+### Club administrator (owner/admin, optionally with granular staff permissions)
+
+Edit club profile; manage courts; manage members and staff; grant/revoke permissions; view club dashboard; manage club events and event registrations; host tournaments and leagues; manage subscription plan.
+
+### Platform administrator
+
+Everything above, plus user activation and role changes, all clubs, all tournaments and leagues, subscription overview, platform revenue/analytics, and contact message handling.
+
+## 4. Database schema
+
+See `prisma/schema.prisma` for the executable schema. Core relationships:
+
+- **User 1–1 PlayerProfile**; **User 1–N Session, Notification, Payment**
+- **User N–N Club** through **ClubMembership** (role + granular permission flags)
+- **Club 1–N Court, ClubEvent, Tournament, League, Subscription**
+- **ClubEvent 1–N ClubEventRegistration** (unique event/user), optional payment
+- **Tournament 1–N Division, TournamentRegistration, Bracket, Match**
+- **Division 1–N Team, Bracket, Match, TournamentRegistration**
+- **Team 1–N TeamMember**; **Team 1–1 TournamentRegistration or LeagueRegistration**
+- **League 1–N LeagueDivision, LeagueRegistration, LeagueSession, Match**
+- **LeagueDivision 1–N Team, LeagueRegistration, Match**
+- **LeagueSession 1–N Match**; **Court 1–N Match**
+- **Bracket 1–N Match**; **Match 1–N MatchGame**; match self-relations for winner/loser progression (`nextMatch`, `loserNextMatch`)
+- **Payment** links a user to an optional tournament registration, league registration, club event registration or subscription
+- **Subscription** belongs to a club and keeps payment history
+- **ContactMessage** stores contact form submissions
+
+Totals: 25 tables. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
+
+## 5. Application architecture
+
+- **Next.js 15 App Router + React 19 + TypeScript**, server components for data reads, server actions for mutations, route handlers for Stripe webhook and health.
+- **Prisma 6 + SQLite** (`prisma/dev.db`) for persistent storage. Seed data lives in `prisma/seed.ts`.
+- **Auth**: bcrypt password hashes, random 256-bit session tokens stored hashed in `Session`, HttpOnly/SameSite=Lax cookie, 30-day expiry, cookie-presence middleware plus authoritative server checks.
+- **RBAC**: central helpers in `src/lib/auth.ts` and `src/lib/rbac.ts`; layout guards plus per-action guards. UI visibility is never the security boundary.
+- **Domain logic**: `src/lib/draws.ts` for bracket/RR/pool plans and persistence; `src/lib/matches.ts` for score validation, bracket progression, standings, player stats and placements; `src/lib/payments.ts` for demo/Stripe checkout and fulfillment.
+- **Validation**: Zod schemas in server actions and shared score rules; database constraints as a second layer.
+- **Design system**: custom CSS tokens and components in `src/app/globals.css` and `src/components/ui.tsx`; fonts Bricolage Grotesque and DM Sans, self-hosted.
+- **Payments**: demo mode is the default and is labelled in the UI. When `PAYMENT_MODE=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `APP_URL` are set, checkout creates a Stripe Checkout Session and the signed webhook fulfils the same payment records.
+- **File uploads**: avatar images are validated by type/size and saved under `public/uploads/avatars` with randomized names.
+
+## 6. Phased development plan
+
+1. **Phase 1 — Foundation**: reference audit, route map, design tokens, component primitives, database schema, auth, RBAC, seed data.
+2. **Phase 2 — Public site and player accounts**: discovery filters, detail pages, rankings, results, pricing/about/contact, signup/login, dashboard, profile, history, notifications, settings.
+3. **Phase 3 — Tournaments**: create/edit, divisions, registration plus waitlist/payments, teams, draw generation, brackets, scheduling, scoring, results.
+4. **Phase 4 — Leagues**: league/division/session/team/registration management, schedule generation, courts, scoring, standings, player stats, history.
+5. **Phase 5 — Clubs and administration**: club workspace, courts, staff permissions, members, events, platform admin dashboards, analytics.
+6. **Phase 6 — Payments, notifications, verification**: demo/Stripe checkout structure, webhook, notification flows, seed checks, typecheck, production build, smoke checks of key flows.

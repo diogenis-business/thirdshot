@@ -1,0 +1,14 @@
+node_modules
+.next
+out
+.env
+.env.local
+.DS_Store
+*.log
+public/uploads/*/*
+!public/uploads/.gitkeep
+!public/uploads/avatars/.gitkeep
+prisma/dev.db
+prisma/dev.db-journal
+
+tsconfig.tsbuildinfo
