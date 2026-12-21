@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { deleteAvatar, saveAvatar } from "@/lib/storage";
+import { AVATAR_NOT_CONFIGURED_MESSAGE, avatarUploadsAvailable, deleteAvatar, saveAvatar } from "@/lib/storage";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 
 function optionalNumber(raw: FormDataEntryValue | null, label: string, min: number, max: number): { value: number | null; error?: string } {
@@ -88,6 +88,7 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   const user = await getCurrentUser();
   if (!user) return fail("Please sign in again.");
   const file = formData.get("avatar");
+  if (!avatarUploadsAvailable()) return fail(AVATAR_NOT_CONFIGURED_MESSAGE);
   if (!(file instanceof File) || file.size === 0) return fail("Choose an image file to upload.");
   const ext = ALLOWED_TYPES[file.type];
   if (!ext) return fail("Use a JPG, PNG or WebP image.");

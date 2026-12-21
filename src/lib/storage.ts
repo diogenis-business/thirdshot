@@ -17,9 +17,17 @@ function publicBase() {
   return env("S3_PUBLIC_URL").replace(/\/+$/, "");
 }
 
+export const AVATAR_NOT_CONFIGURED_MESSAGE = "Photo uploads are not set up on this site yet. Please contact the site admin.";
+
 export function avatarStorageMode(): "s3" | "local" {
   const required = ["S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_PUBLIC_URL"];
   return required.every((name) => env(name)) ? "s3" : "local";
+}
+
+// Vercel servers cannot keep files on disk. Without S3 settings, uploads are blocked there
+// instead of failing on a read-only disk. The local disk fallback stays for local development.
+export function avatarUploadsAvailable(): boolean {
+  return avatarStorageMode() === "s3" || env("VERCEL") !== "1";
 }
 
 function s3Client() {
@@ -62,6 +70,8 @@ export async function saveAvatar(input: { userId: string; ext: string; contentTy
     );
     return `${publicBase()}/${key}`;
   }
+
+  if (!avatarUploadsAvailable()) throw new Error("Avatar storage is not configured on this deployment.");
 
   const dir = path.join(process.cwd(), "public", "uploads", "avatars");
   await mkdir(dir, { recursive: true });
