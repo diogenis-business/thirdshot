@@ -362,7 +362,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .nav-bell:hover { border-color: var(--muted); color: var(--ink); }
 .nav-bell-dot { position: absolute; top: 6px; right: 6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--clay); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; border: 2px solid #fff; box-sizing: content-box; }
 .user-menu { position: relative; }
-.user-menu-btn { display: inline-flex; align-items: center; gap: 7px; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 3px 7px 3px 3px; transition: background 0.15s ease; }
+.user-menu-btn { display: inline-flex; align-items: center; gap: 7px; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 0 6px 0 0; transition: background 0.15s ease; }
+.user-menu-btn .avatar { width: 38px; height: 38px; font-size: 13px; }
 .user-menu-btn:hover { background: #eef1ec; }
 .user-menu-btn svg { width: 14px; height: 14px; color: var(--muted); }
 .user-drop { position: absolute; right: 0; top: calc(100% + 10px); width: 232px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 7px; z-index: 90; }
