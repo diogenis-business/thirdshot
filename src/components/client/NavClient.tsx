@@ -31,7 +31,6 @@ import {
   User,
   Users,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/format";
 import { Avatar, Logo } from "@/components/ui";
@@ -128,8 +127,7 @@ export function UserMenu({
   return (
     <div className="user-menu">
       <button type="button" className="user-menu-btn" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label="Account menu">
-        <Avatar person={user} size="sm" />
-        <ChevronDown size={14} />
+        <Avatar person={user} />
       </button>
       {open ? (
         <>
