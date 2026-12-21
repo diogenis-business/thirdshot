@@ -64,7 +64,7 @@ export default async function LoginPage({
               </div>
             </div>
           </ActionForm>
-          <DemoLogin />
+          {process.env.DEMO_DATA === "true" ? <DemoLogin /> : null}
           <p className="auth-switch">
             New to ThirdShot? <Link href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="link">Create an account</Link>
           </p>
