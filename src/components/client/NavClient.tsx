@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -8,6 +8,8 @@ import {
   Bell,
   Building2,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
@@ -80,21 +82,126 @@ function isActive(pathname: string, item: SideNavItem) {
 
 export function SideNav({ items, variant = "side" }: { items: SideNavItem[]; variant?: "side" | "mobile" }) {
   const pathname = usePathname();
-  return (
-    <nav className={variant === "mobile" ? "mobile-shell-nav" : "side-nav"} aria-label="Section navigation">
-      {items.map((item) => {
-        const Icon = item.icon ? ICONS[item.icon] : null;
-        return (
-          <Fragment key={item.href + item.label}>
-            {item.section ? <div className="side-label">{item.section}</div> : null}
-            <Link href={item.href} className={cn(variant === "side" ? "side-link" : "", isActive(pathname, item) && "active")}>
-              {Icon ? <Icon size={16} /> : null}
-              <span>{item.label}</span>
-              {item.badge ? <span className="side-badge">{item.badge}</span> : null}
-            </Link>
-          </Fragment>
+  const isMobile = variant === "mobile";
+  const trackRef = useRef<HTMLDivElement>(null);
+  const centeredPath = useRef<string | null>(null);
+  const [arrows, setArrows] = useState({ left: false, right: false });
+  const itemKey = items.map((item) => `${item.section ?? ""}:${item.href}:${item.label}`).join("|");
+
+  const updateArrows = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const max = track.scrollWidth - track.clientWidth;
+    const next = { left: track.scrollLeft > 1, right: track.scrollLeft < max - 1 };
+    setArrows((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, []);
+
+  // Keep the current section in view, even when it sits far along the strip.
+  useEffect(() => {
+    if (!isMobile) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const active = track.querySelector<HTMLElement>("a.active");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const firstRun = centeredPath.current === null;
+    centeredPath.current = pathname;
+    const frame = requestAnimationFrame(() => {
+      if (active) {
+        const trackRect = track.getBoundingClientRect();
+        const activeRect = active.getBoundingClientRect();
+        const max = Math.max(0, track.scrollWidth - track.clientWidth);
+        const target = Math.min(
+          max,
+          Math.max(0, track.scrollLeft + activeRect.left - trackRect.left - (track.clientWidth - activeRect.width) / 2),
         );
-      })}
+        if (firstRun || reduce) track.scrollLeft = target;
+        else track.scrollTo({ left: target, behavior: "smooth" });
+      }
+      updateArrows();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isMobile, pathname, itemKey, updateArrows]);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const track = trackRef.current;
+    if (!track) return;
+    updateArrows();
+    window.addEventListener("resize", updateArrows);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateArrows) : null;
+    observer?.observe(track);
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) updateArrows();
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", updateArrows);
+      observer?.disconnect();
+    };
+  }, [isMobile, itemKey, updateArrows]);
+
+  const scrollTrack = (direction: -1 | 1) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const amount = Math.max(160, Math.round(track.clientWidth * 0.7));
+    track.scrollBy({ left: direction * amount, behavior: reduce ? "auto" : "smooth" });
+    if (reduce) updateArrows();
+  };
+
+  const links = items.map((item) => {
+    const Icon = item.icon ? ICONS[item.icon] : null;
+    return (
+      <Fragment key={item.href + item.label}>
+        {item.section ? (
+          isMobile ? <span className="side-divider" aria-hidden="true" /> : <div className="side-label">{item.section}</div>
+        ) : null}
+        <Link href={item.href} className={cn(!isMobile && "side-link", isActive(pathname, item) && "active")}>
+          {Icon ? <Icon size={16} /> : null}
+          <span>{item.label}</span>
+          {item.badge ? <span className="side-badge">{item.badge}</span> : null}
+        </Link>
+      </Fragment>
+    );
+  });
+
+  if (!isMobile) {
+    return (
+      <nav className="side-nav" aria-label="Section navigation">
+        {links}
+      </nav>
+    );
+  }
+
+  return (
+    <nav
+      className={cn("mobile-shell-nav", arrows.left && "has-left", arrows.right && "has-right")}
+      aria-label="Section navigation"
+    >
+      <div className="mobile-shell-track" ref={trackRef} onScroll={updateArrows}>
+        {links}
+      </div>
+      <button
+        type="button"
+        className={cn("mobile-nav-arrow", "is-left", !arrows.left && "is-hidden")}
+        aria-label="Scroll sections left"
+        aria-hidden={!arrows.left}
+        tabIndex={arrows.left ? 0 : -1}
+        onClick={() => scrollTrack(-1)}
+      >
+        <ChevronLeft />
+      </button>
+      <button
+        type="button"
+        className={cn("mobile-nav-arrow", "is-right", !arrows.right && "is-hidden")}
+        aria-label="Scroll sections right"
+        aria-hidden={!arrows.right}
+        tabIndex={arrows.right ? 0 : -1}
+        onClick={() => scrollTrack(1)}
+      >
+        <ChevronRight />
+      </button>
     </nav>
   );
 }
