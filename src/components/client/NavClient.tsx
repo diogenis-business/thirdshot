@@ -96,50 +96,70 @@ export function SideNav({ items, variant = "side" }: { items: SideNavItem[]; var
     setArrows((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
   }, []);
 
-  // Keep the current section in view, even when it sits far along the strip.
-  useEffect(() => {
-    if (!isMobile) return;
+  // Keep the current section in view: centered on phones, and inside a safe zone on tablets.
+  const ensureActiveVisible = useCallback((smooth: boolean) => {
     const track = trackRef.current;
     if (!track) return;
     const active = track.querySelector<HTMLElement>("a.active");
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!active) return;
+    const trackRect = track.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const max = Math.max(0, track.scrollWidth - track.clientWidth);
+    const tablet = window.matchMedia("(min-width: 641px)").matches;
+    const contentLeft = track.scrollLeft + activeRect.left - trackRect.left;
+    const contentRight = contentLeft + activeRect.width;
+    let target: number;
+    if (tablet) {
+      // Tablet arrows sit in 46px side gutters, so keep the active pill clear of them.
+      const inset = 46;
+      if (contentLeft < inset) target = track.scrollLeft + contentLeft - inset;
+      else if (contentRight > track.clientWidth - inset) target = track.scrollLeft + contentRight - (track.clientWidth - inset);
+      else target = track.scrollLeft;
+    } else {
+      target = contentLeft - (track.clientWidth - activeRect.width) / 2;
+    }
+    target = Math.min(max, Math.max(0, target));
+    if (Math.abs(target - track.scrollLeft) <= 1) return;
+    if (smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      track.scrollTo({ left: target, behavior: "smooth" });
+    } else {
+      track.scrollLeft = target;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isMobile) return;
     const firstRun = centeredPath.current === null;
     centeredPath.current = pathname;
     const frame = requestAnimationFrame(() => {
-      if (active) {
-        const trackRect = track.getBoundingClientRect();
-        const activeRect = active.getBoundingClientRect();
-        const max = Math.max(0, track.scrollWidth - track.clientWidth);
-        const target = Math.min(
-          max,
-          Math.max(0, track.scrollLeft + activeRect.left - trackRect.left - (track.clientWidth - activeRect.width) / 2),
-        );
-        if (firstRun || reduce) track.scrollLeft = target;
-        else track.scrollTo({ left: target, behavior: "smooth" });
-      }
+      ensureActiveVisible(!firstRun);
       updateArrows();
     });
     return () => cancelAnimationFrame(frame);
-  }, [isMobile, pathname, itemKey, updateArrows]);
+  }, [isMobile, pathname, itemKey, ensureActiveVisible, updateArrows]);
 
   useEffect(() => {
     if (!isMobile) return;
     const track = trackRef.current;
     if (!track) return;
-    updateArrows();
-    window.addEventListener("resize", updateArrows);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateArrows) : null;
+    const sync = () => {
+      ensureActiveVisible(false);
+      updateArrows();
+    };
+    sync();
+    window.addEventListener("resize", sync);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
     observer?.observe(track);
     let cancelled = false;
     document.fonts?.ready.then(() => {
-      if (!cancelled) updateArrows();
+      if (!cancelled) sync();
     });
     return () => {
       cancelled = true;
-      window.removeEventListener("resize", updateArrows);
+      window.removeEventListener("resize", sync);
       observer?.disconnect();
     };
-  }, [isMobile, itemKey, updateArrows]);
+  }, [isMobile, itemKey, ensureActiveVisible, updateArrows]);
 
   const scrollTrack = (direction: -1 | 1) => {
     const track = trackRef.current;
