@@ -804,7 +804,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .public-tools-dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa3a0; }
 .public-tools-status.is-live { color: #155c3c; border-color: #bfe0cc; background: #eef8f2; }
 .public-tools-status.is-live .public-tools-dot { background: #1a9a5c; box-shadow: 0 0 0 3px rgba(26, 154, 92, 0.16); }
-.share-modal { max-width: 400px; }
+.share-modal { max-width: 400px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 .share-modal .share-lead { margin-bottom: 0; }
 .share-qr { display: grid; place-items: center; margin: 16px 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .share-qr svg { display: block; width: 100%; max-width: 196px; height: auto; }

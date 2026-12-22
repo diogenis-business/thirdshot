@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { Check, Copy, Share2, X } from "lucide-react";
@@ -126,6 +127,59 @@ export function PublicPageTools({ live }: { live: boolean }) {
     }
   }
 
+  const panel = (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Share this page"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div className="modal share-modal">
+        <div className="row-between" style={{ alignItems: "flex-start", gap: 10 }}>
+          <div>
+            <h3>Share this page</h3>
+            <p className="share-lead">Scan the code with a phone camera, or copy the link and send it.</p>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" aria-label="Close share panel" onClick={close}>
+            <X size={14} />
+          </button>
+        </div>
+
+        {url ? (
+          <div className="share-qr">
+            <QRCode value={url} size={196} level="M" title={`QR code for ${url}`} />
+          </div>
+        ) : null}
+
+        <div className="share-link-row">
+          <input className="input" readOnly value={url} aria-label="Page link" onFocus={(event) => event.currentTarget.select()} />
+          <button type="button" className="btn btn-primary" onClick={() => void copyLink()} aria-live="polite">
+            {copied === "copied" ? <Check size={15} /> : <Copy size={15} />}
+            {copied === "copied" ? "Copied" : "Copy link"}
+          </button>
+        </div>
+        {copied === "failed" ? (
+          <p role="alert" className="share-error">
+            Could not copy. Touch and hold the link and copy it by hand.
+          </p>
+        ) : null}
+
+        <p className="tiny muted share-note">
+          This page updates by itself: {live ? "every 10 seconds while the event is live" : "every 60 seconds"}. It pauses while the tab is hidden. Keep the
+          page open on your phone to follow scores.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={close}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="public-tools">
@@ -138,64 +192,7 @@ export function PublicPageTools({ live }: { live: boolean }) {
         </button>
       </div>
 
-      {open ? (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Share this page"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) close();
-          }}
-        >
-          <div className="modal share-modal">
-            <div className="row-between" style={{ alignItems: "flex-start", gap: 10 }}>
-              <div>
-                <h3>Share this page</h3>
-                <p className="share-lead">Scan the code with a phone camera, or copy the link and send it.</p>
-              </div>
-              <button type="button" className="btn btn-outline btn-sm" aria-label="Close share panel" onClick={close}>
-                <X size={14} />
-              </button>
-            </div>
-
-            {url ? (
-              <div className="share-qr">
-                <QRCode value={url} size={196} level="M" title={`QR code for ${url}`} />
-              </div>
-            ) : null}
-
-            <div className="share-link-row">
-              <input
-                className="input"
-                readOnly
-                value={url}
-                aria-label="Page link"
-                onFocus={(event) => event.currentTarget.select()}
-              />
-              <button type="button" className="btn btn-primary" onClick={() => void copyLink()} aria-live="polite">
-                {copied === "copied" ? <Check size={15} /> : <Copy size={15} />}
-                {copied === "copied" ? "Copied" : "Copy link"}
-              </button>
-            </div>
-            {copied === "failed" ? (
-              <p role="alert" className="share-error">
-                Could not copy. Touch and hold the link and copy it by hand.
-              </p>
-            ) : null}
-
-            <p className="tiny muted share-note">
-              This page updates by itself: {live ? "every 10 seconds while the event is live" : "every 60 seconds"}. It pauses while the tab is hidden. Keep
-              the page open on your phone to follow scores.
-            </p>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-outline" onClick={close}>
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {open ? createPortal(panel, document.body) : null}
     </>
   );
 }
