@@ -170,12 +170,16 @@ export function SideNav({ items, variant = "side" }: { items: SideNavItem[]; var
     if (reduce) updateArrows();
   };
 
-  const links = items.map((item) => {
+  const links = items.map((item, index) => {
     const Icon = item.icon ? ICONS[item.icon] : null;
     return (
       <Fragment key={item.href + item.label}>
         {item.section ? (
-          isMobile ? <span className="side-divider" aria-hidden="true" /> : <div className="side-label">{item.section}</div>
+          isMobile ? (
+            index > 0 ? <span className="side-divider" aria-hidden="true" /> : null
+          ) : (
+            <div className="side-label">{item.section}</div>
+          )
         ) : null}
         <Link href={item.href} className={cn(!isMobile && "side-link", isActive(pathname, item) && "active")}>
           {Icon ? <Icon size={16} /> : null}
