@@ -910,6 +910,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-cell { border-right: 0 !important; border-bottom: 1px solid var(--line); }
   .page-hero { padding: 36px 0 66px; }
   .overlap-top { margin-top: -30px; }
+  .overlap-top > .tabs { flex-wrap: wrap; overflow-x: visible; }
+  .overlap-top > .tabs .tab { flex: 1 1 auto; justify-content: center; }
   .fact-bar { grid-template-columns: 1fr; }
   .fact { border-right: 0 !important; border-bottom: 1px solid var(--line); }
   .fact:last-child { border-bottom: 0; }
