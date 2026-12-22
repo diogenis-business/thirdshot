@@ -16,6 +16,7 @@ type ThemeName = (typeof THEMES)[number]["value"];
 const NAMES: ThemeName[] = THEMES.map((theme) => theme.value);
 const STORAGE_KEY = "paletteMode";
 const STYLESHEET = "/palettes.css";
+const THEME_EVENT = "thirdshot:theme";
 
 function readTheme(): ThemeName {
   const root = document.documentElement;
@@ -41,6 +42,7 @@ export function applyTheme(theme: ThemeName) {
     link.href = STYLESHEET;
     document.head.appendChild(link);
   }
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 /** Select for the color theme. The root layout script applies the saved theme on page load. */
@@ -51,7 +53,11 @@ export function ThemePicker({ className }: { className?: string }) {
     setTheme(readTheme());
     const sync = () => setTheme(readTheme());
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    window.addEventListener(THEME_EVENT, sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(THEME_EVENT, sync);
+    };
   }, []);
 
   return (
