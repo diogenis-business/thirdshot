@@ -25,10 +25,10 @@ export const metadata: Metadata = {
     "Find pickleball tournaments and leagues, register in minutes, follow live brackets and standings, and run your club from one calm place.",
 };
 
-// Temporary palette preview switch: ?palette=ocean | clay | berry | default.
+// Temporary palette preview switch: ?palette=ocean | clay | berry | gold | grape | cobalt | default.
 // /palettes.css is generated from globals.css on every dev start and build.
 // Load it only when a palette is active, so other visitors do not download it.
-const paletteSwitch = `(function(){try{var m=location.search.match(/[?&]palette=(ocean|clay|berry|default)/);if(m){sessionStorage.setItem("paletteMode",m[1]);}var v=sessionStorage.getItem("paletteMode");if(v&&v!=="default"){var c="palette-"+v;if(!document.documentElement.classList.contains(c)){document.documentElement.classList.add(c);var l=document.createElement("link");l.rel="stylesheet";l.href="/palettes.css";document.head.appendChild(l);}}}catch(e){}})();`;
+const paletteSwitch = `(function(){try{var m=location.search.match(/[?&]palette=(ocean|clay|berry|gold|grape|cobalt|default)/);if(m){sessionStorage.setItem("paletteMode",m[1]);}var v=sessionStorage.getItem("paletteMode");if(v&&v!=="default"){var c="palette-"+v;if(!document.documentElement.classList.contains(c)){document.documentElement.classList.add(c);var l=document.createElement("link");l.rel="stylesheet";l.href="/palettes.css";document.head.appendChild(l);}}}catch(e){}})();`;
 
 // Shows a banner on every page when DEMO_DATA="true". Vercel bakes this in at build time.
 const showDemoBanner = process.env.DEMO_DATA === "true";
