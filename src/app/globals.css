@@ -803,7 +803,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .public-tools-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
 .public-tools-dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa3a0; }
 .public-tools-status.is-live { color: #155c3c; border-color: #bfe0cc; background: #eef8f2; }
-.public-tools-status.is-live .public-tools-dot { background: #1a9a5c; box-shadow: 0 0 0 3px rgba(26, 154, 92, 0.16); }
+.public-tools-status.is-live .public-tools-dot { background: #1a9a5c; box-shadow: 0 0 0 3px rgba(26, 154, 92, 0.16); animation: public-tools-blink 1.4s ease-in-out infinite; }
+@keyframes public-tools-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .share-modal { max-width: 400px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 .share-modal .share-lead { margin-bottom: 0; }
 .share-qr { display: grid; place-items: center; margin: 16px 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
