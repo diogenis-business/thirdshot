@@ -6,6 +6,7 @@ import { getManagedClubs } from "@/lib/rbac";
 import { Logo } from "@/components/ui";
 import { MobileMenu, UserMenu } from "@/components/client/NavClient";
 import { SiteNavLinks } from "@/components/client/SiteNavLinks";
+import { ThemePicker } from "@/components/client/ThemePicker";
 
 export async function SiteHeader() {
   const user = await getCurrentUser();
@@ -35,6 +36,9 @@ export async function SiteHeader() {
             <Link href={user ? (canManage ? "/manage" : "/manage/clubs/new") : "/pricing"} className="keep-mobile">
               For organizers
             </Link>
+            <span className="topbar-theme hide-mobile">
+              <ThemePicker />
+            </span>
           </div>
         </div>
       </div>

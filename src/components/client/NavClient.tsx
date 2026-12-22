@@ -24,6 +24,7 @@ import {
   MapPin,
   Menu,
   Network,
+  Palette,
   Plus,
   Search,
   Settings,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/format";
 import { Avatar, Logo } from "@/components/ui";
+import { ThemePicker } from "@/components/client/ThemePicker";
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -296,6 +298,11 @@ export function UserMenu({
             <Link href="/settings">
               <Settings size={15} /> Settings
             </Link>
+            <label className="user-drop-theme">
+              <Palette size={15} />
+              <span>Theme</span>
+              <ThemePicker />
+            </label>
             <form action="/api/auth/logout" method="post">
               <button type="submit" className="danger">
                 <LogOut size={15} /> Sign out
@@ -359,6 +366,10 @@ export function MobileMenu({
               </>
             )}
           </nav>
+          <div className="mobile-panel-theme">
+            <span>Theme</span>
+            <ThemePicker />
+          </div>
           <div className="mobile-panel-actions">
             {user ? (
               <>
