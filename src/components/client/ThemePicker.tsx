@@ -34,13 +34,14 @@ export function applyTheme(theme: ThemeName) {
   } catch {
     // Private mode or storage disabled: the theme still applies for this page.
   }
-  if (theme === "default") return;
-  root.classList.add(`palette-${theme}`);
-  if (!document.querySelector(`link[href*="${STYLESHEET}"]`)) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = STYLESHEET;
-    document.head.appendChild(link);
+  if (theme !== "default") {
+    root.classList.add(`palette-${theme}`);
+    if (!document.querySelector(`link[href*="${STYLESHEET}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = STYLESHEET;
+      document.head.appendChild(link);
+    }
   }
   window.dispatchEvent(new Event(THEME_EVENT));
 }
