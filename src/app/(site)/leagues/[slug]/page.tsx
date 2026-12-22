@@ -18,6 +18,7 @@ import { fmtDate, fmtDateRange, fmtTime, fullName, label as pretty, money } from
 import { computeStandings } from "@/lib/standings";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge, formatLeague } from "@/components/site/EventCards";
+import { PublicPageTools } from "@/components/client/PublicPageTools";
 
 export const metadata = { title: "League details" };
 
@@ -184,6 +185,8 @@ export default async function LeagueDetailPage({
             { href: tabHref("overview"), label: "Overview", active: tab === "overview" },
           ]}
         />
+
+        <PublicPageTools live={league.status === "IN_PROGRESS"} />
 
         {tab === "overview" ? (
           <div className="detail-grid">

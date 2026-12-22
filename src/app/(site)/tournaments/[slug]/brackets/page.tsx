@@ -6,6 +6,7 @@ import { fmtDate, fmtDateRange, label as pretty } from "@/lib/format";
 import { Badge, EmptyState, Tabs } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { BracketBoard, type BracketLite } from "@/components/site/BracketBoard";
+import { PublicPageTools } from "@/components/client/PublicPageTools";
 
 export const metadata = { title: "Brackets & results" };
 
@@ -75,6 +76,8 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
             { href: `/tournaments/${tournament.slug}/brackets`, label: "Brackets & results", count: tournament._count.matches || undefined, active: true },
           ]}
         />
+
+        <PublicPageTools live={tournament.status === "IN_PROGRESS"} />
 
         {divisionsWithDraws.length === 0 ? (
           <EmptyState
