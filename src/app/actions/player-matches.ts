@@ -65,7 +65,8 @@ export async function submitPlayerScoreAction(_prev: ActionState, formData: Form
     });
     await syncLeagueSessionStatus(match.leagueSessionId);
     revalidatePath("/", "layout");
-    const scoreText = games.map((g) => `${g.teamAScore}–${g.teamBScore}`).join(", ");
+    // Show the scores in the same order the player entered them: their team first.
+    const scoreText = parsed.games.map((g) => `${g.teamAScore}–${g.teamBScore}`).join(", ");
     redirect(`/my-matches?notice=${encodeURIComponent(`${result.winnerName} wins ${scoreText}. Score sent. The organizer can correct it if needed.`)}`);
   } catch (error) {
     if (isRedirectError(error)) throw error;

@@ -143,7 +143,7 @@ export default async function MyMatchesPage({
         <section>
           <div className="section-head" style={{ marginBottom: 12 }}>
             <h2 style={{ fontSize: 22 }}>Completed <span className="badge badge-neutral">{completed.length}</span></h2>
-            <p>Final scores posted by the organizer. Game scores read from your team&apos;s side first.</p>
+            <p>Final scores entered by players or the organizer. Game scores read from your team&apos;s side first.</p>
           </div>
           {completed.length === 0 ? (
             <div className="card card-pad-lg">
