@@ -11,4 +11,7 @@ public/uploads/*/*
 prisma/dev.db
 prisma/dev.db-journal
 
+# Generated from src/app/globals.css by scripts/build-palettes.mjs.
+public/palettes.css
+
 tsconfig.tsbuildinfo

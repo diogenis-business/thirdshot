@@ -3,9 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "palettes": "node scripts/build-palettes.mjs",
+    "predev": "node scripts/build-palettes.mjs",
     "dev": "next dev -H 0.0.0.0 -p 3000",
+    "prebuild": "node scripts/build-palettes.mjs",
     "build": "prisma generate && next build",
-    "vercel-build": "prisma generate && DATABASE_URL=\"$(node -e 'const u=new URL(process.env.DATABASE_URL);u.hostname=u.hostname.replace(\"-pooler.\",\".\");process.stdout.write(u.toString())')\" prisma migrate deploy && next build",
+    "vercel-build": "node scripts/build-palettes.mjs && prisma generate && DATABASE_URL=\"$(node -e 'const u=new URL(process.env.DATABASE_URL);u.hostname=u.hostname.replace(\"-pooler.\",\".\");process.stdout.write(u.toString())')\" prisma migrate deploy && next build",
     "db:deploy": "prisma migrate deploy",
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "next lint",

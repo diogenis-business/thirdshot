@@ -26,7 +26,9 @@ export const metadata: Metadata = {
 };
 
 // Temporary palette preview switch: ?palette=ocean | clay | berry | default.
-const paletteSwitch = `(function(){try{var m=location.search.match(/[?&]palette=(ocean|clay|berry|default)/);if(m){sessionStorage.setItem("paletteMode",m[1]);}var v=sessionStorage.getItem("paletteMode");if(v&&v!=="default"){document.documentElement.classList.add("palette-"+v);}}catch(e){}})();`;
+// /palettes.css is generated from globals.css on every dev start and build.
+// Load it only when a palette is active, so other visitors do not download it.
+const paletteSwitch = `(function(){try{var m=location.search.match(/[?&]palette=(ocean|clay|berry|default)/);if(m){sessionStorage.setItem("paletteMode",m[1]);}var v=sessionStorage.getItem("paletteMode");if(v&&v!=="default"){var c="palette-"+v;if(!document.documentElement.classList.contains(c)){document.documentElement.classList.add(c);var l=document.createElement("link");l.rel="stylesheet";l.href="/palettes.css";document.head.appendChild(l);}}}catch(e){}})();`;
 
 // Shows a banner on every page when DEMO_DATA="true". Vercel bakes this in at build time.
 const showDemoBanner = process.env.DEMO_DATA === "true";
@@ -35,7 +37,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
       <head>
-        <link rel="stylesheet" href="/palettes.css" />
         <script dangerouslySetInnerHTML={{ __html: paletteSwitch }} />
       </head>
       <body>
