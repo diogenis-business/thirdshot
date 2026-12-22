@@ -5,6 +5,13 @@
 //
 // Palette values are stored in PALETTES below. Any token that is not listed
 // keeps its value from src/app/globals.css.
+//
+// Hard-coded colors in globals.css also follow the palette:
+// - Colors equal to a default :root token use the palette token.
+// - Brand tints and shades (greens, olive-greens and violet tones in the
+//   lime/forest hue family) are moved to the palette's lime/forest hue with
+//   the same lightness and relative chroma, in OKLCH color space.
+// - Other colors (red, amber, blue, clay) are semantic and stay as they are.
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -123,7 +130,82 @@ function hexToRgb(hex) {
   return [0, 2, 4].map((i) => parseInt(clean.slice(i, i + 2), 16));
 }
 
-// Maps the default palette's hex values to the target palette's values.
+function rgbToHex(rgb) {
+  return "#" + rgb.map((n) => Math.min(255, Math.max(0, Math.round(n))).toString(16).padStart(2, "0")).join("");
+}
+
+// --- OKLCH color helpers (sRGB <-> OKLab) ---
+const toLinear = (c) => {
+  const v = c / 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+};
+const fromLinear = (v) => {
+  const c = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return Math.min(255, Math.max(0, c * 255));
+};
+function rgbToOklch([r, g, b]) {
+  const R = toLinear(r), G = toLinear(g), B = toLinear(b);
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, Bb), (Math.atan2(Bb, A) * 180 / Math.PI + 360) % 360];
+}
+function oklchToRgb([L, C, h]) {
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3);
+  const m = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3);
+  const s = Math.pow(L - 0.0894841775 * a - 1.291485548 * b, 3);
+  return [
+    fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}
+const shortestHueDelta = (from, to) => {
+  let d = (to - from) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+};
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// The default theme's brand colors live on a hue line from lime to green.
+// Tints and shades in that family are moved onto the palette's own lime-green
+// hue line, keeping lightness (nearly) and relative chroma.
+function buildTintMapper(baseLimeHex, baseGreenHex, limeHex, greenHex) {
+  const bL = rgbToOklch(hexToRgb(baseLimeHex));
+  const bG = rgbToOklch(hexToRgb(baseGreenHex));
+  const tL = rgbToOklch(hexToRgb(limeHex));
+  const tG = rgbToOklch(hexToRgb(greenHex));
+  const hueSpan = bG[2] - bL[2];
+  const targetHueSpan = shortestHueDelta(tL[2], tG[2]);
+
+  return function map(hex) {
+    const [L, C, h] = rgbToOklch(hexToRgb(hex));
+    if (C < 0.005) return hex; // neutral gray: leave alone
+    const violet = h >= 290 && h <= 345;
+    const brand = h >= 100 && h <= 175;
+    if (!brand && !violet) return hex; // semantic red, amber, blue, clay
+
+    const pos = violet ? 1 : clamp((h - bL[2]) / hueSpan, 0, 1);
+    const hue = tL[2] + pos * targetHueSpan;
+    const chromaRatio = 1 + (tL[1] / bL[1] - 1) * (1 - pos) + (tG[1] / bG[1] - 1) * pos;
+    const lightnessDelta = (tL[0] - bL[0]) * (1 - pos) + (tG[0] - bG[0]) * pos;
+    const anchorChroma = bL[1] * (1 - pos) + bG[1] * pos;
+    // Light tints have little chroma, so they keep their lightness; stronger
+    // brand colors take the palette's lightness shift (weighted by chroma).
+    const weight = violet ? 0 : clamp(C / anchorChroma, 0, 1);
+    const L2 = clamp(L + lightnessDelta * weight, 0.05, 0.995);
+    const C2 = clamp(C * chromaRatio * (violet ? 0.7 : 1), 0, 0.35);
+    return rgbToHex(oklchToRgb([L2, C2, hue]));
+  };
+}
+
+// Maps the default palette's tokens and brand tints to the target palette.
 function buildColorMap(baseVars, paletteVars) {
   const hex = new Map();
   const rgb = new Map();
@@ -136,21 +218,40 @@ function buildColorMap(baseVars, paletteVars) {
     const to = hexToRgb(targetValue);
     if (from && to) rgb.set(from.join(", "), to.join(", "));
   }
-  return { hex, rgb };
+  const mapTint = buildTintMapper(
+    baseVars.get("--lime"),
+    baseVars.get("--green"),
+    paletteVars.get("--lime"),
+    paletteVars.get("--green"),
+  );
+  function mapHex(value) {
+    const key = value.toLowerCase();
+    if (hex.has(key)) return hex.get(key);
+    const tinted = mapTint(key);
+    return tinted !== key ? tinted : null;
+  }
+  function mapTriple(triple) {
+    if (rgb.has(triple)) return rgb.get(triple);
+    const hexValue = rgbToHex(triple.split(",").map(Number));
+    const tinted = mapTint(hexValue);
+    if (tinted === hexValue) return null;
+    return hexToRgb(tinted).join(", ");
+  }
+  return { mapHex, mapTriple };
 }
 
 function substituteColors(text, colors) {
   return text.replace(
     /#[0-9a-fA-F]{6}\b|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?=\s*[,)])/g,
     (match) => {
-      if (match.startsWith("#")) return colors.hex.get(match.toLowerCase()) ?? match;
+      if (match.startsWith("#")) return colors.mapHex(match) ?? match;
       const fn = match.startsWith("rgba") ? "rgba" : "rgb";
       const triple = match
         .slice(match.indexOf("(") + 1)
         .split(",")
         .map((n) => Number(n.trim()))
         .join(", ");
-      const mapped = colors.rgb.get(triple);
+      const mapped = colors.mapTriple(triple);
       return mapped ? `${fn}(${mapped}` : match;
     },
   );
