@@ -55,7 +55,7 @@ async function advanceSlot(
 export async function completeMatch(
   matchId: string,
   rawGames: Array<Partial<GameScore>>,
-  opts: { notify?: boolean } = {},
+  opts: { notify?: boolean; enteredBy?: { userId: string; source: "PLAYER" | "STAFF" } } = {},
 ): Promise<{ winnerTeamId: string; winnerName: string }> {
   const match = (await prisma.match.findUnique({
     where: { id: matchId },
@@ -95,6 +95,8 @@ export async function completeMatch(
         status: "COMPLETED",
         winnerTeamId,
         completedAt: new Date(),
+        scoreSource: opts.enteredBy?.source ?? null,
+        scoreEnteredById: opts.enteredBy?.userId ?? null,
       },
     });
 
@@ -172,6 +174,23 @@ export async function completeMatch(
   return { winnerTeamId, winnerName };
 }
 
+/** Keep a league session in step with its matches: live when one starts, complete when all finish. */
+export async function syncLeagueSessionStatus(sessionId: string | null | undefined, reopen = false) {
+  if (!sessionId) return;
+  if (reopen) {
+    await prisma.leagueSession.updateMany({ where: { id: sessionId, status: "COMPLETED" }, data: { status: "IN_PROGRESS" } });
+    return;
+  }
+  const matches = await prisma.match.findMany({ where: { leagueSessionId: sessionId }, select: { status: true } });
+  if (matches.length === 0) return;
+  const active = matches.filter((m) => m.status !== "CANCELLED");
+  if (active.length > 0 && active.every((m) => m.status === "COMPLETED")) {
+    await prisma.leagueSession.update({ where: { id: sessionId }, data: { status: "COMPLETED" } }).catch(() => null);
+  } else if (active.some((m) => m.status === "IN_PROGRESS")) {
+    await prisma.leagueSession.updateMany({ where: { id: sessionId, status: "SCHEDULED" }, data: { status: "IN_PROGRESS" } });
+  }
+}
+
 /** Mark a scheduled match as in progress (does not accept scores yet). */
 export async function startMatch(matchId: string) {
   const match = await prisma.match.findUnique({ where: { id: matchId } });
@@ -220,7 +239,10 @@ export async function reopenMatch(matchId: string): Promise<void> {
     if (match.nextMatchId) {
       data.nextMatchId = match.nextMatchId;
     }
-    await tx.match.update({ where: { id: matchId }, data: { status: "SCHEDULED", winnerTeamId: null, completedAt: null } });
+    await tx.match.update({
+      where: { id: matchId },
+      data: { status: "SCHEDULED", winnerTeamId: null, completedAt: null, scoreSource: null, scoreEnteredById: null },
+    });
     await tx.matchGame.deleteMany({ where: { matchId } });
 
     if (match.nextMatchId) {

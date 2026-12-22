@@ -4,13 +4,20 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, fmtDateTime, teamName } from "@/lib/format";
 import { eventLink, matchPerspective, playerMatchInclude, playerMatchWhere, type PlayerMatch } from "@/lib/player";
-import { Badge, EmptyState, PageHead, StatCard, StatusBadge } from "@/components/ui";
+import { Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 
 export const metadata = { title: "My matches" };
 
 function MatchRow({ match, userId }: { match: PlayerMatch; userId: string }) {
   const p = matchPerspective(match, userId);
   const completed = match.status === "COMPLETED";
+  const eventStatus = match.tournament?.status ?? match.league?.status ?? "";
+  const canEnterScore =
+    !completed &&
+    match.status !== "CANCELLED" &&
+    !!match.teamAId &&
+    !!match.teamBId &&
+    ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"].includes(eventStatus);
   const games = match.games;
   return (
     <div className="card card-pad" style={{ padding: "15px 17px" }}>
@@ -53,6 +60,11 @@ function MatchRow({ match, userId }: { match: PlayerMatch; userId: string }) {
               })}
             </div>
           ) : null}
+          {canEnterScore ? (
+            <Link href={`/my-matches/${match.id}/score`} className="btn btn-primary btn-sm">
+              Enter score <ArrowRight size={13} />
+            </Link>
+          ) : null}
           <Link href={eventLink(match)} className="btn btn-outline btn-sm">
             {match.tournament ? "Bracket" : "Schedule"} <ArrowRight size={13} />
           </Link>
@@ -62,7 +74,12 @@ function MatchRow({ match, userId }: { match: PlayerMatch; userId: string }) {
   );
 }
 
-export default async function MyMatchesPage() {
+export default async function MyMatchesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const sp = await searchParams;
   const user = await requireUser("/my-matches");
   const where = playerMatchWhere(user.id);
   const [upcoming, completed] = await Promise.all([
@@ -94,6 +111,8 @@ export default async function MyMatchesPage() {
         }
       />
 
+      <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
+
       <div className="stat-grid mb-3" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         <StatCard label="Upcoming" value={upcoming.length} hint="Scheduled and live matches" icon={<CalendarDays />} tone="accent" />
         <StatCard label="Record" value={`${wins}–${losses}`} hint="Wins–losses across all completed matches" icon={<Trophy />} />
@@ -104,7 +123,7 @@ export default async function MyMatchesPage() {
         <section>
           <div className="section-head" style={{ marginBottom: 12 }}>
             <h2 style={{ fontSize: 22 }}>Upcoming &amp; live <span className="badge badge-neutral">{upcoming.length}</span></h2>
-            <p>Matches with both teams assigned. Times and courts are set by the tournament director or league organizer.</p>
+            <p>Matches with both teams assigned. When your match is ready, tap Enter score to send the result from your phone. Only the organizer can change a final score.</p>
           </div>
           {upcoming.length === 0 ? (
             <div className="card card-pad-lg">

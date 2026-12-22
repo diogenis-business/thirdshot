@@ -111,7 +111,10 @@ export default async function ManageMatchPage({
                 <span className="eyebrow">Scoreboard</span>
                 <h3 style={{ marginTop: 3 }}>{match.status === "COMPLETED" ? "Final result" : match.status === "IN_PROGRESS" ? "Match in progress" : match.status === "CANCELLED" ? "Slot cancelled" : "Match scheduled"}</h3>
               </div>
-              <StatusBadge status={match.status} className="badge-lg" />
+              <div className="row-wrap" style={{ alignItems: "center", gap: 8 }}>
+                {match.status === "COMPLETED" && match.scoreSource === "PLAYER" ? <Badge tone="blue">Entered by a player</Badge> : null}
+                <StatusBadge status={match.status} className="badge-lg" />
+              </div>
             </div>
 
             <div className="stack-sm">
@@ -233,6 +236,9 @@ export default async function ManageMatchPage({
               <div className="row-between"><span className="muted">Court</span><strong>{match.court?.name || "Not assigned"}</strong></div>
               {match.session ? <div className="row-between"><span className="muted">Session</span><strong>{match.session.name}</strong></div> : null}
               {match.completedAt ? <div className="row-between"><span className="muted">Completed</span><strong>{fmtDateTime(match.completedAt)}</strong></div> : null}
+              {match.scoreSource ? (
+                <div className="row-between"><span className="muted">Score entered by</span><strong>{match.scoreSource === "PLAYER" ? "Player (phone)" : "Organizer"}</strong></div>
+              ) : null}
             </div>
           </div>
         </div>

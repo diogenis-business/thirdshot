@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { completeMatch, reopenMatch, startMatch } from "@/lib/matches";
+import { completeMatch, reopenMatch, startMatch, syncLeagueSessionStatus } from "@/lib/matches";
+import { parseScoreGames } from "@/lib/score-input";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
@@ -39,22 +40,6 @@ function parseOptionalDateTime(raw: string): Date | null {
   if (!raw) return null;
   const d = new Date(raw.length === 16 ? `${raw}:00.000Z` : raw);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-
-async function syncSessionStatus(sessionId: string | null | undefined, reopen = false) {
-  if (!sessionId) return;
-  if (reopen) {
-    await prisma.leagueSession.updateMany({ where: { id: sessionId, status: "COMPLETED" }, data: { status: "IN_PROGRESS" } });
-    return;
-  }
-  const matches = await prisma.match.findMany({ where: { leagueSessionId: sessionId }, select: { status: true } });
-  if (matches.length === 0) return;
-  const active = matches.filter((m) => m.status !== "CANCELLED");
-  if (active.length > 0 && active.every((m) => m.status === "COMPLETED")) {
-    await prisma.leagueSession.update({ where: { id: sessionId }, data: { status: "COMPLETED" } }).catch(() => null);
-  } else if (active.some((m) => m.status === "IN_PROGRESS")) {
-    await prisma.leagueSession.updateMany({ where: { id: sessionId, status: "SCHEDULED" }, data: { status: "IN_PROGRESS" } });
-  }
 }
 
 export async function saveMatchScheduleAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -143,20 +128,13 @@ export async function submitScoreAction(_prev: ActionState, formData: FormData):
     if (!match.teamAId || !match.teamBId) return fail("Both teams must be assigned before entering a score.");
     if (match.status === "CANCELLED") return fail("This match is cancelled.");
     const bestOf = match.bestOf === 3 || match.bestOf === 5 ? match.bestOf : 1;
-    const games: Array<{ teamAScore: number; teamBScore: number }> = [];
-    for (let i = 1; i <= bestOf; i++) {
-      const rawA = String(formData.get(`game${i}A`) ?? "").trim();
-      const rawB = String(formData.get(`game${i}B`) ?? "").trim();
-      if (!rawA && !rawB) continue;
-      if (!rawA || !rawB) return fail(`Enter both team scores for game ${i}, or leave both blank.`);
-      const a = Number(rawA);
-      const b = Number(rawB);
-      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return fail(`Game ${i}: enter whole numbers of zero or more.`);
-      games.push({ teamAScore: a, teamBScore: b });
-    }
-    if (games.length === 0) return fail("Enter at least one game score.");
-    const result = await completeMatch(matchId, games, { notify: true });
-    await syncSessionStatus(match.leagueSessionId);
+    const parsed = parseScoreGames(formData, bestOf);
+    if (!parsed.ok) return fail(parsed.error);
+    const result = await completeMatch(matchId, parsed.games, {
+      notify: true,
+      enteredBy: { userId: user.id, source: "STAFF" },
+    });
+    await syncLeagueSessionStatus(match.leagueSessionId);
     bust();
     return ok(`${result.winnerName} wins. Result saved, advancement applied and players notified.`);
   } catch (error) {
@@ -173,7 +151,7 @@ export async function reopenMatchAction(_prev: ActionState, formData: FormData):
   try {
     const match = await loadMatchForUser(matchId, user);
     await reopenMatch(matchId);
-    await syncSessionStatus(match.leagueSessionId, true);
+    await syncLeagueSessionStatus(match.leagueSessionId, true);
     bust();
     return ok("Match reopened. The result and downstream bracket slots were cleared.");
   } catch (error) {

@@ -460,6 +460,8 @@ model Match {
   loserNextMatchId String?
   loserNextMatchSlot String?
   completedAt      DateTime?
+  scoreSource      String? // PLAYER | STAFF: who entered the final score
+  scoreEnteredById String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

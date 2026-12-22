@@ -17,9 +17,10 @@ type Props = {
   pointsCap?: number | null;
   initialGames?: Array<{ teamAScore: number; teamBScore: number }>;
   submitLabel?: string;
+  footnote?: string;
 };
 
-export function ScoreForm({ action, matchId, teamAName, teamBName, bestOf, gamesTo, winBy, pointsCap, initialGames = [], submitLabel = "Save final score" }: Props) {
+export function ScoreForm({ action, matchId, teamAName, teamBName, bestOf, gamesTo, winBy, pointsCap, initialGames = [], submitLabel = "Save final score", footnote }: Props) {
   const [state, formAction] = useActionState(action, null);
   const count = bestOf === 3 || bestOf === 5 ? bestOf : 1;
   const needed = Math.ceil(count / 2);
@@ -80,8 +81,8 @@ export function ScoreForm({ action, matchId, teamAName, teamBName, bestOf, games
         {submitLabel}
       </SubmitButton>
       <p className="tiny muted">
-        Saving validates the score against the division or league rules, advances the winner, updates standings and notifies both teams. You can reopen the match
-        later if a later round has not started.
+        {footnote ??
+          "Saving validates the score against the division or league rules, advances the winner, updates standings and notifies both teams. You can reopen the match later if a later round has not started."}
       </p>
     </form>
   );
