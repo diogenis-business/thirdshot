@@ -112,8 +112,8 @@ export function SideNav({ items, variant = "side" }: { items: SideNavItem[]; var
     if (tablet) {
       // Tablet arrows sit in 46px side gutters, so keep the active pill clear of them.
       const inset = 46;
-      if (contentLeft < inset) target = track.scrollLeft + contentLeft - inset;
-      else if (contentRight > track.clientWidth - inset) target = track.scrollLeft + contentRight - (track.clientWidth - inset);
+      if (contentLeft < inset) target = contentLeft - inset;
+      else if (contentRight > track.clientWidth - inset) target = contentRight - (track.clientWidth - inset);
       else target = track.scrollLeft;
     } else {
       target = contentLeft - (track.clientWidth - activeRect.width) / 2;
