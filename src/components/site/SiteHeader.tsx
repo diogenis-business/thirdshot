@@ -36,9 +36,11 @@ export async function SiteHeader() {
             <Link href={user ? (canManage ? "/manage" : "/manage/clubs/new") : "/pricing"} className="keep-mobile">
               For organizers
             </Link>
-            <span className="topbar-theme hide-mobile">
-              <ThemePicker />
-            </span>
+            {user ? null : (
+              <span className="topbar-theme hide-mobile">
+                <ThemePicker />
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -366,11 +366,13 @@ export function MobileMenu({
               </>
             )}
           </nav>
-          <div className="mobile-panel-theme">
-            <span>Theme</span>
-            <ThemePicker />
-          </div>
-          <div className="mobile-panel-actions">
+          {user ? null : (
+            <div className="mobile-panel-theme">
+              <span>Theme</span>
+              <ThemePicker />
+            </div>
+          )}
+          <div className={cn("mobile-panel-actions", Boolean(user) && "is-divided")}>
             {user ? (
               <>
                 <Link href="/profile" className="btn btn-outline btn-sm">
