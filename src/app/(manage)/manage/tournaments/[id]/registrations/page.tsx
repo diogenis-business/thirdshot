@@ -316,7 +316,7 @@ export default async function TournamentRegistrationsPage({
                     >
                       <input type="hidden" name="regId" value={reg.id} />
                       {reg.status !== "CANCELLED" && pay?.status === "PAID" ? (
-                        <label className="check" style={{ marginTop: 0 }}>
+                        <label className="check" style={{ marginTop: 0, marginBottom: 12 }}>
                           <input type="checkbox" name="refund" defaultChecked />
                           <span>Refund {money(pay.amountCents)} to the payer</span>
                         </label>
