@@ -93,7 +93,7 @@ export default async function TournamentBracketsManagePage({
       ) : null}
 
       {divisions.length === 0 ? (
-        <div className="card card-pad-lg text-center">
+        <div className="card card-pad-lg center">
           <GitBranch size={28} style={{ margin: "0 auto 10px", color: "var(--muted)" }} />
           <h2 style={{ fontSize: 22 }}>No divisions yet</h2>
           <p className="small muted mt-1" style={{ marginBottom: 14 }}>Add divisions and let teams register before drawing brackets.</p>
