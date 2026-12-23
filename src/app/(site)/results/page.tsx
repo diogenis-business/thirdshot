@@ -3,6 +3,7 @@ import { Search, Trophy } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { EmptyState, Pager, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
+import DateField from "@/components/client/DateField";
 
 export const metadata = {
   title: "Results archive",
@@ -103,11 +104,11 @@ export default async function ResultsPage({
             </div>
             <div className="search-cell">
               <label htmlFor="r-from">From date</label>
-              <input id="r-from" name="from" type="date" defaultValue={fromRaw} />
+              <DateField id="r-from" name="from" defaultValue={fromRaw} />
             </div>
             <div className="search-cell">
               <label htmlFor="r-to">To date</label>
-              <input id="r-to" name="to" type="date" defaultValue={toRaw} />
+              <DateField id="r-to" name="to" defaultValue={toRaw} />
             </div>
             <div className="search-submit">
               <button type="submit" className="btn btn-primary">

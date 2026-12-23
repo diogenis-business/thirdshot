@@ -17,6 +17,7 @@ import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRange, money } from "@/lib/format";
 import { Avatar, Badge, ClubMark, SectionHead } from "@/components/ui";
 import { LeagueCard, PublicEventBadge, TournamentCard, tournamentStartingCents, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
+import DateField from "@/components/client/DateField";
 
 const tournamentInclude = {
   club: { select: { name: true, slug: true } },
@@ -179,11 +180,11 @@ export default async function HomePage() {
             </div>
             <div className="search-cell">
               <label htmlFor="home-from">From</label>
-              <input id="home-from" name="from" type="date" />
+              <DateField id="home-from" name="from" />
             </div>
             <div className="search-cell">
               <label htmlFor="home-to">To</label>
-              <input id="home-to" name="to" type="date" />
+              <DateField id="home-to" name="to" />
             </div>
             <div className="search-submit">
               <button type="submit" className="btn btn-primary">

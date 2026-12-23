@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { LEAGUE_FORMATS } from "@/lib/constants";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
+import DateField from "@/components/client/DateField";
 
 export const metadata = {
   title: "Pickleball leagues",
@@ -138,11 +139,11 @@ export default async function LeaguesPage({
             </div>
             <div className="search-cell">
               <label htmlFor="l-from">From</label>
-              <input id="l-from" name="from" type="date" defaultValue={fromRaw} />
+              <DateField id="l-from" name="from" defaultValue={fromRaw} />
             </div>
             <div className="search-cell">
               <label htmlFor="l-to">To</label>
-              <input id="l-to" name="to" type="date" defaultValue={toRaw} />
+              <DateField id="l-to" name="to" defaultValue={toRaw} />
             </div>
             <div className="search-submit">
               <button type="submit" className="btn btn-primary">

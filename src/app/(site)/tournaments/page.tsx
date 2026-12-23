@@ -4,6 +4,7 @@ import { Search, Trophy } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
+import DateField from "@/components/client/DateField";
 
 export const metadata = {
   title: "Pickleball tournaments",
@@ -124,11 +125,11 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
             </div>
             <div className="search-cell">
               <label htmlFor="t-from">From</label>
-              <input id="t-from" name="from" type="date" defaultValue={fromRaw} />
+              <DateField id="t-from" name="from" defaultValue={fromRaw} />
             </div>
             <div className="search-cell">
               <label htmlFor="t-to">To</label>
-              <input id="t-to" name="to" type="date" defaultValue={toRaw} />
+              <DateField id="t-to" name="to" defaultValue={toRaw} />
             </div>
             <div className="search-submit">
               <button type="submit" className="btn btn-primary">
