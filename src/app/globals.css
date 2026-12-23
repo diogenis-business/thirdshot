@@ -950,7 +950,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .hero-feature::before { display: none; }
   .home-hero { padding-top: 42px; }
   .court-art { opacity: 0.55; right: -220px; top: 90px; }
-  .court-ball { width: 40px; height: 40px; right: 8%; top: 70px; }
+  .court-ball { display: none; }
   .search-bar, .filter-panel .search-bar { grid-template-columns: 1fr 1fr; }
   .search-cell { border-right: 0; border-bottom: 1px solid var(--line); }
   .search-cell:nth-child(odd) { border-right: 1px solid var(--line); }
