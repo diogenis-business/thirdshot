@@ -886,6 +886,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .modal h3 { font-size: 21px; margin-bottom: 7px; color: var(--ink); }
 .modal p { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin-bottom: 19px; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.confirm-modal { text-align: center; }
+.confirm-modal .empty-icon { margin: 0 auto 12px; }
+.confirm-modal .modal-actions { justify-content: center; }
 .public-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .public-tools-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
 .public-tools-dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa3a0; }

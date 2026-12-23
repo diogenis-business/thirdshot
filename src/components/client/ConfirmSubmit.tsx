@@ -58,8 +58,8 @@ export function ConfirmSubmit({
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <div className="modal">
-            <div className="empty-icon" style={{ margin: "0 0 12px" }}>
+          <div className="modal confirm-modal">
+            <div className="empty-icon">
               <TriangleAlert size={20} />
             </div>
             <h3>{confirmTitle}</h3>
