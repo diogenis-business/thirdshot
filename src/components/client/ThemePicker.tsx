@@ -9,7 +9,7 @@ export const THEMES = [
   { value: "berry", label: "Berry" },
   { value: "gold", label: "Gold" },
   { value: "grape", label: "Grape" },
-  { value: "cobalt", label: "Cobalt" },
+  { value: "espresso", label: "Espresso" },
 ] as const;
 
 type ThemeName = (typeof THEMES)[number]["value"];
