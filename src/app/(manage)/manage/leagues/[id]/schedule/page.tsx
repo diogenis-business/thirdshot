@@ -7,6 +7,7 @@ import { label as pretty } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { EmptyState, Flash, InfoNote, PageHead, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { ScheduleMatchRow } from "@/components/app/ScheduleMatchRow";
@@ -242,7 +243,7 @@ export default async function LeagueSchedulePage({
                           </div>
                           <div className="field">
                             <label className="label" htmlFor={`lmt-${division.id}`}>Date &amp; time</label>
-                            <input className="input" id={`lmt-${division.id}`} name="scheduledAt" type="datetime-local" />
+                            <DateField id={`lmt-${division.id}`} name="scheduledAt" variant="input" withTime />
                           </div>
                           <div className="field">
                             <label className="label" htmlFor={`lmc-${division.id}`}>Court</label>

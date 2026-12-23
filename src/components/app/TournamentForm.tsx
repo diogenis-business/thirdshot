@@ -88,14 +88,14 @@ export function TournamentForm({
             <span>Registration opens</span>
             <span className="opt">Optional</span>
           </label>
-          <input className="input" id="t-reg-open" name="regOpensAt" type="datetime-local" defaultValue={toDateTimeInput(tournament?.regOpensAt)} />
+          <DateField id="t-reg-open" name="regOpensAt" variant="input" withTime defaultValue={toDateTimeInput(tournament?.regOpensAt)} />
         </div>
         <div className="field">
           <label className="label" htmlFor="t-reg-close">
             <span>Registration closes</span>
             <span className="opt">Optional</span>
           </label>
-          <input className="input" id="t-reg-close" name="regClosesAt" type="datetime-local" defaultValue={toDateTimeInput(tournament?.regClosesAt)} />
+          <DateField id="t-reg-close" name="regClosesAt" variant="input" withTime defaultValue={toDateTimeInput(tournament?.regClosesAt)} />
           <span className="hint">Online registration blocks new entries after this time.</span>
         </div>
 

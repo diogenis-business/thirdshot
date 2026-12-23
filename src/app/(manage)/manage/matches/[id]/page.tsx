@@ -7,6 +7,7 @@ import { fmtDateTime, label as pretty, teamName, toDateTimeInput } from "@/lib/f
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { BackLink, Badge, Flash, InfoNote, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { ScoreForm } from "@/components/client/ScoreForm";
 import { deleteScheduledMatchAction, reopenMatchAction, saveMatchScheduleAction, startMatchAction, submitScoreAction } from "@/app/actions/manage-matches";
@@ -267,7 +268,7 @@ export default async function ManageMatchPage({
                   </div>
                   <div className="field">
                     <label className="label" htmlFor="m-time">Date &amp; time (event time)</label>
-                    <input className="input" id="m-time" name="scheduledAt" type="datetime-local" defaultValue={toDateTimeInput(match.scheduledAt)} />
+                    <DateField id="m-time" name="scheduledAt" variant="input" withTime defaultValue={toDateTimeInput(match.scheduledAt)} />
                     <span className="hint">Leave blank for &ldquo;Time TBA&rdquo;. Players see this in My matches.</span>
                   </div>
                   {match.leagueId ? (

@@ -8,6 +8,7 @@ import { requireLeagueManager } from "@/lib/manage";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import DateField from "@/components/client/DateField";
+import TimeField from "@/components/client/TimeField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { deleteSessionAction, saveSessionAction } from "@/app/actions/manage-leagues";
@@ -51,14 +52,14 @@ function SessionFields({ leagueId, session, defaultNumber, defaultVenue, submitL
             <span>Start time</span>
             <span className="opt">Optional</span>
           </label>
-          <input className="input" id={`s-start-${key}`} name="startTime" type="time" defaultValue={session?.startTime || ""} />
+          <TimeField id={`s-start-${key}`} name="startTime" defaultValue={session?.startTime || ""} />
         </div>
         <div className="field">
           <label className="label" htmlFor={`s-end-${key}`}>
             <span>End time</span>
             <span className="opt">Optional</span>
           </label>
-          <input className="input" id={`s-end-${key}`} name="endTime" type="time" defaultValue={session?.endTime || ""} />
+          <TimeField id={`s-end-${key}`} name="endTime" defaultValue={session?.endTime || ""} />
         </div>
         <div className="field">
           <label className="label" htmlFor={`s-status-${key}`}>Status</label>

@@ -10,6 +10,8 @@ type Props = {
   /** "search" is the borderless style for search bars. "input" matches the .input fields in forms. */
   variant?: "search" | "input";
   required?: boolean;
+  /** Also pick a time. The value becomes YYYY-MM-DDTHH:mm like a datetime-local input. */
+  withTime?: boolean;
   placeholder?: string;
 };
 
@@ -29,7 +31,13 @@ const MONTHS = [
 ];
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 const POP_WIDTH = 296;
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
 
 function parseISO(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -38,27 +46,56 @@ function parseISO(value: string) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function splitValue(raw: string, withTime: boolean) {
+  const date = /^(\d{4}-\d{2}-\d{2})/.exec(raw)?.[1] ?? "";
+  const time = /T(\d{2}:\d{2})/.exec(raw)?.[1] ?? "";
+  return {
+    date: parseISO(date) ? date : "",
+    time: withTime && /^\d{2}:\d{2}$/.test(time) ? time : "",
+  };
+}
+
 function toISO(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-function formatDisplay(value: string) {
-  const date = parseISO(value);
+function formatTime(hhmm: string) {
+  const [hh, mm] = hhmm.split(":").map(Number);
+  const suffix = hh >= 12 ? "PM" : "AM";
+  const hour12 = hh % 12 || 12;
+  return `${hour12}:${pad(mm)} ${suffix}`;
+}
+
+function to24(hour12: number, meridiem: "AM" | "PM") {
+  return meridiem === "PM" ? (hour12 % 12) + 12 : hour12 % 12;
+}
+
+function formatDisplay(datePart: string, timePart: string) {
+  const date = parseISO(datePart);
   if (!date) return "";
-  return `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+  const day = `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+  return timePart ? `${day} · ${formatTime(timePart)}` : day;
 }
 
-export default function DateField({ id, name, defaultValue = "", variant = "search", required = false, placeholder = "Select date" }: Props) {
-  const [value, setValue] = useState(parseISO(defaultValue) ? defaultValue : "");
+export default function DateField({
+  id,
+  name,
+  defaultValue = "",
+  variant = "search",
+  required = false,
+  withTime = false,
+  placeholder,
+}: Props) {
+  const initial = splitValue(defaultValue, withTime);
+  const [datePart, setDatePart] = useState(initial.date);
+  const [timePart, setTimePart] = useState(initial.time);
+  const value = withTime ? (datePart && timePart ? `${datePart}T${timePart}` : "") : datePart;
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
-  const now = new Date();
-  const initial = parseISO(value) ?? now;
-  const [viewYear, setViewYear] = useState(initial.getFullYear());
-  const [viewMonth, setViewMonth] = useState(initial.getMonth());
+  const base = parseISO(datePart) ?? new Date();
+  const [viewYear, setViewYear] = useState(base.getFullYear());
+  const [viewMonth, setViewMonth] = useState(base.getMonth());
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
@@ -66,7 +103,7 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
     const button = btnRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const popHeight = popRef.current?.offsetHeight ?? 340;
+    const popHeight = popRef.current?.offsetHeight ?? (withTime ? 400 : 340);
     const width = Math.min(POP_WIDTH, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - width - 12));
     let top = rect.bottom + 8;
@@ -74,7 +111,7 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
       top = Math.max(12, rect.top - 8 - popHeight);
     }
     setPos({ top, left });
-  }, []);
+  }, [withTime]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,18 +159,48 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
       setOpen(false);
       return;
     }
-    const base = parseISO(value) ?? new Date();
-    setViewYear(base.getFullYear());
-    setViewMonth(base.getMonth());
+    const viewFrom = parseISO(datePart) ?? new Date();
+    setViewYear(viewFrom.getFullYear());
+    setViewMonth(viewFrom.getMonth());
     place();
     setOpen(true);
   }
 
-  function choose(iso: string) {
-    setValue(iso);
-    setMissing(false);
+  function close() {
     setOpen(false);
     btnRef.current?.focus();
+  }
+
+  function chooseDay(iso: string) {
+    setDatePart(iso);
+    setMissing(false);
+    if (withTime) {
+      if (!timePart) setTimePart("09:00");
+    } else {
+      close();
+    }
+  }
+
+  function setTime(next: string) {
+    setTimePart(next);
+    setMissing(false);
+  }
+
+  function clear() {
+    setDatePart("");
+    setTimePart("");
+    setMissing(false);
+    close();
+  }
+
+  function chooseToday() {
+    setDatePart(toISO(new Date()));
+    setMissing(false);
+    if (withTime) {
+      if (!timePart) setTimePart("09:00");
+    } else {
+      close();
+    }
   }
 
   function shiftMonth(delta: number) {
@@ -149,6 +216,11 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
   for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
   for (let day = 1; day <= daysInMonth; day += 1) cells.push(day);
 
+  const time = timePart || "09:00";
+  const [hh, mm] = time.split(":").map(Number);
+  const meridiem: "AM" | "PM" = hh >= 12 ? "PM" : "AM";
+  const hour12 = hh % 12 || 12;
+
   return (
     <>
       <span className="date-field">
@@ -163,12 +235,12 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
           aria-invalid={missing || undefined}
           onClick={toggle}
         >
-          <span>{value ? formatDisplay(value) : placeholder}</span>
+          <span>{value ? formatDisplay(datePart, withTime ? timePart : "") : placeholder ?? (withTime ? "Select date & time" : "Select date")}</span>
           <CalendarDays size={16} aria-hidden="true" className="date-field-icon" />
         </button>
         <input type="hidden" name={name} value={value} />
         {open ? (
-          <div ref={popRef} className="date-pop" role="dialog" aria-label="Choose date" style={{ top: pos.top, left: pos.left }}>
+          <div ref={popRef} className="date-pop" role="dialog" aria-label={withTime ? "Choose date and time" : "Choose date"} style={{ top: pos.top, left: pos.left }}>
             <div className="date-pop-head">
               <strong className="date-pop-title">
                 {MONTHS[viewMonth]} {viewYear}
@@ -191,7 +263,7 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
               {cells.map((day, index) => {
                 if (day === null) return <span key={`empty-${index}`} className="date-pop-empty" />;
                 const iso = toISO(new Date(viewYear, viewMonth, day));
-                const selected = iso === value;
+                const selected = iso === datePart;
                 return (
                   <button
                     key={iso}
@@ -199,31 +271,68 @@ export default function DateField({ id, name, defaultValue = "", variant = "sear
                     className={`date-pop-day${selected ? " is-selected" : ""}${iso === todayISO ? " is-today" : ""}`}
                     aria-pressed={selected}
                     aria-label={`${MONTHS[viewMonth]} ${day}, ${viewYear}`}
-                    onClick={() => choose(iso)}
+                    onClick={() => chooseDay(iso)}
                   >
                     {day}
                   </button>
                 );
               })}
             </div>
+            {withTime ? (
+              <div className="date-pop-time">
+                <span className="date-pop-time-label">Time</span>
+                <select className="date-pop-select" aria-label="Hour" value={hour12} onChange={(event) => setTime(`${pad(to24(Number(event.target.value), meridiem))}:${pad(mm)}`)}>
+                  {HOURS.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+                <span className="date-pop-colon" aria-hidden="true">
+                  :
+                </span>
+                <select className="date-pop-select" aria-label="Minute" value={mm} onChange={(event) => setTime(`${pad(hh)}:${pad(Number(event.target.value))}`)}>
+                  {MINUTES.map((m) => (
+                    <option key={m} value={m}>
+                      {pad(m)}
+                    </option>
+                  ))}
+                </select>
+                <div className="date-pop-mer" role="group" aria-label="AM or PM">
+                  <button type="button" className={meridiem === "AM" ? "is-active" : ""} aria-pressed={meridiem === "AM"} onClick={() => setTime(`${pad(to24(hour12, "AM"))}:${pad(mm)}`)}>
+                    AM
+                  </button>
+                  <button type="button" className={meridiem === "PM" ? "is-active" : ""} aria-pressed={meridiem === "PM"} onClick={() => setTime(`${pad(to24(hour12, "PM"))}:${pad(mm)}`)}>
+                    PM
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="date-pop-foot">
-              {value ? (
-                <button type="button" className="date-pop-action" onClick={() => choose("")}>
+              {datePart ? (
+                <button type="button" className="date-pop-action" onClick={clear}>
                   Clear
                 </button>
               ) : (
                 <span />
               )}
-              <button type="button" className="date-pop-action" onClick={() => choose(todayISO)}>
-                Today
-              </button>
+              <div className="date-pop-foot-right">
+                <button type="button" className="date-pop-action" onClick={chooseToday}>
+                  Today
+                </button>
+                {withTime ? (
+                  <button type="button" className="date-pop-action is-primary" onClick={close}>
+                    Done
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
         ) : null}
       </span>
       {missing ? (
         <span className="date-error" role="alert">
-          Pick a date.
+          {withTime ? "Pick a date and time." : "Pick a date."}
         </span>
       ) : null}
     </>

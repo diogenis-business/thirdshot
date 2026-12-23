@@ -104,7 +104,7 @@ export function LeagueForm({
             <span>Registration closes</span>
             <span className="opt">Optional</span>
           </label>
-          <input className="input" id="l-regclose" name="regClosesAt" type="datetime-local" defaultValue={toDateTimeInput(league?.regClosesAt)} />
+          <DateField id="l-regclose" name="regClosesAt" variant="input" withTime defaultValue={toDateTimeInput(league?.regClosesAt)} />
           <span className="hint">Team registration blocks new entries after this time.</span>
         </div>
         <div className="field">

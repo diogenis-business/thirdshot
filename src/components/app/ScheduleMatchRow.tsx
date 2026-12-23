@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { fmtDateTime, teamName, toDateTimeInput } from "@/lib/format";
 import { Badge, StatusBadge } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { deleteScheduledMatchAction, saveMatchScheduleAction } from "@/app/actions/manage-matches";
 
@@ -95,7 +96,7 @@ export function ScheduleMatchRow({
               </div>
               <div className="field">
                 <label className="label" htmlFor={`time-${match.id}`}>Date &amp; time (event time)</label>
-                <input className="input" id={`time-${match.id}`} name="scheduledAt" type="datetime-local" defaultValue={toDateTimeInput(match.scheduledAt)} />
+                <DateField id={`time-${match.id}`} name="scheduledAt" variant="input" withTime defaultValue={toDateTimeInput(match.scheduledAt)} />
                 <span className="hint">Leave blank to show &ldquo;Time TBA&rdquo;.</span>
               </div>
               {showSession ? (

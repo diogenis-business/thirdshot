@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { requireTournamentManager } from "@/lib/manage";
 import { EmptyState, Flash, PageHead, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { ScheduleMatchRow } from "@/components/app/ScheduleMatchRow";
 import { createTournamentMatchAction } from "@/app/actions/manage-matches";
@@ -188,7 +189,7 @@ export default async function TournamentSchedulePage({
                           </div>
                           <div className="field">
                             <label className="label" htmlFor={`mt-${division.id}`}>Date &amp; time</label>
-                            <input className="input" id={`mt-${division.id}`} name="scheduledAt" type="datetime-local" />
+                            <DateField id={`mt-${division.id}`} name="scheduledAt" variant="input" withTime />
                           </div>
                           <div className="field">
                             <label className="label" htmlFor={`mc-${division.id}`}>Court</label>

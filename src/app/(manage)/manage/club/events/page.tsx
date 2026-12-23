@@ -9,6 +9,7 @@ import { dollarsInput } from "@/lib/manage";
 import { addDays, fmtDateTime, fullName, money, toDateTimeInput } from "@/lib/format";
 import { EmptyState, Flash, InfoNote, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { ClubTabs } from "@/components/app/ManageNav";
 import { deleteClubEventAction, saveClubEventAction } from "@/app/actions/manage-club";
@@ -65,11 +66,11 @@ function EventFields({ clubId, clubName, event, submitLabel }: { clubId: string;
         </div>
         <div className="field">
           <label className="label" htmlFor={`e-start-${key}`}>Starts</label>
-          <input className="input" id={`e-start-${key}`} name="startsAt" type="datetime-local" required defaultValue={event ? toDateTimeInput(event.startsAt) : toDateTimeInput(defaultStart)} />
+          <DateField id={`e-start-${key}`} name="startsAt" variant="input" withTime required defaultValue={event ? toDateTimeInput(event.startsAt) : toDateTimeInput(defaultStart)} />
         </div>
         <div className="field">
           <label className="label" htmlFor={`e-end-${key}`}>Ends</label>
-          <input className="input" id={`e-end-${key}`} name="endsAt" type="datetime-local" required defaultValue={event ? toDateTimeInput(event.endsAt) : toDateTimeInput(defaultEnd)} />
+          <DateField id={`e-end-${key}`} name="endsAt" variant="input" withTime required defaultValue={event ? toDateTimeInput(event.endsAt) : toDateTimeInput(defaultEnd)} />
         </div>
         <div className="field">
           <label className="label" htmlFor={`e-cap-${key}`}>
