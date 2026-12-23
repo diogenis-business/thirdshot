@@ -564,6 +564,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .city-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .city-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--ink-2); transition: border-color 0.15s ease, color 0.15s ease; }
 .city-chip:hover { border-color: var(--forest); color: var(--forest); }
+.city-row { flex-wrap: wrap; gap: 12px 18px; }
+.city-row .city-list { flex: 1 1 320px; min-width: 0; }
+.city-row .link-arrow { flex: none; white-space: nowrap; }
 .marquee-strip { background: var(--forest); color: #dbe9df; padding: 13px 0; overflow: hidden; }
 .marquee-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; font-size: 12px; letter-spacing: 0.02em; }
 .marquee-inner span { display: inline-flex; align-items: center; gap: 7px; }

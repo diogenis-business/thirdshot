@@ -245,7 +245,7 @@ export default async function HomePage() {
               </Link>
             </div>
           )}
-          <div className="row-between mt-3">
+          <div className="row-between city-row mt-3">
             <div className="city-list" style={{ marginTop: 0 }}>
               {[...citySet.values()].slice(0, 4).map((place) => (
                 <Link key={`${place.city}-${place.state}`} href={`/tournaments?location=${encodeURIComponent(place.city)}`} className="city-chip">
