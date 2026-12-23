@@ -119,6 +119,8 @@ export default function DateField({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
+      // Let the field's own label run the button click instead of closing first and reopening.
+      if (target instanceof Element && target.closest("label")?.getAttribute("for") === id) return;
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -137,7 +139,7 @@ export default function DateField({
       window.removeEventListener("resize", onRelayout);
       window.removeEventListener("scroll", onRelayout, true);
     };
-  }, [open, place]);
+  }, [open, place, id]);
 
   useEffect(() => {
     if (!required) return;
