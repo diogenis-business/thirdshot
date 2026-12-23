@@ -9,7 +9,8 @@ export function SearchCellClicks() {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       const cell = target.closest(".search-cell");
-      if (!cell || target.closest("input, select, button, a")) return;
+      // Labels run their own click on the control. Handling them here too would click twice.
+      if (!cell || target.closest("input, select, button, a, label")) return;
       const control = cell.querySelector<HTMLElement>("button, input:not([type='hidden']), select");
       if (!control) return;
       control.focus();
