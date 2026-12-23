@@ -207,6 +207,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-field-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 22px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
 .date-field-btn.is-empty { color: var(--faint); }
 .date-field-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; border-radius: 6px; }
+.date-field-btn.is-boxed { border: 1px solid var(--line-strong); background: #fff; border-radius: 9px; padding: 9px 11px; min-height: 40px; font-weight: 400; line-height: 1.35; }
+.date-field-btn.is-boxed:focus-visible { outline: none; border-color: var(--forest-3); box-shadow: 0 0 0 3px rgba(216, 243, 91, 0.45); }
+.date-field-btn.is-boxed[aria-invalid="true"] { border-color: #bf3d3d; }
+.date-error { font-size: 12px; line-height: 1.4; color: #8e2b23; }
 .date-field-icon { flex-shrink: 0; color: var(--muted); }
 .date-field-btn:hover .date-field-icon, .date-field-btn[aria-expanded="true"] .date-field-icon { color: var(--forest); }
 .date-pop { position: fixed; z-index: 60; width: 296px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 14px; }

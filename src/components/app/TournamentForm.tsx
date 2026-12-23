@@ -2,6 +2,7 @@ import { US_STATES } from "@/lib/constants";
 import { addDays, toDateInput, toDateTimeInput } from "@/lib/format";
 import { dollarsInput } from "@/lib/manage";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { saveTournamentAction } from "@/app/actions/manage-tournaments";
 
 type DirectorOption = { id: string; label: string };
@@ -76,11 +77,11 @@ export function TournamentForm({
 
         <div className="field">
           <label className="label" htmlFor="t-start">Start date</label>
-          <input className="input" id="t-start" name="startDate" type="date" required defaultValue={tournament ? toDateInput(tournament.startDate) : defaultStart} />
+          <DateField id="t-start" name="startDate" variant="input" required defaultValue={tournament ? toDateInput(tournament.startDate) : defaultStart} />
         </div>
         <div className="field">
           <label className="label" htmlFor="t-end">End date</label>
-          <input className="input" id="t-end" name="endDate" type="date" required defaultValue={tournament ? toDateInput(tournament.endDate) : defaultEnd} />
+          <DateField id="t-end" name="endDate" variant="input" required defaultValue={tournament ? toDateInput(tournament.endDate) : defaultEnd} />
         </div>
         <div className="field">
           <label className="label" htmlFor="t-reg-open">

@@ -7,6 +7,7 @@ import { fmtDate, toDateInput } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { deleteSessionAction, saveSessionAction } from "@/app/actions/manage-leagues";
@@ -43,7 +44,7 @@ function SessionFields({ leagueId, session, defaultNumber, defaultVenue, submitL
         </div>
         <div className="field">
           <label className="label" htmlFor={`s-date-${key}`}>Date</label>
-          <input className="input" id={`s-date-${key}`} name="date" type="date" required defaultValue={session ? toDateInput(session.date) : ""} />
+          <DateField id={`s-date-${key}`} name="date" variant="input" required defaultValue={session ? toDateInput(session.date) : ""} />
         </div>
         <div className="field">
           <label className="label" htmlFor={`s-start-${key}`}>

@@ -7,6 +7,10 @@ type Props = {
   id: string;
   name: string;
   defaultValue?: string;
+  /** "search" is the borderless style for search bars. "input" matches the .input fields in forms. */
+  variant?: "search" | "input";
+  required?: boolean;
+  placeholder?: string;
 };
 
 const MONTHS = [
@@ -46,9 +50,10 @@ function formatDisplay(value: string) {
   return `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
 }
 
-export default function DateField({ id, name, defaultValue = "" }: Props) {
+export default function DateField({ id, name, defaultValue = "", variant = "search", required = false, placeholder = "Select date" }: Props) {
   const [value, setValue] = useState(parseISO(defaultValue) ? defaultValue : "");
   const [open, setOpen] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const now = new Date();
   const initial = parseISO(value) ?? now;
@@ -97,6 +102,21 @@ export default function DateField({ id, name, defaultValue = "" }: Props) {
     };
   }, [open, place]);
 
+  useEffect(() => {
+    if (!required) return;
+    const form = btnRef.current?.closest("form");
+    if (!form) return;
+    function onSubmit(event: SubmitEvent) {
+      if (value) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMissing(true);
+      btnRef.current?.focus();
+    }
+    form.addEventListener("submit", onSubmit, true);
+    return () => form.removeEventListener("submit", onSubmit, true);
+  }, [required, value]);
+
   function toggle() {
     if (open) {
       setOpen(false);
@@ -111,6 +131,7 @@ export default function DateField({ id, name, defaultValue = "" }: Props) {
 
   function choose(iso: string) {
     setValue(iso);
+    setMissing(false);
     setOpen(false);
     btnRef.current?.focus();
   }
@@ -129,73 +150,82 @@ export default function DateField({ id, name, defaultValue = "" }: Props) {
   for (let day = 1; day <= daysInMonth; day += 1) cells.push(day);
 
   return (
-    <span className="date-field">
-      <button
-        ref={btnRef}
-        type="button"
-        id={id}
-        className={`date-field-btn${value ? "" : " is-empty"}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={toggle}
-      >
-        <span>{value ? formatDisplay(value) : "Select date"}</span>
-        <CalendarDays size={16} aria-hidden="true" className="date-field-icon" />
-      </button>
-      <input type="hidden" name={name} value={value} />
-      {open ? (
-        <div ref={popRef} className="date-pop" role="dialog" aria-label="Choose date" style={{ top: pos.top, left: pos.left }}>
-          <div className="date-pop-head">
-            <strong className="date-pop-title">
-              {MONTHS[viewMonth]} {viewYear}
-            </strong>
-            <div className="date-pop-nav">
-              <button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
-                <ChevronLeft size={16} />
-              </button>
-              <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}>
-                <ChevronRight size={16} />
+    <>
+      <span className="date-field">
+        <button
+          ref={btnRef}
+          type="button"
+          id={id}
+          className={`date-field-btn${variant === "input" ? " is-boxed" : ""}${value ? "" : " is-empty"}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-required={required || undefined}
+          aria-invalid={missing || undefined}
+          onClick={toggle}
+        >
+          <span>{value ? formatDisplay(value) : placeholder}</span>
+          <CalendarDays size={16} aria-hidden="true" className="date-field-icon" />
+        </button>
+        <input type="hidden" name={name} value={value} />
+        {open ? (
+          <div ref={popRef} className="date-pop" role="dialog" aria-label="Choose date" style={{ top: pos.top, left: pos.left }}>
+            <div className="date-pop-head">
+              <strong className="date-pop-title">
+                {MONTHS[viewMonth]} {viewYear}
+              </strong>
+              <div className="date-pop-nav">
+                <button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+                  <ChevronLeft size={16} />
+                </button>
+                <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="date-pop-grid">
+              {WEEKDAYS.map((weekday) => (
+                <span key={weekday} className="date-pop-wd">
+                  {weekday}
+                </span>
+              ))}
+              {cells.map((day, index) => {
+                if (day === null) return <span key={`empty-${index}`} className="date-pop-empty" />;
+                const iso = toISO(new Date(viewYear, viewMonth, day));
+                const selected = iso === value;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    className={`date-pop-day${selected ? " is-selected" : ""}${iso === todayISO ? " is-today" : ""}`}
+                    aria-pressed={selected}
+                    aria-label={`${MONTHS[viewMonth]} ${day}, ${viewYear}`}
+                    onClick={() => choose(iso)}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="date-pop-foot">
+              {value ? (
+                <button type="button" className="date-pop-action" onClick={() => choose("")}>
+                  Clear
+                </button>
+              ) : (
+                <span />
+              )}
+              <button type="button" className="date-pop-action" onClick={() => choose(todayISO)}>
+                Today
               </button>
             </div>
           </div>
-          <div className="date-pop-grid">
-            {WEEKDAYS.map((weekday) => (
-              <span key={weekday} className="date-pop-wd">
-                {weekday}
-              </span>
-            ))}
-            {cells.map((day, index) => {
-              if (day === null) return <span key={`empty-${index}`} className="date-pop-empty" />;
-              const iso = toISO(new Date(viewYear, viewMonth, day));
-              const selected = iso === value;
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  className={`date-pop-day${selected ? " is-selected" : ""}${iso === todayISO ? " is-today" : ""}`}
-                  aria-pressed={selected}
-                  aria-label={`${MONTHS[viewMonth]} ${day}, ${viewYear}`}
-                  onClick={() => choose(iso)}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
-          <div className="date-pop-foot">
-            {value ? (
-              <button type="button" className="date-pop-action" onClick={() => choose("")}>
-                Clear
-              </button>
-            ) : (
-              <span />
-            )}
-            <button type="button" className="date-pop-action" onClick={() => choose(todayISO)}>
-              Today
-            </button>
-          </div>
-        </div>
+        ) : null}
+      </span>
+      {missing ? (
+        <span className="date-error" role="alert">
+          Pick a date.
+        </span>
       ) : null}
-    </span>
+    </>
   );
 }

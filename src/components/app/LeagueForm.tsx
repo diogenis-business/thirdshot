@@ -2,6 +2,7 @@ import { GENDERS, LEAGUE_FORMATS, US_STATES } from "@/lib/constants";
 import { addDays, toDateInput, toDateTimeInput } from "@/lib/format";
 import { dollarsInput } from "@/lib/manage";
 import { ActionForm } from "@/components/client/ActionForm";
+import DateField from "@/components/client/DateField";
 import { saveLeagueAction } from "@/app/actions/manage-leagues";
 
 export function LeagueForm({
@@ -92,11 +93,11 @@ export function LeagueForm({
 
         <div className="field">
           <label className="label" htmlFor="l-start">Season start date</label>
-          <input className="input" id="l-start" name="startDate" type="date" required defaultValue={league ? toDateInput(league.startDate) : toDateInput(addDays(now, 14))} />
+          <DateField id="l-start" name="startDate" variant="input" required defaultValue={league ? toDateInput(league.startDate) : toDateInput(addDays(now, 14))} />
         </div>
         <div className="field">
           <label className="label" htmlFor="l-end">Season end date</label>
-          <input className="input" id="l-end" name="endDate" type="date" required defaultValue={league ? toDateInput(league.endDate) : toDateInput(addDays(now, 70))} />
+          <DateField id="l-end" name="endDate" variant="input" required defaultValue={league ? toDateInput(league.endDate) : toDateInput(addDays(now, 70))} />
         </div>
         <div className="field">
           <label className="label" htmlFor="l-regclose">
