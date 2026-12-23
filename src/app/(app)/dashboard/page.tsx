@@ -35,7 +35,7 @@ export default async function DashboardPage({
   today.setUTCHours(0, 0, 0, 0);
   const where = playerMatchWhere(user.id);
 
-  const [tournamentRegs, leagueRegs, allCompleted, upcomingMatches, notifications, allPublishedIds] = await Promise.all([
+  const [tournamentRegs, leagueRegs, eventRegs, allCompleted, upcomingMatches, notifications, allPublishedIds] = await Promise.all([
     prisma.tournamentRegistration.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
@@ -45,6 +45,11 @@ export default async function DashboardPage({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
       include: { league: true, division: true, team: { include: { members: { include: { user: true } } } }, payment: true },
+    }),
+    prisma.clubEventRegistration.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: { event: true, payment: true },
     }),
     prisma.match.findMany({ where: { AND: [where, { status: "COMPLETED" }] }, include: playerMatchInclude, orderBy: { completedAt: "desc" } }),
     prisma.match.findMany({
@@ -76,12 +81,15 @@ export default async function DashboardPage({
   const waitlisted = tournamentRegs.filter((r) => r.status === "WAITLISTED");
   const activeLeagueRegs = leagueRegs.filter((r) => !["CANCELLED", "WAITLISTED"].includes(r.status));
   const waitlistedLeagues = leagueRegs.filter((r) => r.status === "WAITLISTED");
-  const pendingPayments = [...tournamentRegs.map((r) => ({ reg: r, kind: "tournament" as const })), ...leagueRegs.map((r) => ({ reg: r, kind: "league" as const }))].filter(
-    ({ reg }) => reg.status === "PENDING_PAYMENT" && reg.payment?.status === "PENDING",
-  );
+  const activeEventRegs = eventRegs.filter((r) => r.status !== "CANCELLED");
+  const pendingPayments = [
+    ...tournamentRegs.filter((r) => r.status === "PENDING_PAYMENT" && r.payment?.status === "PENDING").map((reg) => ({ reg, href: "/my-tournaments" })),
+    ...leagueRegs.filter((r) => r.status === "PENDING_PAYMENT" && r.payment?.status === "PENDING").map((reg) => ({ reg, href: "/my-leagues" })),
+    ...eventRegs.filter((r) => r.status === "PENDING_PAYMENT" && r.payment?.status === "PENDING").map((reg) => ({ reg, href: `/checkout/${reg.payment!.id}` })),
+  ];
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const recentResults = perspective.slice(0, 4);
-  const totalEvents = activeTournamentRegs.length + activeLeagueRegs.length;
+  const totalEvents = activeTournamentRegs.length + activeLeagueRegs.length + activeEventRegs.length;
 
   return (
     <>
@@ -107,7 +115,7 @@ export default async function DashboardPage({
           <span>
             <strong>{pendingPayments.length} entr{pendingPayments.length === 1 ? "y is" : "ies are"} waiting for payment.</strong> Your spot is held until checkout is complete.
           </span>
-          <Link href={pendingPayments[0].kind === "tournament" ? "/my-tournaments" : "/my-leagues"} className="btn btn-primary btn-sm">
+          <Link href={pendingPayments[0].href} className="btn btn-primary btn-sm">
             Complete payment <ArrowRight size={14} />
           </Link>
         </div>
@@ -117,7 +125,7 @@ export default async function DashboardPage({
         <StatCard label="Upcoming matches" value={upcomingMatches.length} hint={upcomingMatches.length ? "Next match is on your schedule" : "No matches scheduled yet"} icon={<Swords />} tone="accent" />
         <StatCard label="Match record" value={`${wins}–${losses}`} hint={`${allCompleted.length} completed match${allCompleted.length === 1 ? "" : "es"} on ThirdShot`} icon={<Trophy />} />
         <StatCard label="Win rate" value={allCompleted.length ? `${winPct}%` : "—"} hint="Across tournament and league play" icon={<Users />} />
-        <StatCard label="Active entries" value={totalEvents} hint={`${activeTournamentRegs.length} tournaments · ${activeLeagueRegs.length} leagues`} icon={<CalendarDays />} tone="lime" />
+        <StatCard label="Active entries" value={totalEvents} hint={`${activeTournamentRegs.length} tournaments · ${activeLeagueRegs.length} leagues · ${activeEventRegs.length} club events`} icon={<CalendarDays />} tone="lime" />
       </div>
 
       <div className="detail-grid">
@@ -188,10 +196,10 @@ export default async function DashboardPage({
                 </Link>
               </div>
             </div>
-            {activeTournamentRegs.length + activeLeagueRegs.length + waitlisted.length + waitlistedLeagues.length === 0 ? (
+            {activeTournamentRegs.length + activeLeagueRegs.length + activeEventRegs.length + waitlisted.length + waitlistedLeagues.length === 0 ? (
               <div className="empty" style={{ padding: "26px 18px" }}>
                 <h3 style={{ fontSize: 17 }}>You have not registered for an event yet</h3>
-                <p style={{ marginBottom: 12 }}>Find an upcoming tournament or league that fits your level and schedule.</p>
+                <p style={{ marginBottom: 12 }}>Find an upcoming tournament, league or club event that fits your level and schedule.</p>
                 <div className="row-wrap" style={{ justifyContent: "center" }}>
                   <Link href="/tournaments" className="btn btn-primary btn-sm">
                     Tournaments
@@ -240,6 +248,29 @@ export default async function DashboardPage({
                       <span>
                         {reg.division.name} · {teamName(reg.team)} · {fmtDateRangeCompact(reg.league.startDate, reg.league.endDate)}
                       </span>
+                    </div>
+                    <div className="mini-item-side">
+                      <StatusBadge status={reg.status} />
+                      {reg.status === "PENDING_PAYMENT" && reg.payment ? (
+                        <div className="mt-1">
+                          <Link href={`/checkout/${reg.payment.id}`} className="btn btn-primary btn-sm">
+                            Pay {money(reg.payment.amountCents)}
+                          </Link>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+                {activeEventRegs.slice(0, 3).map((reg) => (
+                  <div className="mini-item" key={reg.id}>
+                    <div className="mini-item-icon">
+                      <CalendarDays size={15} />
+                    </div>
+                    <div className="mini-item-main">
+                      <strong>
+                        <Link href={`/events/${reg.event.id}`}>{reg.event.title}</Link>
+                      </strong>
+                      <span>Club event · {fmtDateTime(reg.event.startsAt)}</span>
                     </div>
                     <div className="mini-item-side">
                       <StatusBadge status={reg.status} />
