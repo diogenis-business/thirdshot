@@ -943,7 +943,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .only-mobile { display: initial; }
   .topbar-links a:not(.keep-mobile) { display: none; }
   .hero-grid { grid-template-columns: 1fr; gap: 30px; }
-  .hero-feature { max-width: 520px; transform: none; }
+  .hero-feature { max-width: none; transform: none; }
   .hero-feature::before { display: none; }
   .home-hero { padding-top: 42px; }
   .court-art { opacity: 0.55; right: -220px; top: 90px; }
