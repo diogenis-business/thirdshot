@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Props = {
@@ -92,7 +93,7 @@ export default function DateField({
   const value = withTime ? (datePart && timePart ? `${datePart}T${timePart}` : "") : datePart;
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const [pos, setPos] = useState({ top: 0, left: 0, maxHeight: 400 });
   const base = parseISO(datePart) ?? new Date();
   const [viewYear, setViewYear] = useState(base.getFullYear());
   const [viewMonth, setViewMonth] = useState(base.getMonth());
@@ -103,14 +104,23 @@ export default function DateField({
     const button = btnRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const popHeight = popRef.current?.offsetHeight ?? (withTime ? 400 : 340);
-    const width = Math.min(POP_WIDTH, window.innerWidth - 24);
-    const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - width - 12));
-    let top = rect.bottom + 8;
-    if (top + popHeight > window.innerHeight - 12) {
-      top = Math.max(12, rect.top - 8 - popHeight);
-    }
-    setPos({ top, left });
+    // Use the visible viewport so phone toolbars and the keyboard do not cover the popup.
+    const viewport = window.visualViewport;
+    const viewTop = viewport?.offsetTop ?? 0;
+    const viewLeft = viewport?.offsetLeft ?? 0;
+    const viewWidth = viewport?.width ?? window.innerWidth;
+    const viewHeight = viewport?.height ?? window.innerHeight;
+    const popHeight = popRef.current?.scrollHeight ?? (withTime ? 430 : 370);
+    const width = Math.min(POP_WIDTH, viewWidth - 24);
+    const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+    const below = rect.bottom + 8;
+    const above = rect.top - 8 - popHeight;
+    let top: number;
+    if (below + popHeight <= viewTop + viewHeight - 12) top = below;
+    else if (above >= viewTop + 12) top = above;
+    else top = Math.max(viewTop + 12, viewTop + viewHeight - 12 - popHeight);
+    const maxHeight = Math.max(180, viewHeight - 24);
+    setPos({ top, left, maxHeight });
   }, [withTime]);
 
   useEffect(() => {
@@ -129,15 +139,20 @@ export default function DateField({
       btnRef.current?.focus();
     };
     const onRelayout = () => place();
+    const viewport = window.visualViewport;
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", onRelayout);
     window.addEventListener("scroll", onRelayout, true);
+    viewport?.addEventListener("resize", onRelayout);
+    viewport?.addEventListener("scroll", onRelayout);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onRelayout);
       window.removeEventListener("scroll", onRelayout, true);
+      viewport?.removeEventListener("resize", onRelayout);
+      viewport?.removeEventListener("scroll", onRelayout);
     };
   }, [open, place, id]);
 
@@ -241,8 +256,9 @@ export default function DateField({
           <CalendarDays size={16} aria-hidden="true" className="date-field-icon" />
         </button>
         <input type="hidden" name={name} value={value} />
-        {open ? (
-          <div ref={popRef} className="date-pop" role="dialog" aria-label={withTime ? "Choose date and time" : "Choose date"} style={{ top: pos.top, left: pos.left }}>
+        {open && typeof document !== "undefined"
+          ? createPortal(
+          <div ref={popRef} className="date-pop" role="dialog" aria-label={withTime ? "Choose date and time" : "Choose date"} style={{ top: pos.top, left: pos.left, maxHeight: pos.maxHeight }}>
             <div className="date-pop-head">
               <strong className="date-pop-title">
                 {MONTHS[viewMonth]} {viewYear}
@@ -329,8 +345,10 @@ export default function DateField({
                 ) : null}
               </div>
             </div>
-          </div>
-        ) : null}
+          </div>,
+              document.body,
+            )
+          : null}
       </span>
       {missing ? (
         <span className="date-error" role="alert">

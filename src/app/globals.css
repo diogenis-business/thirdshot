@@ -213,7 +213,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-error { font-size: 12px; line-height: 1.4; color: #8e2b23; }
 .date-field-icon { flex-shrink: 0; color: var(--muted); }
 .date-field-btn:hover .date-field-icon, .date-field-btn[aria-expanded="true"] .date-field-icon { color: var(--forest); }
-.date-pop { position: fixed; z-index: 60; width: 296px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 14px; }
+.date-pop { position: fixed; z-index: 140; width: 296px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 14px; }
 .date-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .date-pop-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--ink); }
 .date-pop-nav { display: flex; gap: 6px; }
