@@ -88,10 +88,7 @@ export default async function HomePage() {
         <div className="court-ball" aria-hidden="true" />
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <div className="hero-eyebrow-row">
-              <span className="eyebrow eyebrow-lime">Pickleball, properly organised</span>
-              <span className="court-ball court-ball-inline" aria-hidden="true" />
-            </div>
+            <span className="eyebrow eyebrow-lime">Pickleball, properly organised</span>
             <h1>
               Find your next <em>rally.</em>
             </h1>
