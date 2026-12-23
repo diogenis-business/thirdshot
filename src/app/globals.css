@@ -203,6 +203,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-field { position: relative; display: block; min-width: 0; }
 .date-field input { display: block; }
 .date-field-hint { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font-size: 14px; font-weight: 600; color: var(--muted); pointer-events: none; white-space: nowrap; }
+.date-field.is-empty input:not(:focus) { color: transparent; -webkit-text-fill-color: transparent; }
+.date-field input:focus ~ .date-field-hint { visibility: hidden; }
 .search-submit { padding: 9px; display: flex; align-items: center; }
 .search-submit .btn { height: 100%; border-radius: 10px; padding-inline: 22px; }
 .filter-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; box-shadow: var(--shadow-sm); margin-bottom: 22px; }
