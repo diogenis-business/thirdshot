@@ -138,15 +138,14 @@ export function PublicPageTools({ live }: { live: boolean }) {
       }}
     >
       <div className="modal share-modal">
-        <div className="row-between" style={{ alignItems: "flex-start", gap: 10 }}>
-          <div>
-            <h3>Share this page</h3>
-            <p className="share-lead">Scan the code with a phone camera, or copy the link and send it.</p>
-          </div>
-          <button type="button" className="btn btn-outline btn-sm" aria-label="Close share panel" onClick={close}>
-            <X size={14} />
-          </button>
+        <button type="button" className="share-close" aria-label="Close share panel" onClick={close}>
+          <X size={16} />
+        </button>
+        <div className="empty-icon">
+          <Share2 size={20} />
         </div>
+        <h3>Share this page</h3>
+        <p className="share-lead">Scan the code with a phone camera, or copy the link and send it.</p>
 
         {url ? (
           <div className="share-qr">

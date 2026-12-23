@@ -895,7 +895,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .public-tools-status.is-live { color: #155c3c; border-color: #bfe0cc; background: #eef8f2; }
 .public-tools-status.is-live .public-tools-dot { background: #1a9a5c; box-shadow: 0 0 0 3px rgba(26, 154, 92, 0.16); animation: public-tools-blink 1.4s ease-in-out infinite; }
 @keyframes public-tools-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-.share-modal { max-width: 400px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.share-modal { position: relative; max-width: 400px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; text-align: center; }
+.share-close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+.share-close:hover { background: var(--surface-2); border-color: var(--line-strong); }
 .share-modal .share-lead { margin-bottom: 0; }
 .share-qr { display: grid; place-items: center; margin: 16px 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .share-qr svg { display: block; width: 100%; max-width: 196px; height: auto; }
@@ -904,7 +906,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .share-link-row .btn { flex: none; white-space: nowrap; }
 .share-modal .share-note { margin: 12px 0 16px; line-height: 1.5; }
 .share-modal .share-error { margin: 9px 0 0; color: #b42318; font-size: 12.5px; }
-.share-modal .modal-actions .btn { width: 100%; justify-content: center; }
+.share-modal .modal-actions { justify-content: center; }
+.share-modal .modal-actions .btn { min-width: 120px; justify-content: center; }
 @media (max-width: 640px) {
   .share-link-row { flex-direction: column; }
   .share-link-row .btn { width: 100%; justify-content: center; }
