@@ -6,6 +6,7 @@ import { LEAGUE_FORMATS } from "@/lib/constants";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import { SearchCellClicks } from "@/components/client/SearchCellClicks";
 
 export const metadata = {
   title: "Pickleball leagues",
@@ -116,6 +117,7 @@ export default async function LeaguesPage({
 
       <div className="wrap overlap-top">
         <div className="filter-panel">
+          <SearchCellClicks />
           <form method="get" action="/leagues" className="search-bar six" role="search">
             {view !== "upcoming" ? <input type="hidden" name="view" value={view} /> : null}
             <div className="search-cell">

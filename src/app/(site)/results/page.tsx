@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { EmptyState, Pager, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import { SearchCellClicks } from "@/components/client/SearchCellClicks";
 
 export const metadata = {
   title: "Results archive",
@@ -97,6 +98,7 @@ export default async function ResultsPage({
 
       <div className="wrap overlap-top">
         <div className="filter-panel">
+          <SearchCellClicks />
           <form method="get" action="/results" className="search-bar four" role="search">
             <div className="search-cell">
               <label htmlFor="r-q">Keyword</label>

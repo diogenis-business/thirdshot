@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import { SearchCellClicks } from "@/components/client/SearchCellClicks";
 
 export const metadata = {
   title: "Pickleball tournaments",
@@ -113,6 +114,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
 
       <div className="wrap overlap-top">
         <div className="filter-panel">
+          <SearchCellClicks />
           <form method="get" action="/tournaments" className="search-bar" role="search">
             {view !== "upcoming" ? <input type="hidden" name="view" value={view} /> : null}
             <div className="search-cell">

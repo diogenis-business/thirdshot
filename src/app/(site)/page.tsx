@@ -18,6 +18,7 @@ import { fmtDate, fmtDateRange, money } from "@/lib/format";
 import { Avatar, Badge, ClubMark, SectionHead } from "@/components/ui";
 import { LeagueCard, PublicEventBadge, TournamentCard, tournamentStartingCents, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import { SearchCellClicks } from "@/components/client/SearchCellClicks";
 
 const tournamentInclude = {
   club: { select: { name: true, slug: true } },
@@ -169,6 +170,7 @@ export default async function HomePage() {
         </div>
 
         <div className="wrap hero-search-wrap">
+          <SearchCellClicks />
           <form action="/tournaments" method="get" className="search-bar" role="search">
             <div className="search-cell">
               <label htmlFor="home-q">Keyword</label>
