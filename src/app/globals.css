@@ -1032,9 +1032,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 
 /* Demo data banner: only rendered when DEMO_DATA="true". */
 .demo-banner {
-  background: #f3b33d;
-  color: #241a00;
-  border-bottom: 1px solid #cf8f15;
+  background: var(--lime);
+  color: var(--lime-ink);
+  border-bottom: 1px solid var(--lime-2);
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 500;
