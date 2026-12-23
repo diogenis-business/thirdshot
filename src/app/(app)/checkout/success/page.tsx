@@ -130,7 +130,7 @@ export default async function CheckoutSuccessPage({
           Dashboard
         </Link>
       </div>
-      <p className="tiny muted mt-3">A confirmation notification is waiting in your account. A real deployment can also send email or SMS from this event.</p>
+      <p className="tiny muted mt-4">A confirmation notification is waiting in your account. A real deployment can also send email or SMS from this event.</p>
     </div>
   );
 }
