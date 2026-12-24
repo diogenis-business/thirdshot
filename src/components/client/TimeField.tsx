@@ -15,6 +15,8 @@ type Props = {
 const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 const POP_WIDTH = 300;
+// On screens this wide or narrower, the picker is a sheet fixed to the bottom of the screen.
+const SHEET_MAX_WIDTH = 640;
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -38,7 +40,7 @@ function to24(hour12: number, meridiem: "AM" | "PM") {
 export default function TimeField({ id, name, defaultValue = "", placeholder = "Select time" }: Props) {
   const [value, setValue] = useState(parseTime(defaultValue));
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
+  const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
@@ -57,18 +59,25 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
     if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
     const popHeight = popRef.current?.scrollHeight ?? 170;
     const width = Math.min(POP_WIDTH, viewWidth - 24);
-    // Center the popover on phones. Anchor it to the field on wider screens.
-    const left = viewWidth <= 480
-      ? viewLeft + (viewWidth - width) / 2
-      : Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+    const maxHeight = Math.max(180, viewHeight - 24);
+    // On phones the sheet is fixed to the bottom by CSS, so page scroll cannot move it.
+    if (viewWidth <= SHEET_MAX_WIDTH) {
+      setPos((prev) => (prev.sheet && prev.maxHeight === maxHeight ? prev : { sheet: true, top: 0, left: 0, width, maxHeight }));
+      return;
+    }
+    // On wider screens, anchor the popover to the field and keep it inside the viewport.
+    const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
     const below = rect.bottom + 8;
     const above = rect.top - 8 - popHeight;
     let top: number;
     if (below + popHeight <= viewTop + viewHeight - 12) top = below;
     else if (above >= viewTop + 12) top = above;
     else top = Math.max(viewTop + 12, viewTop + viewHeight - 12 - popHeight);
-    const maxHeight = Math.max(180, viewHeight - 24);
-    setPos({ top, left, width, maxHeight });
+    setPos((prev) =>
+      !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
+        ? prev
+        : { sheet: false, top, left, width, maxHeight },
+    );
   }, []);
 
   useEffect(() => {
@@ -142,7 +151,16 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
       <input type="hidden" name={name} value={value} />
       {open && typeof document !== "undefined"
         ? createPortal(
-        <div ref={popRef} className="date-pop time-pop" role="dialog" aria-label="Choose time" style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}>
+        <>
+        {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" /> : null}
+        <div
+          ref={popRef}
+          className={`date-pop time-pop${pos.sheet ? " is-sheet" : ""}`}
+          role="dialog"
+          aria-modal={pos.sheet || undefined}
+          aria-label="Choose time"
+          style={pos.sheet ? { maxHeight: pos.maxHeight } : { top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
+        >
           <div className="date-pop-head">
             <strong className="date-pop-title">Choose time</strong>
           </div>
@@ -192,7 +210,8 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
               Done
             </button>
           </div>
-        </div>,
+        </div>
+        </>,
           document.body,
         )
         : null}
