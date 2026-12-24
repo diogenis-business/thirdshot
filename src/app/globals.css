@@ -970,7 +970,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .user-drop a, .user-drop button, .user-drop-theme { min-height: 44px; }
   .mobile-nav-arrow { width: 44px; height: 44px; }
   .settings-nav a { min-height: 44px; }
-  .club-card-foot .link-arrow { min-width: 44px; justify-content: center; }
 }
 /* Make room for the larger nav arrows so they do not cover the first pill. */
 @media (max-width: 640px) {

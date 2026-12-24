@@ -339,7 +339,7 @@ export default async function HomePage() {
                     <strong>{club._count.memberships}</strong> members
                   </span>
                   <Link href={`/clubs/${club.slug}`} className="link-arrow" aria-label={`View ${club.name}`}>
-                    <ArrowRight size={15} />
+                    View club <ArrowRight size={15} />
                   </Link>
                 </div>
               </article>
