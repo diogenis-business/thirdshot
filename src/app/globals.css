@@ -622,6 +622,20 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .reg-box .price-row span { color: #b5cdbe; }
 .reg-box .price-row.total { border-color: rgba(255, 255, 255, 0.16); }
 .reg-box .price-row.total strong { color: var(--lime); }
+/* Unpaid balance block on public event pages. Works on the light page
+   background and inside the dark registration box. */
+.unpaid-balance { display: block; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid #7d9a1f; border-radius: 10px; padding: 12px 14px; color: var(--ink); font-size: 13.5px; text-align: left; }
+.unpaid-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.unpaid-label { display: inline-flex; align-items: center; gap: 6px; }
+.unpaid-label svg { flex: none; }
+.unpaid-breakdown { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin-top: 5px; }
+.unpaid-note { font-size: 12.5px; line-height: 1.5; color: var(--muted); margin: 4px 0 0; }
+.unpaid-balance .btn-outline { background: transparent; }
+.reg-box .unpaid-balance { background: rgba(216, 243, 91, 0.12); border-color: rgba(216, 243, 91, 0.35); border-left-color: var(--lime); color: #e9f5d0; }
+.reg-box .unpaid-breakdown { color: #e9f5d0; }
+.reg-box .unpaid-note { color: #cfe0d3; }
+.reg-box .unpaid-balance .btn-outline { border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+.reg-box .unpaid-balance .btn-outline:hover { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.5); }
 .division-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .division-card + .division-card { margin-top: 10px; }
 .division-card h3 { font-size: 18px; margin-bottom: 5px; }

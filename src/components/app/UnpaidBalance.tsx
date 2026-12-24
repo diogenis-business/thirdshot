@@ -7,27 +7,26 @@ import { PaymentBreakdownLine } from "./PaymentBreakdown";
 /**
  * "Balance due" block for public event pages (tournament, league, club event).
  * Shown to a signed-in player who has an unpaid entry for that event.
+ * Styles live in globals.css (.unpaid-balance) so the block reads well on a
+ * light page background and inside the dark registration box (.reg-box).
  */
 export function UnpaidBalance({ payment, note }: { payment: PaymentAmounts & { id: string }; note?: string }) {
   return (
-    <div
-      className="alert mt-2"
-      style={{ display: "block", background: "rgba(216,243,91,0.12)", borderColor: "rgba(216,243,91,0.3)", color: "#e9f5d0", fontSize: 13 }}
-    >
-      <div className="row-between" style={{ gap: 8 }}>
-        <span className="row" style={{ gap: 6, fontWeight: 700 }}>
+    <div className="unpaid-balance mt-2">
+      <div className="unpaid-head">
+        <span className="unpaid-label">
           <CreditCard size={15} /> Balance due
         </span>
-        <strong>{money(payment.amountCents)}</strong>
+        <strong style={{ fontVariantNumeric: "tabular-nums" }}>{money(payment.amountCents)}</strong>
       </div>
-      <div style={{ marginTop: 3 }}>
-        <PaymentBreakdownLine payment={payment} className="tiny" />
+      <div className="unpaid-breakdown">
+        <PaymentBreakdownLine payment={payment} className="" />
       </div>
-      {note ? <p className="tiny" style={{ margin: "4px 0 0" }}>{note}</p> : null}
+      {note ? <p className="unpaid-note">{note}</p> : null}
       <Link href={`/checkout/${payment.id}`} className="btn btn-lime btn-block mt-2">
         Pay balance <ArrowRight size={15} />
       </Link>
-      <Link href={`/receipts/${payment.id}`} className="btn btn-ghost-light btn-block btn-sm mt-2">
+      <Link href={`/receipts/${payment.id}`} className="btn btn-outline btn-block btn-sm mt-2">
         View receipt
       </Link>
     </div>
