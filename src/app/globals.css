@@ -241,6 +241,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-pop-action:hover { background: var(--surface-2); }
 .date-pop-action.is-primary { background: var(--forest); color: #fff; }
 .date-pop-action.is-primary:hover { background: var(--forest-3); }
+/* Temporary debug readout for the phone sheet. Remove after the Safari bottom-gap fix is confirmed. */
+.date-debug { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #111; color: #7dfa8a; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; word-break: break-word; }
 /* Phone bottom sheet: fixed to the bottom of the screen with a dim backdrop.
    The white background sits on .pop-sheet (not a scroll container) so iOS Safari fills the area behind its floating bottom bar with it. */
 .pop-backdrop { position: fixed; inset: 0; z-index: 130; background: rgba(8, 24, 17, 0.42); }
