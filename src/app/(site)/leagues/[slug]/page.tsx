@@ -200,6 +200,15 @@ export default async function LeagueDetailPage({
 
         <PublicPageTools live={league.status === "IN_PROGRESS"} />
 
+        {unpaidEntry?.payment && tab !== "overview" ? (
+          <div style={{ maxWidth: 520, marginBottom: 14 }}>
+            <UnpaidBalance
+              payment={unpaidEntry.payment}
+              note={`Your team's place in ${unpaidEntry.division.name} is held until payment is complete.`}
+            />
+          </div>
+        ) : null}
+
         {tab === "overview" ? (
           <div className="detail-grid">
             <div className="detail-main">
