@@ -376,6 +376,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 
 /* ---------- Grids ---------- */
 .grid { display: grid; gap: 18px; }
+.grid > * { min-width: 0; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1076,6 +1077,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 @media (max-width: 640px) {
   .hero-stat-strip { gap: 16px 22px; }
+  /* Stack the profile header so the name and badges get the full card width. */
+  .profile-head { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .profile-head-actions { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
