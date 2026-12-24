@@ -213,31 +213,31 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-error { font-size: 12px; line-height: 1.4; color: #8e2b23; }
 .date-field-icon { flex-shrink: 0; color: var(--muted); }
 .date-field-btn:hover .date-field-icon, .date-field-btn[aria-expanded="true"] .date-field-icon { color: var(--forest); }
-.date-pop { position: fixed; z-index: 140; width: 296px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 14px; }
+.date-pop { position: fixed; z-index: 140; width: 354px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 14px; }
 .date-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .date-pop-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--ink); }
 .date-pop-nav { display: flex; gap: 6px; }
-.date-pop-nav button { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.date-pop-nav button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .date-pop-nav button:hover { background: var(--surface-2); border-color: var(--line-strong); }
-.date-pop-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.date-pop-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .date-pop-wd { padding: 2px 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); text-align: center; }
-.date-pop-day { height: 34px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.date-pop-day { height: 44px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .date-pop-day:hover { background: var(--surface-2); border-color: var(--line); }
 .date-pop-day.is-today { border-color: var(--line-strong); }
 .date-pop-day.is-selected, .date-pop-day.is-selected:hover { background: var(--forest); border-color: var(--forest); color: #fff; }
 .date-pop-time, .time-pop-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .time-pop-row { margin-top: 2px; padding-top: 0; border-top: 0; }
 .date-pop-time-label { margin-right: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
-.date-pop-select { padding: 5px 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.date-pop-select { min-height: 44px; padding: 8px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .date-pop-colon { font-weight: 700; color: var(--muted); }
 .date-pop-mer { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
-.date-pop-mer button { padding: 5px 8px; border: 0; background: #fff; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.date-pop-mer button { min-width: 44px; min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: #fff; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
 .date-pop-mer button + button { border-left: 1px solid var(--line-strong); }
 .date-pop-mer button.is-active { background: var(--forest); color: #fff; }
-.time-pop { width: 250px; }
+.time-pop { width: 300px; }
 .date-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.date-pop-foot-right { display: flex; align-items: center; gap: 2px; }
-.date-pop-action { padding: 5px 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--forest); cursor: pointer; }
+.date-pop-foot-right { display: flex; align-items: center; gap: 4px; }
+.date-pop-action { min-height: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--forest); cursor: pointer; }
 .date-pop-action:hover { background: var(--surface-2); }
 .date-pop-action.is-primary { background: var(--forest); color: #fff; }
 .date-pop-action.is-primary:hover { background: var(--forest-3); }

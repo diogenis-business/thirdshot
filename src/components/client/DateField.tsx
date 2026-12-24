@@ -34,7 +34,7 @@ const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const MINUTES = Array.from({ length: 60 }, (_, index) => index);
-const POP_WIDTH = 296;
+const POP_WIDTH = 354;
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
