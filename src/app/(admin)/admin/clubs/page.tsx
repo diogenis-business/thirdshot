@@ -90,7 +90,7 @@ export default async function AdminClubsPage({
             const sub = club.subscriptions[0];
             const planName = sub ? CLUB_PLANS[sub.plan as PlanKey]?.name || sub.plan : "No subscription";
             return (
-              <div className="card card-pad" key={club.id} style={{ opacity: club.isPublished ? 1 : 0.82 }}>
+              <div className="card card-pad admin-club-card" key={club.id} style={{ opacity: club.isPublished ? 1 : 0.82 }}>
                 <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
                   <ClubMark club={club} size="md" />
                   <div className="grow" style={{ minWidth: 0 }}>
@@ -110,7 +110,7 @@ export default async function AdminClubsPage({
 
                 <p className="small muted mt-2" style={{ lineHeight: 1.5 }}>{club.description}</p>
 
-                <div className="rating-grid mt-3" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+                <div className="rating-grid mt-3">
                   <div className="rating-box">
                     <span>Members</span>
                     <strong>{club._count.memberships}</strong>
