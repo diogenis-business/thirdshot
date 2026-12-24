@@ -20,6 +20,7 @@ import { computeStandings } from "@/lib/standings";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge, formatLeague } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
+import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 
 export const metadata = { title: "League details" };
 
@@ -85,6 +86,12 @@ export default async function LeagueDetailPage({
   const currentTier = activePriceTier(league.priceTiers, now);
   const currentFeeCents = currentTier ? currentTier.amountCents : league.feeCents;
   const tierNote = currentTier ? `${currentTier.label} price ends ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents !== league.feeCents ? `, then ${money(league.feeCents)}` : ""}.` : null;
+  const unpaidEntry = user
+    ? await prisma.leagueRegistration.findFirst({
+        where: { leagueId: league.id, userId: user.id, status: "PENDING_PAYMENT", payment: { status: "PENDING" } },
+        include: { payment: true, division: { select: { name: true } } },
+      })
+    : null;
   const closedByDate = league.regClosesAt ? now > league.regClosesAt : false;
   const registrationOpen = league.status === "PUBLISHED" && !closedByDate;
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
@@ -286,6 +293,12 @@ export default async function LeagueDetailPage({
                     <p className="side-sub">Follow the schedule, table and player stats from this page.</p>
                   </>
                 )}
+                {unpaidEntry?.payment ? (
+                  <UnpaidBalance
+                    payment={unpaidEntry.payment}
+                    note={`Your team's place in ${unpaidEntry.division.name} is held until payment is complete.`}
+                  />
+                ) : null}
                 <div className="price-row">
                   <span>{currentTier ? `${currentTier.label} team fee` : "Team fee"}</span>
                   <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>

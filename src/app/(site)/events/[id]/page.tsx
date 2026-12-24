@@ -8,6 +8,7 @@ import { Badge, ClubMark } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { cancelEventRegistrationAction, registerEventAction } from "@/app/actions/events";
+import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 import { eventWaiverState, isMinorUser, waiverSignHref } from "@/lib/waivers";
 
 export const metadata = { title: "Club event" };
@@ -37,7 +38,7 @@ export default async function EventDetailPage({
   const myReg = user
     ? await prisma.clubEventRegistration.findUnique({
         where: { eventId_userId: { eventId: event.id, userId: user.id } },
-        include: { payment: { select: { status: true, reference: true, amountCents: true } } },
+        include: { payment: true },
       })
     : null;
   const activeReg = myReg && myReg.status !== "CANCELLED" ? myReg : null;
@@ -199,9 +200,10 @@ export default async function EventDetailPage({
                     </div>
                   ) : null}
                   {activeReg.status === "PENDING_PAYMENT" && activeReg.payment ? (
-                    <p className="tiny mt-2" style={{ color: "#b9d0c0" }}>
-                      Reference {activeReg.payment.reference} · {money(activeReg.payment.amountCents)} due. Open <Link href="/dashboard" className="link" style={{ color: "var(--lime)" }}>your dashboard</Link> to finish payment.
-                    </p>
+                    <UnpaidBalance
+                      payment={activeReg.payment}
+                      note={`Reference ${activeReg.payment.reference}. Your place is held until payment is complete.`}
+                    />
                   ) : null}
                   <form action={cancelEventRegistrationAction} className="mt-2">
                     <input type="hidden" name="eventId" value={event.id} />

@@ -129,7 +129,7 @@ Search and filter tournaments, leagues, clubs and results; view tournament detai
 
 ### Player
 
-Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; see the current price tier (early-bird prices end at a set time); apply a discount code with the total updating before payment; pay the card processing fee when the organizer passes it on; open an itemized receipt for any payment (discount, card fee, amounts paid and refunded, balance due, the policy text accepted and the waiver signed) and print or save it as PDF; pay a pending balance from the receipt; see the discount on payment lines in My tournaments and My leagues; register for club events; read and sign the club liability waiver with a typed full name when an event asks for it (players under 18 add a parent or guardian name and email); see "Waiver signed" or a "Sign waiver" button on My tournaments and My leagues; change account settings and password.
+Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; see the current price tier (early-bird prices end at a set time); apply a discount code with the total updating before payment; pay the card processing fee when the organizer passes it on; open an itemized receipt for any payment (discount, card fee, amounts paid and refunded, balance due, the policy text accepted and the waiver signed) and print or save it as PDF; pay a pending balance from the receipt or from the public tournament, league or club event page (with the payment breakdown shown next to the Pay balance button); see the discount on payment lines in My tournaments and My leagues; register for club events; read and sign the club liability waiver with a typed full name when an event asks for it (players under 18 add a parent or guardian name and email); see "Waiver signed" or a "Sign waiver" button on My tournaments and My leagues; change account settings and password.
 
 ### Tournament director (club staff with `canManageTournaments`)
 
@@ -189,3 +189,22 @@ Totals: 30 tables. Pricing rules live in `src/lib/pricing.ts` (pure rules shared
 4. **Phase 4 — Leagues**: league/division/session/team/registration management, schedule generation, courts, scoring, standings, player stats, history.
 5. **Phase 5 — Clubs and administration**: club workspace, courts, staff permissions, members, events, platform admin dashboards, analytics.
 6. **Phase 6 — Payments, notifications, verification**: demo/Stripe checkout structure, webhook, notification flows, seed checks, typecheck, production build, smoke checks of key flows.
+
+## 7. CourtCut gap list and backlog (December 2026)
+
+What CourtCut has that ThirdShot did not have, in priority order. Replays are left out on purpose. Status as of 24 December 2026.
+
+1. **DUPR link** — check team average DUPR at sign-up, lock a player's rating at entry, send results to DUPR when an event ends. *Status: planned, waiting on DUPR onboarding.*
+2. **Email and SMS messages** — court calls, players with a balance due, waitlist and division updates, league night updates. ThirdShot has in-app notices only. *Status: planned, waiting on a provider choice.*
+3. **Discounts and price tiers** — early-bird prices with an end time, discount codes, refund rules in tiers, and the choice to pass card fees to players. *Status: mostly done (price tiers, discount codes, fee pass-through built and tested). Refund rules in tiers are not built; refunds are full manual refunds by the organizer.*
+4. **Receipts and balances** — itemized receipt with card, policies accepted and refunds, a PDF file, and a "Pay balance" button on event pages. *Status: mostly done (receipt page with policies, waiver, refunds and balance due; print/save as PDF through the browser plus a downloadable HTML receipt file; Pay balance button on My tournaments, My leagues, the receipt and the public tournament, league and club event pages). A server-made PDF file is not built. There are no part payments: balance due is the full entry total or zero.*
+5. **League formats** — rotating doubles with ladder points, King of the Hill, singles, custom formats. ThirdShot leagues are fixed teams and round robin only. *Status: not started.*
+6. **Season vs. night sign-up** — pay for the whole season or pick nights, full-season discount, substitutes and drop-in fees. *Status: not started.*
+7. **Register more than one thing at once** — several divisions in one checkout, register a family member, pay a partner's fee. *Status: not started.*
+8. **Looking-for-partner board** — post rating, side preference and a message; others message back. ThirdShot has only a "looking for partner" flag on an entry. *Status: not started.*
+9. **Match-day console** — auto court assign for open courts, match queue across pools, live court timer, TV display, audio court calls, referee kiosk. ThirdShot assigns courts and times by hand. *Status: not started.*
+10. **Organizer dashboards** — financial (revenue, refunds, fees, payouts, spreadsheet export), marketing (views, sign-ups, what to push next) and a player feedback survey. *Status: not started.*
+11. **Prep wizard** — finds incomplete teams, unpaid balances and court conflicts, and estimates start and finish times for the day. *Status: not started.*
+12. **Tournament series** — points across several events and free places in a finals event for division leaders. *Status: not started.*
+13. **Inter-club leagues** — several clubs in one season, a commissioner, each club's own dashboard, teams apply, substitutes from other clubs. ThirdShot stores an `INTER_CLUB` value but has no flow for it. *Status: not started.*
+14. **Club page extras and small touches** — club About page with photos, hours, parking and directions; branded podium photos; prize list by division and place; a calendar subscribe link; a "Share this screen" button. *Status: not started.*

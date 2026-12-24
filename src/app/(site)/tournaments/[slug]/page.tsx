@@ -20,6 +20,7 @@ import { fmtDate, fmtDateRange, fmtDateTime, label as pretty, money } from "@/li
 import { activePriceTier } from "@/lib/pricing";
 import { Badge, ClubMark, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
+import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 
 export default async function TournamentDetailPage({
   params,
@@ -58,6 +59,12 @@ export default async function TournamentDetailPage({
   const currentTier = activePriceTier(tournament.priceTiers, now);
   const currentRegistrationFeeCents = currentTier ? currentTier.amountCents : tournament.registrationFeeCents;
   const lowestTotal = currentRegistrationFeeCents + minEntry;
+  const unpaidEntry = user
+    ? await prisma.tournamentRegistration.findFirst({
+        where: { tournamentId: tournament.id, userId: user.id, status: "PENDING_PAYMENT", payment: { status: "PENDING" } },
+        include: { payment: true, division: { select: { name: true } } },
+      })
+    : null;
   const hasDraw = tournament._count.matches > 0;
   const paragraphs = tournament.description.split(/\n{2,}/).filter(Boolean);
 
@@ -272,6 +279,12 @@ export default async function TournamentDetailPage({
                   </p>
                 </>
               )}
+              {unpaidEntry?.payment ? (
+                <UnpaidBalance
+                  payment={unpaidEntry.payment}
+                  note={`Your place in ${unpaidEntry.division.name} is held until payment is complete.`}
+                />
+              ) : null}
               {tournament.divisions.length > 0 ? (
                 <>
                   <div className="price-row">
