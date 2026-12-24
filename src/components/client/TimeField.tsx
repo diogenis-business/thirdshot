@@ -155,6 +155,7 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
         ? createPortal(
         <>
         {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
+        <div className={pos.sheet ? "pop-sheet" : undefined} style={pos.sheet ? { maxHeight: pos.maxHeight } : undefined}>
         <div
           ref={popRef}
           className={`date-pop time-pop${pos.sheet ? " is-sheet" : ""}`}
@@ -212,6 +213,7 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
               Done
             </button>
           </div>
+        </div>
         </div>
         </>,
           document.body,

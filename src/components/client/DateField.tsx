@@ -277,6 +277,7 @@ export default function DateField({
           ? createPortal(
           <>
           {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
+          <div className={pos.sheet ? "pop-sheet" : undefined} style={pos.sheet ? { maxHeight: pos.maxHeight } : undefined}>
           <div
             ref={popRef}
             className={`date-pop${pos.sheet ? " is-sheet" : ""}`}
@@ -371,6 +372,7 @@ export default function DateField({
                 ) : null}
               </div>
             </div>
+          </div>
           </div>
           </>,
               document.body,
