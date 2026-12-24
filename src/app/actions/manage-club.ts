@@ -224,6 +224,47 @@ export async function changePlanAction(_prev: ActionState, formData: FormData): 
   redirect(target);
 }
 
+/* -------------------------------- Waivers -------------------------------- */
+
+export async function saveWaiverAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const clubId = String(formData.get("clubId") || "");
+  const title = String(formData.get("title") || "").trim().slice(0, 120);
+  const body = String(formData.get("body") || "").trim().slice(0, 20000);
+  const isActive = formData.get("isActive") === "on";
+  if (title.length < 3) return fail("Give the waiver a title of at least 3 characters.");
+  if (isActive && body.length < 20) return fail("Add the waiver text (at least 20 characters) before turning it on.");
+  try {
+    await assertClubArea(user, clubId, "club");
+    let waiver = await prisma.waiver.findUnique({ where: { clubId }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+    if (!waiver) {
+      waiver = await prisma.waiver.create({ data: { clubId, isActive: false, currentVersion: 0 }, include: { versions: true } });
+    }
+    const latest = waiver.versions[0];
+    let version = waiver.currentVersion;
+    const changed = !latest || latest.title !== title || latest.body !== body;
+    if (changed && body.length >= 20) {
+      const nextVersion = (latest?.version ?? 0) + 1;
+      await prisma.$transaction([
+        prisma.waiverVersion.create({ data: { waiverId: waiver.id, version: nextVersion, title, body } }),
+        prisma.waiver.update({ where: { id: waiver.id }, data: { isActive, currentVersion: nextVersion } }),
+      ]);
+      version = nextVersion;
+    } else {
+      await prisma.waiver.update({ where: { id: waiver.id }, data: { isActive } });
+    }
+    revalidatePath("/manage/club/settings");
+    revalidatePath("/", "layout");
+    if (changed && version > 0) return ok(`Waiver saved. Players now sign version ${version}.`);
+    return ok(isActive ? "Waiver settings saved. The text is unchanged." : "Waiver saved. It is off, so players are not asked to sign it.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("saveWaiverAction", error);
+    return fail("Could not save the waiver.");
+  }
+}
+
 /* ----------------------------- Members & staff ---------------------------- */
 
 export async function saveMemberAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -423,6 +464,7 @@ export async function saveClubEventAction(_prev: ActionState, formData: FormData
   const capacity = Number.isFinite(capRaw) && capRaw > 0 ? Math.round(capRaw) : null;
   const registrationOpen = formData.get("registrationOpen") === "on";
   const published = formData.get("published") === "on";
+  const waiverRequired = formData.get("waiverRequired") === "on";
   if (title.length < 3) return fail("Event title must be at least 3 characters.");
   if (description.length < 10) return fail("Add a description of at least 10 characters.");
   if (!startsAt || !endsAt) return fail("Enter both a start and end date/time.");
@@ -435,7 +477,7 @@ export async function saveClubEventAction(_prev: ActionState, formData: FormData
       if (!existing || existing.clubId !== clubId) return fail("Event not found for this club.");
       await prisma.clubEvent.update({
         where: { id: eventId },
-        data: { title, description, type, startsAt, endsAt, venue, feeCents, capacity, registrationOpen, published },
+        data: { title, description, type, startsAt, endsAt, venue, feeCents, capacity, registrationOpen, published, waiverRequired },
       });
       revalidatePath("/events");
       revalidatePath(`/events/${eventId}`);
@@ -444,7 +486,7 @@ export async function saveClubEventAction(_prev: ActionState, formData: FormData
     }
     const slug = await uniqueEventSlug(title);
     await prisma.clubEvent.create({
-      data: { clubId, slug, title, description, type, startsAt, endsAt, venue, feeCents, capacity, registrationOpen, published },
+      data: { clubId, slug, title, description, type, startsAt, endsAt, venue, feeCents, capacity, registrationOpen, published, waiverRequired },
     });
     revalidatePath("/events");
     revalidatePath("/manage/club/events");

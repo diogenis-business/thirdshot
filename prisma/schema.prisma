@@ -37,6 +37,7 @@ model User {
   captainedTeams        Team[]                @relation("TeamCaptain")
   payments              Payment[]
   notifications         Notification[]
+  waiverSignatures      WaiverSignature[]
 
   @@index([role])
 }
@@ -106,6 +107,7 @@ model Club {
   tournaments   Tournament[]
   leagues       League[]
   subscriptions Subscription[]
+  waiver        Waiver?
 
   @@index([state])
 }
@@ -159,8 +161,9 @@ model ClubEvent {
   venue           String?
   capacity        Int?
   feeCents        Int      @default(0)
-  registrationOpen Boolean @default(true)
-  published       Boolean  @default(true)
+    registrationOpen Boolean @default(true)
+  published       Boolean @default(true)
+  waiverRequired  Boolean @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -209,6 +212,7 @@ model Tournament {
   contactEmail       String?
   contactPhone       String?
   registrationFeeCents Int     @default(0)
+  waiverRequired     Boolean   @default(false)
   directorId         String?
   isFeatured         Boolean   @default(false)
   createdAt          DateTime  @default(now())
@@ -362,6 +366,7 @@ model League {
   city           String
   state          String
   isFeatured     Boolean  @default(false)
+  waiverRequired Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -566,6 +571,54 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+}
+
+// Club liability waiver. Each save of the text adds a WaiverVersion, and signatures keep the version they accepted.
+model Waiver {
+  id             String   @id @default(cuid())
+  clubId         String   @unique
+  isActive       Boolean  @default(false)
+  currentVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  club       Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  versions   WaiverVersion[]
+  signatures WaiverSignature[]
+}
+
+model WaiverVersion {
+  id        String   @id @default(cuid())
+  waiverId  String
+  version   Int
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+
+  waiver Waiver @relation(fields: [waiverId], references: [id], onDelete: Cascade)
+
+  @@unique([waiverId, version])
+}
+
+model WaiverSignature {
+  id            String   @id @default(cuid())
+  waiverId      String
+  version       Int
+  userId        String
+  typedName     String
+  guardianName  String?
+  guardianEmail String?
+  ipAddress     String?
+  eventType     String // TOURNAMENT | LEAGUE | CLUB_EVENT
+  eventId       String
+  createdAt     DateTime @default(now())
+
+  waiver Waiver @relation(fields: [waiverId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([waiverId, version, userId, eventType, eventId])
+  @@index([userId, eventType, eventId])
+  @@index([eventType, eventId])
 }
 
 model ContactMessage {

@@ -25,9 +25,13 @@ type Props = {
   eventName: string;
   divisions: RegisterDivisionOption[];
   defaultDivisionId?: string;
+  waiver?: { title: string; body: string; version: number } | null;
+  waiverSigned?: boolean;
+  isMinor?: boolean;
 };
 
-export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId }: Props) {
+export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, waiver, waiverSigned, isMinor }: Props) {
+  const needsWaiver = !!waiver && !waiverSigned;
   const [state, formAction, pending] = useActionState(action, null);
   const initial = divisions.find((d) => d.id === defaultDivisionId)?.id || divisions[0]?.id || "";
   const [divisionId, setDivisionId] = useState(initial);
@@ -133,6 +137,52 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
             {kind === "league" ? <span className="hint">This name appears in the standings and schedule.</span> : null}
           </div>
         </div>
+
+        {needsWaiver && waiver ? (
+          <div>
+            <div className="form-section-head">
+              <span className="eyebrow">Step 3</span>
+              <h3>Waiver</h3>
+              <p>
+                {eventName} requires a signed waiver. Read it, then type your full name to sign. We keep a record of the version you signed.
+              </p>
+            </div>
+            <div className="waiver-box">
+              <strong className="waiver-title">{waiver.title}</strong>
+              <div className="waiver-text">{waiver.body}</div>
+            </div>
+            <p className="tiny muted mt-2">Version {waiver.version}</p>
+            <div className="stack mt-2">
+              <div className="field">
+                <label className="label" htmlFor="waiverName">Type your full name to sign</label>
+                <input className="input" id="waiverName" name="waiverName" required minLength={2} maxLength={120} autoComplete="name" placeholder="Your full name" />
+              </div>
+              {isMinor ? (
+                <>
+                  <div className="alert alert-info" style={{ fontSize: 12.5 }}>
+                    Players under 18 need a parent or guardian to sign with them.
+                  </div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label className="label" htmlFor="guardianName">Parent or guardian name</label>
+                      <input className="input" id="guardianName" name="guardianName" required maxLength={120} autoComplete="off" />
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor="guardianEmail">Parent or guardian email</label>
+                      <input className="input" id="guardianEmail" name="guardianEmail" type="email" required maxLength={160} autoComplete="off" />
+                    </div>
+                  </div>
+                </>
+              ) : null}
+              <label className="check">
+                <input type="checkbox" name="waiverAgree" required />
+                <span>
+                  I have read the {waiver.title} and I agree to it. I sign for myself{isMinor ? " and my parent or guardian co-signs" : ""}.
+                </span>
+              </label>
+            </div>
+          </div>
+        ) : null}
 
         <label className="check">
           <input type="checkbox" name="agree" required />

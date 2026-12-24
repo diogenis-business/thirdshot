@@ -68,6 +68,7 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
   const contactPhone = String(formData.get("contactPhone") || "").trim().slice(0, 30) || null;
   const directorIdRaw = String(formData.get("directorId") || "");
   const isFeatured = formData.get("isFeatured") === "on";
+  const waiverRequired = formData.get("waiverRequired") === "on";
 
   if (name.length < 3) return fail("Tournament name must be at least 3 characters.");
   if (!startDate || !endDate) return fail("Enter both a start date and an end date.");
@@ -89,7 +90,7 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
     const data = {
       name, summary, description, prizeInfo, rulesInfo, startDate, endDate, regOpensAt, regClosesAt,
       venueName, address, city, state, prizePoolCents, registrationFeeCents, ball, contactName, contactEmail, contactPhone,
-      directorId, isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : undefined,
+      directorId, waiverRequired, isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : undefined,
     };
 
     if (tournamentId) {

@@ -32,6 +32,7 @@ export function LeagueForm({
     city: string;
     state: string;
     isFeatured: boolean;
+    waiverRequired: boolean;
   };
 }) {
   const now = new Date();
@@ -151,6 +152,12 @@ export function LeagueForm({
           <input className="input" id="l-cap" name="pointsCap" type="number" min={5} max={40} step={1} defaultValue={league?.pointsCap ?? ""} placeholder="No cap" />
           <span className="hint">At the cap, a one-point margin wins the game.</span>
         </div>
+        <label className="check span-2">
+          <input type="checkbox" name="waiverRequired" defaultChecked={league?.waiverRequired ?? false} />
+          <span>
+            <strong>Ask players to sign the club waiver.</strong> Uses the waiver text from the club settings. If the club waiver is off or empty, players are not asked.
+          </span>
+        </label>
         {isAdmin ? (
           <label className="check span-2">
             <input type="checkbox" name="isFeatured" defaultChecked={league?.isFeatured ?? false} />

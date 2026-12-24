@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { createPendingPayment, refundPayment } from "@/lib/payments";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
+import { activeWaiverForClub, hasSigned, isMinorUser, readAcceptance, recordSignature } from "@/lib/waivers";
 
 export async function registerEventAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await getCurrentUser();
@@ -20,6 +21,24 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
   if (!event.registrationOpen) return fail("Registration is closed for this event.");
   if (event.endsAt < new Date()) return fail("This event has already ended.");
   if (event.capacity != null && event._count.registrations >= event.capacity) return fail("This event is full. Contact the club to join the waitlist.");
+
+  const waiver = event.waiverRequired ? await activeWaiverForClub(event.clubId) : null;
+  let acceptance: ReturnType<typeof readAcceptance> | null = null;
+  if (waiver) {
+    const signed = await hasSigned({ waiverId: waiver.id, version: waiver.version, userId: user.id, eventType: "CLUB_EVENT", eventId: eventId });
+    if (!signed) {
+      try {
+        acceptance = readAcceptance(formData, await isMinorUser(user.id));
+      } catch (error) {
+        if (error instanceof AppError) return fail(error.message);
+        throw error;
+      }
+    }
+  }
+  const saveWaiver = async () => {
+    if (!waiver || !acceptance) return;
+    await recordSignature({ waiver, userId: user.id, eventType: "CLUB_EVENT", eventId, acceptance });
+  };
 
   const existing = await prisma.clubEventRegistration.findUnique({
     where: { eventId_userId: { eventId, userId: user.id } },
@@ -35,6 +54,7 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
 
   if (event.feeCents <= 0) {
     await prisma.clubEventRegistration.create({ data: { eventId, userId: user.id, status: "CONFIRMED" } });
+    await saveWaiver();
     await prisma.notification.create({
       data: { userId: user.id, type: "EVENT", title: "You're registered", body: `Your spot at ${event.title} is confirmed.`, link: `/events/${event.id}` },
     });
@@ -45,6 +65,7 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
   const registration = await prisma.clubEventRegistration.create({
     data: { eventId, userId: user.id, status: "PENDING_PAYMENT" },
   });
+  await saveWaiver();
   const payment = await createPendingPayment({
     userId: user.id,
     purpose: "CLUB_EVENT",

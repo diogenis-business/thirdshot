@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { fmtDate, fmtDateRange, fullName, label as pretty, money } from "@/lib/format";
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
+import { eventWaiverState, isMinorUser } from "@/lib/waivers";
 import { registerLeagueAction } from "@/app/actions/registrations";
 
 export const metadata = { title: "Register for league" };
@@ -59,6 +60,14 @@ export default async function LeagueRegisterPage({
     skillMin: null,
     skillMax: null,
   }));
+  const waiverState = await eventWaiverState({
+    clubId: league.clubId,
+    required: league.waiverRequired,
+    eventType: "LEAGUE",
+    eventId: league.id,
+    userId: user.id,
+  });
+  const minor = waiverState.waiver && !waiverState.signed ? await isMinorUser(user.id) : false;
   const requested = firstParam(sp.division);
   const defaultDivisionId = options.find((o) => o.id === requested)?.id || options[0]?.id;
 
@@ -130,6 +139,9 @@ export default async function LeagueRegisterPage({
                   eventName={league.name}
                   divisions={options}
                   defaultDivisionId={defaultDivisionId}
+                  waiver={waiverState.waiver}
+                  waiverSigned={waiverState.signed}
+                  isMinor={minor}
                 />
               </div>
             </div>

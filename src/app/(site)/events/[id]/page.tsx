@@ -8,6 +8,7 @@ import { Badge, ClubMark } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { cancelEventRegistrationAction, registerEventAction } from "@/app/actions/events";
+import { eventWaiverState, isMinorUser, waiverSignHref } from "@/lib/waivers";
 
 export const metadata = { title: "Club event" };
 
@@ -40,6 +41,15 @@ export default async function EventDetailPage({
       })
     : null;
   const activeReg = myReg && myReg.status !== "CANCELLED" ? myReg : null;
+  const waiverState = await eventWaiverState({
+    clubId: event.clubId,
+    required: event.waiverRequired,
+    eventType: "CLUB_EVENT",
+    eventId: event.id,
+    userId: user?.id,
+  });
+  const waiverPending = !!waiverState.waiver && !waiverState.signed;
+  const minor = waiverPending && user ? await isMinorUser(user.id) : false;
   const full = event.capacity != null && event._count.registrations >= event.capacity;
   const ended = event.endsAt < new Date();
   const closed = !event.registrationOpen || ended;
@@ -180,6 +190,14 @@ export default async function EventDetailPage({
                   <div className="alert" style={{ background: "rgba(216,243,91,0.12)", borderColor: "rgba(216,243,91,0.3)", color: "#e9f5d0", fontSize: 13.5 }}>
                     <Users size={16} /> You&apos;re registered{activeReg.status === "PENDING_PAYMENT" ? " — payment pending" : ""}.
                   </div>
+                  {waiverPending && waiverState.waiver ? (
+                    <div className="alert alert-warning mt-2" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                      <span>Waiver pending: sign the {waiverState.waiver.title} for this event.</span>
+                      <Link href={waiverSignHref("CLUB_EVENT", event.id, `/events/${event.id}`)} className="btn btn-primary btn-sm">
+                        Sign waiver
+                      </Link>
+                    </div>
+                  ) : null}
                   {activeReg.status === "PENDING_PAYMENT" && activeReg.payment ? (
                     <p className="tiny mt-2" style={{ color: "#b9d0c0" }}>
                       Reference {activeReg.payment.reference} · {money(activeReg.payment.amountCents)} due. Open <Link href="/dashboard" className="link" style={{ color: "var(--lime)" }}>your dashboard</Link> to finish payment.
@@ -207,6 +225,34 @@ export default async function EventDetailPage({
                     actionsClassName="mt-2"
                   >
                     <input type="hidden" name="eventId" value={event.id} />
+                    {waiverPending && waiverState.waiver ? (
+                      <div className="stack mt-2" style={{ textAlign: "left" }}>
+                        <div className="waiver-box">
+                          <strong className="waiver-title">{waiverState.waiver.title}</strong>
+                          <div className="waiver-text">{waiverState.waiver.body}</div>
+                        </div>
+                        <div className="field">
+                          <label className="label" htmlFor="event-waiver-name" style={{ color: "#e9f5d0" }}>Type your full name to sign</label>
+                          <input className="input" id="event-waiver-name" name="waiverName" required minLength={2} maxLength={120} autoComplete="name" placeholder="Your full name" />
+                        </div>
+                        {minor ? (
+                          <div className="form-grid">
+                            <div className="field">
+                              <label className="label" htmlFor="event-guardian-name" style={{ color: "#e9f5d0" }}>Parent or guardian name</label>
+                              <input className="input" id="event-guardian-name" name="guardianName" required maxLength={120} />
+                            </div>
+                            <div className="field">
+                              <label className="label" htmlFor="event-guardian-email" style={{ color: "#e9f5d0" }}>Parent or guardian email</label>
+                              <input className="input" id="event-guardian-email" name="guardianEmail" type="email" required maxLength={160} />
+                            </div>
+                          </div>
+                        ) : null}
+                        <label className="check" style={{ color: "#dbe9df" }}>
+                          <input type="checkbox" name="waiverAgree" required />
+                          <span>I have read the {waiverState.waiver.title} and I agree to it.</span>
+                        </label>
+                      </div>
+                    ) : null}
                   </ActionForm>
                 </div>
               ) : (

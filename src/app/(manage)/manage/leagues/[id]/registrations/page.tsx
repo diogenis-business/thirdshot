@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateTime, fullName, money, teamName } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
+import { activeWaiverForClub, signedUserIds } from "@/lib/waivers";
 import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { LeagueTabs } from "@/components/app/ManageNav";
@@ -50,6 +51,8 @@ export default async function LeagueRegistrationsPage({
   ]);
   if (!league) notFound();
   await requireLeagueManager(user, league.clubId);
+  const waiver = league.waiverRequired ? await activeWaiverForClub(league.clubId) : null;
+  const waiverSignedIds = waiver ? await signedUserIds(waiver.id, waiver.version, "LEAGUE", id) : null;
 
   const statusFilter = firstParam(sp.status) || "";
   const divisionFilter = firstParam(sp.division) || "";
@@ -236,6 +239,7 @@ export default async function LeagueRegistrationsPage({
         <div className="stack">
           {regs.map((reg) => {
             const pay = reg.payment;
+            const pendingSigners = waiver && waiverSignedIds ? reg.team.members.filter((m) => !waiverSignedIds.has(m.userId)).map((m) => fullName(m.user)) : [];
             return (
               <div className="card card-pad" key={reg.id}>
                 <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
@@ -246,6 +250,13 @@ export default async function LeagueRegistrationsPage({
                       <span className="small muted">Captain {fullName(reg.user)} · @{reg.user.username}</span>
                       <StatusBadge status={reg.status} />
                       <Badge tone="outline">{reg.division.name}</Badge>
+                      {waiver ? (
+                        pendingSigners.length === 0 ? (
+                          <Badge tone="green">Waiver signed</Badge>
+                        ) : (
+                          <Badge tone="amber">Waiver pending: {pendingSigners.join(", ")}</Badge>
+                        )
+                      ) : null}
                     </div>
                     <div className="small muted mt-1">
                       {reg.team.members.length > 0 ? reg.team.members.map((m) => `${fullName(m.user)} (${m.role.toLowerCase()})`).join(" · ") : "No players on roster yet"}

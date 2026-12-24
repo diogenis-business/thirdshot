@@ -8,6 +8,61 @@ import { createPendingPayment } from "@/lib/payments";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
+import {
+  activeWaiverForClub,
+  hasSigned,
+  isMinorUser,
+  readAcceptance,
+  recordSignature,
+  waiverSignHref,
+  type Acceptance,
+  type WaiverEventType,
+  type WaiverInfo,
+} from "@/lib/waivers";
+
+async function waiverCheck(opts: {
+  required: boolean;
+  clubId: string;
+  eventType: WaiverEventType;
+  eventId: string;
+  user: CurrentUser;
+  formData: FormData;
+}): Promise<{ waiver: WaiverInfo | null; acceptance: Acceptance | null }> {
+  if (!opts.required) return { waiver: null, acceptance: null };
+  const waiver = await activeWaiverForClub(opts.clubId);
+  if (!waiver) return { waiver: null, acceptance: null };
+  const signed = await hasSigned({ waiverId: waiver.id, version: waiver.version, userId: opts.user.id, eventType: opts.eventType, eventId: opts.eventId });
+  if (signed) return { waiver, acceptance: null };
+  const minor = await isMinorUser(opts.user.id);
+  return { waiver, acceptance: readAcceptance(opts.formData, minor) };
+}
+
+async function saveWaiverForEntry(opts: {
+  waiver: WaiverInfo | null;
+  acceptance: Acceptance | null;
+  user: CurrentUser;
+  eventType: WaiverEventType;
+  eventId: string;
+  eventName: string;
+  divisionName: string;
+  partnerIds: string[];
+}) {
+  if (!opts.waiver || !opts.acceptance) return;
+  await recordSignature({ waiver: opts.waiver, userId: opts.user.id, eventType: opts.eventType, eventId: opts.eventId, acceptance: opts.acceptance });
+  for (const partnerId of opts.partnerIds) {
+    const signed = await hasSigned({ waiverId: opts.waiver.id, version: opts.waiver.version, userId: partnerId, eventType: opts.eventType, eventId: opts.eventId });
+    if (signed) continue;
+    await prisma.notification.create({
+      data: {
+        userId: partnerId,
+        type: "WAIVER",
+        title: "Sign your waiver",
+        body: `${opts.user.firstName} ${opts.user.lastName} entered you in ${opts.eventName} · ${opts.divisionName}. Sign the waiver to complete your entry.`,
+        link: waiverSignHref(opts.eventType, opts.eventId, "/my-tournaments"),
+      },
+    });
+  }
+}
 
 type PartnerMode = "partner" | "solo";
 
@@ -96,6 +151,15 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
     if (tournament.regClosesAt && now > tournament.regClosesAt) throw new AppError("Registration has closed for this tournament.");
     if (division.status !== "OPEN") throw new AppError("This division is closed to new entries.");
 
+    const { waiver, acceptance } = await waiverCheck({
+      required: tournament.waiverRequired,
+      clubId: tournament.clubId,
+      eventType: "TOURNAMENT",
+      eventId: tournamentId,
+      user,
+      formData,
+    });
+
     const teamSize = division.teamSize;
     const existing = await prisma.tournamentRegistration.findUnique({
       where: { divisionId_userId: { divisionId, userId: user.id } },
@@ -144,6 +208,18 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
       },
     });
 
+    const saveWaiver = () =>
+      saveWaiverForEntry({
+        waiver,
+        acceptance,
+        user,
+        eventType: "TOURNAMENT",
+        eventId: tournamentId,
+        eventName: tournament.name,
+        divisionName: division.name,
+        partnerIds: partner ? [partner.id] : [],
+      });
+
     if (full) {
       await prisma.tournamentRegistration.create({
         data: {
@@ -151,6 +227,7 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
           status: "WAITLISTED", notes: needsPartner ? "Looking for a partner" : null,
         },
       });
+      await saveWaiver();
       await prisma.notification.create({
         data: {
           userId: user.id, type: "REGISTRATION", title: "You're on the waitlist",
@@ -171,6 +248,7 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
         notes: needsPartner ? "Looking for a partner" : null,
       },
     });
+    await saveWaiver();
 
     if (feeCents > 0) {
       const payment = await createPendingPayment({
@@ -232,6 +310,15 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     });
     if (existing) throw new AppError("You already have an entry in this division. Check My leagues to view it.");
 
+    const { waiver, acceptance } = await waiverCheck({
+      required: league.waiverRequired,
+      clubId: league.clubId,
+      eventType: "LEAGUE",
+      eventId: leagueId,
+      user,
+      formData,
+    });
+
     const teamSize = division.teamSize;
     let partner: Awaited<ReturnType<typeof findPartner>> | null = null;
     if (teamSize === 2 && partnerMode === "partner") {
@@ -262,6 +349,18 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
       },
     });
 
+    const saveWaiver = () =>
+      saveWaiverForEntry({
+        waiver,
+        acceptance,
+        user,
+        eventType: "LEAGUE",
+        eventId: leagueId,
+        eventName: league.name,
+        divisionName: division.name,
+        partnerIds: partner ? [partner.id] : [],
+      });
+
     if (full) {
       await prisma.leagueRegistration.create({
         data: {
@@ -269,6 +368,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
           notes: needsRoster ? "Roster to be completed" : null,
         },
       });
+      await saveWaiver();
       await prisma.notification.create({
         data: {
           userId: user.id, type: "REGISTRATION", title: "You're on the league waitlist",
@@ -288,6 +388,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
         notes: needsRoster ? "Roster to be completed" : null,
       },
     });
+    await saveWaiver();
 
     if (feeCents > 0) {
       const payment = await createPendingPayment({

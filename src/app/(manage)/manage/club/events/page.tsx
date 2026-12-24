@@ -28,6 +28,7 @@ type EventValues = {
   feeCents: number;
   registrationOpen: boolean;
   published: boolean;
+  waiverRequired: boolean;
 };
 
 function EventFields({ clubId, clubName, event, submitLabel }: { clubId: string; clubName: string; event?: EventValues; submitLabel: string }) {
@@ -92,6 +93,10 @@ function EventFields({ clubId, clubName, event, submitLabel }: { clubId: string;
         <label className="check">
           <input type="checkbox" name="published" defaultChecked={event?.published ?? true} />
           <span>Published on public site</span>
+        </label>
+        <label className="check span-2">
+          <input type="checkbox" name="waiverRequired" defaultChecked={event?.waiverRequired ?? false} />
+          <span>Ask players to sign the club waiver when they register for this event</span>
         </label>
       </div>
     </ActionForm>

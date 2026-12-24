@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateTime, fullName, money, teamName } from "@/lib/format";
 import { requireTournamentManager } from "@/lib/manage";
+import { activeWaiverForClub, signedUserIds } from "@/lib/waivers";
 import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { TournamentTabs } from "@/components/app/ManageNav";
@@ -50,6 +51,8 @@ export default async function TournamentRegistrationsPage({
   ]);
   if (!tournament) notFound();
   await requireTournamentManager(user, tournament.clubId);
+  const waiver = tournament.waiverRequired ? await activeWaiverForClub(tournament.clubId) : null;
+  const waiverSignedIds = waiver ? await signedUserIds(waiver.id, waiver.version, "TOURNAMENT", id) : null;
 
   const statusFilter = firstParam(sp.status) || "";
   const divisionFilter = firstParam(sp.division) || "";
@@ -239,6 +242,7 @@ export default async function TournamentRegistrationsPage({
         <div className="stack">
           {regs.map((reg) => {
             const pay = reg.payment;
+            const pendingSigners = waiver && waiverSignedIds ? reg.team.members.filter((m) => !waiverSignedIds.has(m.userId)).map((m) => fullName(m.user)) : [];
             return (
               <div className="card card-pad" key={reg.id}>
                 <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
@@ -249,6 +253,13 @@ export default async function TournamentRegistrationsPage({
                       <span className="small muted">@{reg.user.username} · {reg.user.email}</span>
                       <StatusBadge status={reg.status} />
                       <Badge tone="outline">{reg.division.name}</Badge>
+                      {waiver ? (
+                        pendingSigners.length === 0 ? (
+                          <Badge tone="green">Waiver signed</Badge>
+                        ) : (
+                          <Badge tone="amber">Waiver pending: {pendingSigners.join(", ")}</Badge>
+                        )
+                      ) : null}
                     </div>
                     <div className="small muted mt-1">
                       <strong style={{ color: "var(--ink-2)" }}>{teamName(reg.team)}</strong> ·{" "}

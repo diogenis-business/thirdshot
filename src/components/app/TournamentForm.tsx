@@ -39,6 +39,7 @@ export function TournamentForm({
     contactPhone: string | null;
     directorId: string | null;
     isFeatured: boolean;
+    waiverRequired: boolean;
   };
 }) {
   const now = new Date();
@@ -194,6 +195,12 @@ export function TournamentForm({
           </label>
           <textarea className="textarea" id="t-rules" name="rulesInfo" rows={3} maxLength={2000} defaultValue={tournament?.rulesInfo || ""} placeholder="Round robin games to 11, playoffs, warm-up times, refund policy…" />
         </div>
+        <label className="check span-2">
+          <input type="checkbox" name="waiverRequired" defaultChecked={tournament?.waiverRequired ?? false} />
+          <span>
+            <strong>Ask players to sign the club waiver.</strong> Uses the waiver text from the club settings. If the club waiver is off or empty, players are not asked.
+          </span>
+        </label>
         {isAdmin ? (
           <label className="check span-2">
             <input type="checkbox" name="isFeatured" defaultChecked={tournament?.isFeatured ?? false} />

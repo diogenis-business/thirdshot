@@ -4,10 +4,12 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
+import { signatureKeys, waiverKey, waiverSignHref } from "@/lib/waivers";
 
 const NOTICES: Record<string, string> = {
   registered: "You're registered. Your entry and team are ready.",
   waitlisted: "That division is full, so you joined the waitlist. No payment is due unless a spot opens.",
+  waiver: "Waiver signed. Thanks — your entry is complete.",
 };
 
 export default async function MyTournamentsPage({
@@ -21,12 +23,13 @@ export default async function MyTournamentsPage({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
-      tournament: { include: { club: { select: { name: true } } } },
+      tournament: { include: { club: { select: { name: true, waiver: { select: { id: true, isActive: true, currentVersion: true } } } } } },
       division: true,
       team: { include: { members: { include: { user: true } } } },
       payment: true,
     },
   });
+  const signedKeys = await signatureKeys(user.id, "TOURNAMENT", regs.map((r) => r.tournamentId));
   const now = new Date();
   const upcoming = regs.filter((r) => r.status !== "CANCELLED" && r.tournament.endDate >= now);
   const past = regs.filter((r) => r.status !== "CANCELLED" && r.tournament.endDate < now);
@@ -34,6 +37,9 @@ export default async function MyTournamentsPage({
 
   function RegistrationCard({ reg, dim }: { reg: (typeof regs)[number]; dim?: boolean }) {
     const pending = reg.status === "PENDING_PAYMENT" && reg.payment?.status === "PENDING";
+    const waiver = reg.tournament.club.waiver;
+    const waiverNeeded = reg.tournament.waiverRequired && !!waiver && waiver.isActive && waiver.currentVersion > 0;
+    const waiverSigned = !waiverNeeded || (!!waiver && signedKeys.has(waiverKey(waiver.id, waiver.currentVersion, reg.tournamentId)));
     return (
       <div className="card card-pad" style={{ opacity: dim ? 0.72 : 1 }}>
         <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
@@ -55,6 +61,15 @@ export default async function MyTournamentsPage({
           </div>
           <div className="row-wrap">
             <StatusBadge status={reg.status} />
+            {waiverNeeded && reg.status !== "CANCELLED" ? (
+              waiverSigned ? (
+                <span className="badge badge-green">Waiver signed</span>
+              ) : (
+                <Link href={waiverSignHref("TOURNAMENT", reg.tournamentId, "/my-tournaments")} className="btn btn-primary btn-sm">
+                  Sign waiver
+                </Link>
+              )
+            ) : null}
             <Link href={`/tournaments/${reg.tournament.slug}`} className="btn btn-outline btn-sm">
               Event page
             </Link>

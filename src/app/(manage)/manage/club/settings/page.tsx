@@ -9,7 +9,7 @@ import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ClubTabs } from "@/components/app/ManageNav";
-import { changePlanAction, updateClubAction } from "@/app/actions/manage-club";
+import { changePlanAction, saveWaiverAction, updateClubAction } from "@/app/actions/manage-club";
 
 export const metadata = { title: "Club settings & plan" };
 
@@ -25,14 +25,26 @@ export default async function ClubSettingsPage({
   if (!perms.canManageClub) redirect("/manage/club?error=" + encodeURIComponent("Only club owners and admins can change club settings and billing."));
 
   const club = active.club;
-  const [subscription, payments] = await Promise.all([
+  const [subscription, payments, waiver] = await Promise.all([
     prisma.subscription.findFirst({ where: { clubId: club.id }, orderBy: { createdAt: "desc" } }),
     prisma.payment.findMany({
       where: { subscription: { clubId: club.id } },
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
+    prisma.waiver.findUnique({
+      where: { clubId: club.id },
+      include: {
+        versions: { orderBy: { version: "desc" }, take: 1 },
+        signatures: {
+          orderBy: { createdAt: "desc" },
+          take: 30,
+          include: { user: { select: { firstName: true, lastName: true, username: true } } },
+        },
+      },
+    }),
   ]);
+  const waiverText = waiver?.versions[0] ?? null;
   const currentPlan = (subscription?.plan || "STARTER") as PlanKey;
   const stateLabel = (code: string) => US_STATES.find(([c]) => c === code)?.[1] || code;
 
@@ -177,6 +189,75 @@ export default async function ClubSettingsPage({
             </div>
           </aside>
         </div>
+
+        <section id="waiver" className="card card-pad-lg" style={{ scrollMarginTop: 90 }}>
+          <div className="card-head">
+            <div>
+              <span className="eyebrow">Player safety</span>
+              <h2 style={{ fontSize: 24, marginTop: 3 }}>Liability waiver</h2>
+              <p className="small muted mt-1">
+                Players read and sign this waiver when they register for an event that asks for it. Saving new text creates a new version. Old signatures keep the version they signed.
+              </p>
+            </div>
+            <StatusBadge status={waiver?.isActive && waiver.currentVersion > 0 ? "ACTIVE" : "INACTIVE"} />
+          </div>
+          <ActionForm action={saveWaiverAction} submitLabel="Save waiver" pendingText="Saving…" submitClassName="btn btn-primary btn-lg">
+            <input type="hidden" name="clubId" value={club.id} />
+            <div className="form-grid">
+              <div className="field span-2">
+                <label className="label" htmlFor="w-title">Waiver title</label>
+                <input className="input" id="w-title" name="title" required minLength={3} maxLength={120} defaultValue={waiverText?.title || "Liability waiver"} />
+              </div>
+              <div className="field span-2">
+                <label className="label" htmlFor="w-body">
+                  <span>Waiver text</span>
+                  <span className="opt">
+                    {waiver && waiver.currentVersion > 0 ? `Current version ${waiver.currentVersion}` : "No version saved yet"}
+                  </span>
+                </label>
+                <textarea className="textarea" id="w-body" name="body" rows={10} maxLength={20000} defaultValue={waiverText?.body || ""} placeholder="Write the liability waiver players agree to before they play. Use plain paragraphs." />
+                <span className="hint">Changing the title or text creates a new version. Players who signed an older version may need to sign again for events that require it.</span>
+              </div>
+              <label className="check span-2">
+                <input type="checkbox" name="isActive" defaultChecked={waiver?.isActive ?? false} />
+                <span>
+                  <strong>Waiver is active for this club.</strong> Events must also turn on &quot;Ask players to sign the club waiver&quot; before players are asked to sign it.
+                </span>
+              </label>
+            </div>
+          </ActionForm>
+
+          <div className="divider" />
+          <span className="eyebrow">Recent signatures</span>
+          {waiver && waiver.signatures.length > 0 ? (
+            <div className="table-wrap mt-2" style={{ boxShadow: "none" }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    <th>Signed as</th>
+                    <th>Version</th>
+                    <th>Guardian</th>
+                    <th>When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waiver.signatures.map((s) => (
+                    <tr key={s.id}>
+                      <td className="small">{s.user.firstName} {s.user.lastName} <span className="muted">@{s.user.username}</span></td>
+                      <td className="small">{s.typedName}</td>
+                      <td><span className="code-chip">v{s.version}</span></td>
+                      <td className="small muted">{s.guardianName ? `${s.guardianName} · ${s.guardianEmail || ""}` : "—"}</td>
+                      <td className="small muted nowrap">{fmtDateTime(s.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="small muted mt-2">No signatures yet. Saved signatures appear here with the version each player signed.</p>
+          )}
+        </section>
 
         <section id="plan" className="card card-pad-lg" style={{ scrollMarginTop: 90 }}>
           <div className="card-head">

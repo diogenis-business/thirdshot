@@ -8,6 +8,7 @@ import { fmtDate, fmtDateRange, fullName, label as pretty, money } from "@/lib/f
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { registerTournamentAction } from "@/app/actions/registrations";
+import { eventWaiverState, isMinorUser } from "@/lib/waivers";
 
 export const metadata = { title: "Register for tournament" };
 
@@ -64,6 +65,14 @@ export default async function TournamentRegisterPage({
     skillMin: d.skillMin,
     skillMax: d.skillMax,
   }));
+  const waiverState = await eventWaiverState({
+    clubId: tournament.clubId,
+    required: tournament.waiverRequired,
+    eventType: "TOURNAMENT",
+    eventId: tournament.id,
+    userId: user.id,
+  });
+  const minor = waiverState.waiver && !waiverState.signed ? await isMinorUser(user.id) : false;
   const requested = firstParam(sp.division);
   const defaultDivisionId = options.find((o) => o.id === requested)?.id || options[0]?.id;
   const minEntry = openDivisions.length ? Math.min(...openDivisions.map((d) => d.entryFeeCents)) : 0;
@@ -140,6 +149,9 @@ export default async function TournamentRegisterPage({
                   eventName={tournament.name}
                   divisions={options}
                   defaultDivisionId={defaultDivisionId}
+                  waiver={waiverState.waiver}
+                  waiverSigned={waiverState.signed}
+                  isMinor={minor}
                 />
               </div>
             </div>

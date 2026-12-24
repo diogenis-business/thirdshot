@@ -4,10 +4,12 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
+import { signatureKeys, waiverKey, waiverSignHref } from "@/lib/waivers";
 
 const NOTICES: Record<string, string> = {
   registered: "You're registered. Your team entry is ready for the season.",
   waitlisted: "That division is full, so your team joined the waitlist. No payment is due unless a spot opens.",
+  waiver: "Waiver signed. Thanks — your team entry is complete.",
 };
 
 export default async function MyLeaguesPage({
@@ -21,12 +23,13 @@ export default async function MyLeaguesPage({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
-      league: { include: { club: { select: { name: true } }, _count: { select: { sessions: true } } } },
+      league: { include: { club: { select: { name: true, waiver: { select: { id: true, isActive: true, currentVersion: true } } } }, _count: { select: { sessions: true } } } },
       division: true,
       team: { include: { members: { include: { user: true } } } },
       payment: true,
     },
   });
+  const signedKeys = await signatureKeys(user.id, "LEAGUE", regs.map((r) => r.leagueId));
   const now = new Date();
   const active = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate >= now);
   const past = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate < now);
@@ -34,6 +37,9 @@ export default async function MyLeaguesPage({
 
   function LeagueEntry({ reg, dim }: { reg: (typeof regs)[number]; dim?: boolean }) {
     const pending = reg.status === "PENDING_PAYMENT" && reg.payment?.status === "PENDING";
+    const waiver = reg.league.club.waiver;
+    const waiverNeeded = reg.league.waiverRequired && !!waiver && waiver.isActive && waiver.currentVersion > 0;
+    const waiverSigned = !waiverNeeded || (!!waiver && signedKeys.has(waiverKey(waiver.id, waiver.currentVersion, reg.leagueId)));
     const duplicateRegIds = regs.filter((r) => r.divisionId === reg.divisionId && r.status !== "CANCELLED" && r.id !== reg.id).map((r) => r.id);
     return (
       <div className="card card-pad" style={{ opacity: dim ? 0.72 : 1 }}>
@@ -56,6 +62,15 @@ export default async function MyLeaguesPage({
           </div>
           <div className="row-wrap">
             <StatusBadge status={reg.status} />
+            {waiverNeeded && reg.status !== "CANCELLED" ? (
+              waiverSigned ? (
+                <span className="badge badge-green">Waiver signed</span>
+              ) : (
+                <Link href={waiverSignHref("LEAGUE", reg.leagueId, "/my-leagues")} className="btn btn-primary btn-sm">
+                  Sign waiver
+                </Link>
+              )
+            ) : null}
             <Link href={`/leagues/${reg.league.slug}`} className="btn btn-outline btn-sm">
               League page
             </Link>
