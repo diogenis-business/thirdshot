@@ -8,6 +8,7 @@ import { createPendingPayment, refundPayment } from "@/lib/payments";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import { activeWaiverForClub, hasSigned, isMinorUser, readAcceptance, recordSignature } from "@/lib/waivers";
+import { FULL_REFUND_POLICY } from "@/lib/refunds";
 
 export async function registerEventAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await getCurrentUser();
@@ -75,6 +76,7 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
     discountCents: 0,
     processingFeeCents: 0,
     passFees: false,
+    refundPolicyText: FULL_REFUND_POLICY,
     clubEventRegistrationId: registration.id,
   });
   redirect(`/checkout/${payment.id}`);

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
+import { refundRuleAt } from "@/lib/pricing";
 import {
   cancelledEntryMessage,
   paymentOutcomeNote,
@@ -22,8 +23,8 @@ async function loadTeam(teamId: string, user: CurrentUser) {
   const team = await prisma.team.findUnique({
     where: { id: teamId },
     include: {
-      tournamentDivision: { include: { tournament: true } },
-      leagueDivision: { include: { league: true } },
+      tournamentDivision: { include: { tournament: { include: { priceTiers: true } } } },
+      leagueDivision: { include: { league: { include: { priceTiers: true } } } },
       tournamentReg: { include: { payment: true } },
       leagueReg: { include: { payment: true } },
       members: { include: { user: { select: { id: true, firstName: true, lastName: true, username: true, email: true } } } },
@@ -88,7 +89,11 @@ export async function updateTeamAction(_prev: ActionState, formData: FormData): 
     // payment and notification rules as cancelling from the registrations page.
     const reg = team.tournamentDivision ? team.tournamentReg : team.leagueReg;
     const entryReleased = releasing && !!reg && !["CANCELLED", "WAITLISTED"].includes(reg.status);
-    const outcome = entryReleased && reg ? await settleCancelledEntryPayment(reg.payment, withRefund) : null;
+    const refundPercent = refundRuleAt(
+      team.tournamentDivision ? team.tournamentDivision.tournament.priceTiers : team.leagueDivision!.league.priceTiers,
+      new Date(),
+    ).percent;
+    const outcome = entryReleased && reg ? await settleCancelledEntryPayment(reg.payment, withRefund, refundPercent) : null;
     const teamWord = status === "DISQUALIFIED" ? "disqualified" : "withdrawn";
     const paymentNote = paymentOutcomeNote(outcome);
     const ops: Prisma.PrismaPromise<unknown>[] = [

@@ -50,10 +50,11 @@ export async function savePriceTierAction(_prev: ActionState, formData: FormData
       label: String(formData.get("label") || ""),
       amount: String(formData.get("amount") || ""),
       endsAt: String(formData.get("endsAt") || ""),
+      refund: String(formData.get("refund") ?? "100"),
       regClosesAt: info.regClosesAt,
     });
     if (!parsed.ok) return fail(parsed.message);
-    const { label, amountCents, endsAt } = parsed.value;
+    const { label, amountCents, endsAt, refundPercent } = parsed.value;
     const where = ref.kind === "tournament" ? { tournamentId: ref.eventId } : { leagueId: ref.eventId };
     const tiers = await prisma.priceTier.findMany({ where });
     if (tiers.some((t) => t.endsAt.getTime() === endsAt.getTime())) {
@@ -64,6 +65,7 @@ export async function savePriceTierAction(_prev: ActionState, formData: FormData
         label,
         amountCents,
         endsAt,
+        refundPercent,
         ...(ref.kind === "tournament" ? { tournamentId: ref.eventId } : { leagueId: ref.eventId }),
       },
     });

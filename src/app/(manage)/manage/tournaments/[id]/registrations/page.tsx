@@ -10,6 +10,7 @@ import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firs
 import { ActionForm } from "@/components/client/ActionForm";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
+import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
 import {
   addTournamentEntryAction,
   cancelTournamentRegAction,
@@ -33,6 +34,7 @@ export default async function TournamentRegistrationsPage({
     prisma.tournament.findUnique({
       where: { id },
       include: {
+        priceTiers: { orderBy: { endsAt: "asc" } },
         divisions: {
           orderBy: { sortOrder: "asc" },
           include: { _count: { select: { registrations: { where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } } } } } },
@@ -52,6 +54,7 @@ export default async function TournamentRegistrationsPage({
   ]);
   if (!tournament) notFound();
   await requireTournamentManager(user, tournament.clubId);
+  const ruleNow = new Date();
   const waiver = tournament.waiverRequired ? await activeWaiverForClub(tournament.clubId) : null;
   const waiverSignedIds = waiver ? await signedUserIds(waiver.id, waiver.version, "TOURNAMENT", id) : null;
 
@@ -328,18 +331,35 @@ export default async function TournamentRegistrationsPage({
                       showWhenIdle={
                         reg.status === "CANCELLED" ? (
                           <p className="tiny muted" style={{ margin: 0 }}>
-                            Entry cancelled. {pay?.status === "REFUNDED" ? "Payment refunded." : pay?.status === "PAID" ? "Payment was kept (not refunded)." : ""}
+                            Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? "Payment was kept (not refunded)." : ""}
                           </p>
                         ) : undefined
                       }
                     >
                       <input type="hidden" name="regId" value={reg.id} />
-                      {reg.status !== "CANCELLED" && pay?.status === "PAID" ? (
-                        <label className="check" style={{ marginTop: 0, marginBottom: 12 }}>
-                          <input type="checkbox" name="refund" defaultChecked />
-                          <span>Refund {money(pay.amountCents)} to the payer</span>
-                        </label>
-                      ) : null}
+                      {reg.status !== "CANCELLED" && pay?.status === "PAID" ? (() => {
+                        const rule = refundRuleAt(tournament.priceTiers, ruleNow);
+                        const refundCents = refundCentsFor(pay.amountCents, rule.percent);
+                        return refundCents > 0 ? (
+                          <>
+                            <label className="check" style={{ marginTop: 0, marginBottom: 6 }}>
+                              <input type="checkbox" name="refund" defaultChecked />
+                              <span>
+                                Refund {money(refundCents)} to the payer
+                                {rule.percent === 100 ? " (full refund)" : rule.tierLabel ? ` (${rule.percent}% under the ${rule.tierLabel} tier rule)` : ""}
+                              </span>
+                            </label>
+                            <p className="tiny muted" style={{ margin: "0 0 12px" }}>
+                              Tier rule for a cancel now: {rule.percent}% back
+                              {rule.tierLabel ? ` (${rule.tierLabel}${rule.running ? "" : " — last tier, the rule continues"})` : ""}. Untick the box to keep the payment.
+                            </p>
+                          </>
+                        ) : (
+                          <p className="tiny muted" style={{ margin: "0 0 12px" }}>
+                            No refund is due under the {rule.tierLabel ?? "current"} tier rule (0% back for a cancel now). The payment is kept.
+                          </p>
+                        );
+                      })() : null}
                     </ActionForm>
                 </div>
               </div>

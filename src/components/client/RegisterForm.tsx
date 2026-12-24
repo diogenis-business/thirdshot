@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Check, CircleAlert, CreditCard, TicketPercent, Users } from "lucide-react";
+import { Check, CircleAlert, CreditCard, RotateCcw, TicketPercent, Users } from "lucide-react";
 import type { ActionState } from "@/lib/action-state";
 import { cardProcessingFeeCents } from "@/lib/pricing";
 import { rulesAcceptanceText } from "@/lib/policies";
@@ -24,6 +24,8 @@ export type RegisterDivisionOption = {
 export type RegisterPricing = {
   /** Server-formatted note about the active price tier, e.g. "Early bird price ends … (regular $10.00)". */
   tierNote: string | null;
+  /** Server-formatted refund rules from the price tiers, shown before the player pays. */
+  refundNote: string | null;
   /** True when the organizer passes the card processing fee to the player. */
   passFees: boolean;
 };
@@ -152,6 +154,12 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
             <div className="alert alert-info mb-2" style={{ fontSize: 12.5 }}>
               <TicketPercent size={16} />
               <span>{pricing.tierNote}</span>
+            </div>
+          ) : null}
+          {pricing.refundNote ? (
+            <div className="alert alert-info mb-2" style={{ fontSize: 12.5 }}>
+              <RotateCcw size={16} />
+              <span>{pricing.refundNote}</span>
             </div>
           ) : null}
           <div className="choice-list" role="radiogroup" aria-label="Division">

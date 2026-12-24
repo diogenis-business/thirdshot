@@ -8,6 +8,7 @@ import { createPendingPayment } from "@/lib/payments";
 import { claimDiscountCode, quoteForEvent, releaseDiscountCode } from "@/lib/pricing-server";
 import type { RegistrationQuote } from "@/lib/pricing";
 import { rulesAcceptanceText } from "@/lib/policies";
+import { refundPolicySnapshotText } from "@/lib/refunds";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
@@ -144,6 +145,7 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
       where: { id: tournamentId },
       include: {
         divisions: { where: { id: divisionId } },
+        priceTiers: { orderBy: { endsAt: "asc" } },
         _count: { select: { divisions: true } },
       },
     });
@@ -286,6 +288,7 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
         passFees: quote.passFees,
         policyText: rulesAcceptanceText("tournament", tournament.name),
         policyAcceptedAt: new Date(),
+        refundPolicyText: refundPolicySnapshotText(tournament.priceTiers),
         tournamentRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);
@@ -329,7 +332,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     if (!teamName) throw new AppError("Give your team a name so the standings can show it.");
     const league = await prisma.league.findUnique({
       where: { id: leagueId },
-      include: { divisions: { where: { id: divisionId } } },
+      include: { divisions: { where: { id: divisionId } }, priceTiers: { orderBy: { endsAt: "asc" } } },
     });
     if (!league) throw new AppError("League not found.");
     const division = league.divisions[0];
@@ -448,6 +451,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
         passFees: quote.passFees,
         policyText: rulesAcceptanceText("league", league.name),
         policyAcceptedAt: new Date(),
+        refundPolicyText: refundPolicySnapshotText(league.priceTiers),
         leagueRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);

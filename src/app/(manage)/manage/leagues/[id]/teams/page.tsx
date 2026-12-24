@@ -8,6 +8,7 @@ import { requireLeagueManager } from "@/lib/manage";
 import { Flash, PageHead, firstParam } from "@/components/ui";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { TeamsManager, type ManagedDivision } from "@/components/app/TeamsManager";
+import { refundRuleAt } from "@/lib/pricing";
 
 export const metadata = { title: "League teams" };
 
@@ -24,6 +25,7 @@ export default async function LeagueTeamsPage({
   const league = await prisma.league.findUnique({
     where: { id },
     include: {
+      priceTiers: { orderBy: { endsAt: "asc" } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -40,6 +42,7 @@ export default async function LeagueTeamsPage({
   });
   if (!league) notFound();
   await requireLeagueManager(user, league.clubId);
+  const refundRate = refundRuleAt(league.priceTiers, new Date());
 
   const divisionFilter = firstParam(sp.division) || "";
   const divisions: ManagedDivision[] = league.divisions
@@ -93,7 +96,7 @@ export default async function LeagueTeamsPage({
         </p>
       ) : null}
 
-      <TeamsManager divisions={divisions} emptyManageHref={`/manage/leagues/${league.id}/divisions`} kind="league" />
+      <TeamsManager divisions={divisions} emptyManageHref={`/manage/leagues/${league.id}/divisions`} kind="league" refundRate={refundRate} />
     </>
   );
 }

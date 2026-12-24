@@ -395,6 +395,8 @@ model PriceTier {
   label       String
   amountCents Int
   endsAt      DateTime
+  /// Share of what the player paid that is refunded if their entry is cancelled while this tier is the current price (0-100).
+  refundPercent Int    @default(100)
   createdAt   DateTime @default(now())
 
   tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
@@ -573,6 +575,12 @@ model Payment {
   /// Exact policy text the payer accepted at registration, and when.
   policyText              String?
   policyAcceptedAt        DateTime?
+  /// Refund rules shown to the player at payment time (from the price tiers).
+  refundPolicyText        String?
+  /// Share of the amount paid refunded when the entry was cancelled. Null on older full refunds.
+  refundPercent           Int?
+  /// Amount actually refunded, in cents. Older REFUNDED payments with 0 are treated as full refunds.
+  refundedCents           Int       @default(0)
   platformFeeCents        Int       @default(0)
   status                  String    @default("PENDING") // PENDING | PAID | REFUNDED | FAILED | CANCELLED
   method                  String? // DEMO | CARD | MANUAL

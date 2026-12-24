@@ -40,15 +40,15 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   if (!receipt) notFound();
   if (!(await canViewReceipt(user, receipt))) notFound();
 
-  const { payment, kind, clubName, where, title, subtitle, link, waiver, policy } = receipt;
+  const { payment, kind, clubName, where, title, subtitle, link, waiver, policy, refund } = receipt;
   const isOwner = payment.userId === user.id;
   const isPaid = payment.status === "PAID";
   const isRefunded = payment.status === "REFUNDED";
   const isPending = payment.status === "PENDING";
   const balanceDueCents = isPending ? payment.amountCents : 0;
-  // A refunded payment was paid first, then refunded in full.
+  // A refunded payment was paid first, then refunded in full or in part.
   const paidCents = isPaid || isRefunded ? payment.amountCents : 0;
-  const refundedCents = isRefunded ? payment.amountCents : 0;
+  const refundedCents = refund.refundedCents;
   const backHref = isOwner ? (kind === "tournament" ? "/my-tournaments" : kind === "league" ? "/my-leagues" : kind === "subscription" ? "/manage/club/settings" : "/dashboard") : "/manage";
 
   return (
@@ -172,7 +172,19 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
           ) : isRefunded ? (
             <div className="alert mt-3" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
               <span>
-                <strong>This payment was refunded in full ({money(refundedCents)}).</strong> The entry was cancelled and no balance is due.
+                {refund.isFull ? (
+                  <>
+                    <strong>This payment was refunded in full ({money(refundedCents)}).</strong> The entry was cancelled and no balance is due.
+                  </>
+                ) : (
+                  <>
+                    <strong>
+                      This payment was refunded in part ({money(refundedCents)} of {money(payment.amountCents)}
+                      {refund.percent != null ? `, ${refund.percent}% under the refund rule` : ""}).
+                    </strong>{" "}
+                    The entry was cancelled and no balance is due.
+                  </>
+                )}
               </span>
             </div>
           ) : payment.status === "CANCELLED" ? (
@@ -231,6 +243,24 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
           ) : (
             <p className="small muted">No event rules agreement applies to this payment.</p>
           )}
+
+          {refund.rulesText ? (
+            <>
+              <h4 style={{ margin: "14px 0 6px", fontSize: 14.5 }}>Refund rules</h4>
+              <p className="small" style={{ lineHeight: 1.6, margin: 0 }}>{refund.rulesText}</p>
+              {isRefunded && refundedCents > 0 ? (
+                <p className="tiny muted" style={{ marginTop: 4 }}>
+                  Refund applied: {refund.percent != null ? `${refund.percent}% of ${money(payment.amountCents)} = ` : ""}
+                  {money(refundedCents)}.
+                </p>
+              ) : null}
+              {!refund.rulesStored ? (
+                <p className="tiny muted" style={{ marginTop: 2 }}>
+                  The rules were not saved for this older payment; these are the event&apos;s current rules.
+                </p>
+              ) : null}
+            </>
+          ) : null}
 
           <div className="divider" />
           <h4 style={{ margin: "0 0 6px", fontSize: 14.5 }}>Waiver</h4>

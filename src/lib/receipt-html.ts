@@ -21,14 +21,14 @@ function row(label: string, value: string, opts: { strong?: boolean; green?: boo
  * even where window.print() is blocked (for example inside some in-app browsers).
  */
 export function renderReceiptHtml(receipt: NonNullable<Receipt>): string {
-  const { payment, kind, clubName, where, title, subtitle, waiver, policy } = receipt;
+  const { payment, kind, clubName, where, title, subtitle, waiver, policy, refund } = receipt;
   const b = paymentBreakdown(payment);
   const isPaid = payment.status === "PAID";
   const isRefunded = payment.status === "REFUNDED";
   const isPending = payment.status === "PENDING";
   const balanceDueCents = isPending ? payment.amountCents : 0;
   const paidCents = isPaid || isRefunded ? payment.amountCents : 0;
-  const refundedCents = isRefunded ? payment.amountCents : 0;
+  const refundedCents = refund.refundedCents;
   const method =
     payment.method === "DEMO"
       ? "Demo card •••• 4242 (no real charge)"
@@ -103,7 +103,13 @@ export function renderReceiptHtml(receipt: NonNullable<Receipt>): string {
       : payment.status === "CANCELLED"
         ? `<p class="tiny">This checkout was cancelled. No payment was taken and no balance is due.</p>`
         : refundedCents > 0
-          ? `<p class="tiny">This payment was refunded in full. No balance is due.</p>`
+          ? `<p class="tiny">${
+              refund.isFull
+                ? "This payment was refunded in full."
+                : `This payment was refunded in part (${esc(money(refundedCents))} of ${esc(money(payment.amountCents))}${
+                    refund.percent != null ? `, ${refund.percent}% under the refund rule` : ""
+                  }).`
+            } No balance is due.</p>`
           : ""
   }
 
@@ -115,6 +121,15 @@ export function renderReceiptHtml(receipt: NonNullable<Receipt>): string {
           policy.acceptedAt ? `Accepted ${esc(fmtDateTime(policy.acceptedAt))} when the entry was registered.` : "Accepted when the entry was registered."
         }${!policy.stored ? " (The exact wording was not saved for this older payment; this is the standard policy text.)" : ""}</p>`
       : `<p class="muted">No event rules agreement applies to this payment.</p>`
+  }
+  ${
+    refund.rulesText
+      ? `<span class="eyebrow">Refund rules</span><p>${esc(refund.rulesText)}</p>${
+          isRefunded && refundedCents > 0
+            ? `<p class="tiny muted">Refund applied: ${refund.percent != null ? `${refund.percent}% of ${esc(money(payment.amountCents))} = ` : ""}${esc(money(refundedCents))}.</p>`
+            : ""
+        }`
+      : ""
   }
   <span class="eyebrow">Waiver</span>
   ${

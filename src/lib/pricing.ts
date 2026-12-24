@@ -11,12 +11,12 @@ export function cardProcessingFeeCents(chargeCents: number): number {
 
 export type TierLike = { label: string; amountCents: number; endsAt: Date | string };
 
-function endsAtMs(tier: TierLike): number {
+function endsAtMs(tier: { endsAt: Date | string }): number {
   return typeof tier.endsAt === "string" ? new Date(tier.endsAt).getTime() : tier.endsAt.getTime();
 }
 
 /** The current base price tier: the earliest-ending tier that has not ended yet. */
-export function activePriceTier<T extends TierLike>(tiers: T[], now = new Date()): T | null {
+export function activePriceTier<T extends { endsAt: Date | string }>(tiers: T[], now = new Date()): T | null {
   return (
     tiers
       .filter((t) => endsAtMs(t) >= now.getTime())
@@ -25,7 +25,7 @@ export function activePriceTier<T extends TierLike>(tiers: T[], now = new Date()
 }
 
 /** The next tier after the active one, if any (for "then $75" hints). */
-export function nextPriceTier<T extends TierLike>(tiers: T[], now = new Date()): T | null {
+export function nextPriceTier<T extends { endsAt: Date | string }>(tiers: T[], now = new Date()): T | null {
   return (
     tiers
       .filter((t) => endsAtMs(t) >= now.getTime())
@@ -188,12 +188,14 @@ export function paymentBreakdown(p: PaymentAmounts): PaymentBreakdown {
 
 export const TIER_LABEL_MAX = 40;
 
-export type TierInput = { label: string; amountCents: number; endsAt: Date };
+export type TierInput = { label: string; amountCents: number; endsAt: Date; refundPercent: number };
 
 export function parseTierInput(input: {
   label: string;
   amount: string;
   endsAt: string;
+  /** Refund share for a cancel while this tier is current, 0-100. Blank or missing means 100. */
+  refund?: string;
   now?: Date;
   regClosesAt?: Date | null;
 }): { ok: true; value: TierInput } | { ok: false; message: string } {
@@ -212,7 +214,46 @@ export function parseTierInput(input: {
   if (input.regClosesAt && endsAt.getTime() > input.regClosesAt.getTime()) {
     return { ok: false, message: "The tier must end on or before registration closes." };
   }
-  return { ok: true, value: { label, amountCents, endsAt } };
+  const refundRaw = String(input.refund ?? "").trim();
+  const refundPercent = refundRaw === "" ? 100 : Number(refundRaw);
+  if (!Number.isInteger(refundPercent) || refundPercent < 0 || refundPercent > 100) {
+    return { ok: false, message: "Refund percent must be a whole number from 0 to 100." };
+  }
+  return { ok: true, value: { label, amountCents, endsAt, refundPercent } };
+}
+
+/* --------------------------- Refund rules in tiers --------------------------- */
+
+export type RefundRuleTier = { label: string; endsAt: Date | string; refundPercent: number };
+
+export function clampRefundPercent(percent: number): number {
+  if (!Number.isFinite(percent)) return 0;
+  return Math.min(100, Math.max(0, Math.round(percent)));
+}
+
+/**
+ * The refund rule that applies at a point in time:
+ * - the current price tier (earliest-ending tier not yet ended), or
+ * - the last tier that ended keeps its rule after it ends, or
+ * - full refund (100%) when the event has no price tiers.
+ */
+export function refundRuleAt<T extends RefundRuleTier>(
+  tiers: T[],
+  now = new Date(),
+): { percent: number; tierLabel: string | null; running: boolean } {
+  const active = activePriceTier(tiers, now);
+  if (active) return { percent: clampRefundPercent(active.refundPercent), tierLabel: active.label, running: true };
+  const ended = tiers
+    .filter((t) => endsAtMs(t) < now.getTime())
+    .sort((a, b) => endsAtMs(b) - endsAtMs(a))[0];
+  if (ended) return { percent: clampRefundPercent(ended.refundPercent), tierLabel: ended.label, running: false };
+  return { percent: 100, tierLabel: null, running: false };
+}
+
+/** Refund amount in cents for a cancel, rounded to the nearest cent and never more than was paid. */
+export function refundCentsFor(amountPaidCents: number, percent: number): number {
+  const paid = Math.max(0, Math.round(amountPaidCents));
+  return Math.min(paid, Math.round((paid * clampRefundPercent(percent)) / 100));
 }
 
 export type DiscountInput = { code: string; kind: "PERCENT" | "AMOUNT"; value: number; maxUses: number | null; expiresAt: Date | null };

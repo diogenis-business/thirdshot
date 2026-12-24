@@ -202,21 +202,29 @@ export async function syncStripeCheckoutSession(paymentId: string, sessionId: st
 }
 
 /** Refund a paid payment (demo mode updates the record; Stripe mode calls the API). */
-export async function refundPayment(paymentId: string): Promise<void> {
+/**
+ * Refund a paid payment. With no amount, the full amount paid is refunded.
+ * A smaller amount is a part refund. Returns the amount refunded in cents.
+ */
+export async function refundPayment(paymentId: string, refundCents?: number, refundPercent?: number | null): Promise<number> {
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
   if (!payment) throw new Error("Payment not found.");
   if (payment.status !== "PAID") throw new Error("Only paid payments can be refunded.");
+  const amount = refundCents == null ? payment.amountCents : Math.min(payment.amountCents, Math.max(0, Math.round(refundCents)));
+  if (amount <= 0) throw new Error("The refund amount must be more than zero.");
+  const isFull = amount >= payment.amountCents;
 
   if (payment.provider === "STRIPE" && payment.providerPaymentId) {
     if (paymentMode() !== "stripe") throw new Error("Stripe is not configured for refunds.");
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
-    await stripe.refunds.create({ payment_intent: payment.providerPaymentId });
+    await stripe.refunds.create({ payment_intent: payment.providerPaymentId, ...(isFull ? {} : { amount }) });
   }
 
   await prisma.payment.update({
     where: { id: payment.id },
-    data: { status: "REFUNDED" },
+    data: { status: "REFUNDED", refundedCents: amount, refundPercent: refundPercent ?? null },
   });
+  return amount;
 }
 
 export async function createPendingPayment(input: {
@@ -232,6 +240,7 @@ export async function createPendingPayment(input: {
   passFees?: boolean;
   policyText?: string | null;
   policyAcceptedAt?: Date | null;
+  refundPolicyText?: string | null;
   tournamentRegistrationId?: string;
   leagueRegistrationId?: string;
   clubEventRegistrationId?: string;
@@ -253,6 +262,7 @@ export async function createPendingPayment(input: {
       passFees: input.passFees ?? false,
       policyText: input.policyText ?? null,
       policyAcceptedAt: input.policyAcceptedAt ?? null,
+      refundPolicyText: input.refundPolicyText ?? null,
       status: "PENDING",
       provider: "DEMO",
       tournamentRegistrationId: input.tournamentRegistrationId,

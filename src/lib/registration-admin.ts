@@ -1,8 +1,10 @@
 import { prisma } from "./db";
 import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
 import { createPendingPayment, refundPayment } from "./payments";
-import { buildQuote } from "./pricing";
+import { buildQuote, refundCentsFor } from "./pricing";
 import { rulesAcceptanceText } from "./policies";
+import { money } from "./format";
+import { refundPolicySnapshotText } from "./refunds";
 
 export type EntryKind = "tournament" | "league";
 
@@ -83,7 +85,15 @@ export async function removeTeamFromDrawOrSchedule(
   return " The schedule was removed because fewer than two complete teams remain.";
 }
 
-export type EntryPaymentOutcome = { refunded: boolean; keptPaid: boolean; cancelledPending: boolean };
+export type EntryPaymentOutcome = {
+  /** Some or all of the payment went back to the payer. */
+  refunded: boolean;
+  refundedCents: number;
+  /** True when the whole amount paid was refunded. */
+  fullRefund: boolean;
+  keptPaid: boolean;
+  cancelledPending: boolean;
+};
 
 /** Error text when a team cannot leave its draw or schedule. Pass the last sentence for the action. */
 export function teamRemovalBlockedMessage(reason: "TEAM_PLAYED" | "DIVISION_STARTED", nextStep: string): string {
@@ -94,14 +104,14 @@ export function teamRemovalBlockedMessage(reason: "TEAM_PLAYED" | "DIVISION_STAR
 
 /** End of a cancellation notification, based on the payment outcome. */
 export function paymentOutcomeNote(outcome: EntryPaymentOutcome | null): string {
-  if (outcome?.refunded) return " and your payment was refunded";
+  if (outcome?.refunded) return outcome.fullRefund ? " and your payment was refunded" : ` and ${money(outcome.refundedCents)} was refunded to you`;
   if (outcome?.keptPaid) return ". Contact the club about your payment";
   return "";
 }
 
 /** Alert sentence after an entry is cancelled, based on the payment outcome. */
 export function cancelledEntryMessage(entryLabel: "Entry" | "League entry", outcome: EntryPaymentOutcome | null): string {
-  if (outcome?.refunded) return `${entryLabel} cancelled and refunded.`;
+  if (outcome?.refunded) return outcome.fullRefund ? `${entryLabel} cancelled and refunded.` : `${entryLabel} cancelled and ${money(outcome.refundedCents)} refunded.`;
   if (outcome?.keptPaid) return `${entryLabel} cancelled. Payment was kept (not refunded).`;
   if (outcome?.cancelledPending) return `${entryLabel} cancelled and unpaid checkout cancelled.`;
   return `${entryLabel} cancelled.`;
@@ -112,19 +122,25 @@ export function cancelledEntryMessage(entryLabel: "Entry" | "League entry", outc
  * registrations page: refund a paid entry when asked, cancel an unpaid checkout, or keep the payment.
  */
 export async function settleCancelledEntryPayment(
-  payment: { id: string; status: string } | null | undefined,
+  payment: { id: string; status: string; amountCents: number } | null | undefined,
   withRefund: boolean,
+  /** Refund share from the current price tier rule (0-100). Defaults to a full refund. */
+  refundPercent = 100,
 ): Promise<EntryPaymentOutcome> {
   // A paid entry is refunded only when asked; an unpaid checkout is cancelled. Other states stay as they are.
   if (payment?.status === "PAID" && withRefund) {
-    await refundPayment(payment.id);
-    return { refunded: true, keptPaid: false, cancelledPending: false };
+    const refundCents = refundCentsFor(payment.amountCents, refundPercent);
+    if (refundCents > 0) {
+      const done = await refundPayment(payment.id, refundCents, refundPercent);
+      return { refunded: true, refundedCents: done, fullRefund: done >= payment.amountCents, keptPaid: false, cancelledPending: false };
+    }
+    return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: true, cancelledPending: false };
   }
   if (payment?.status === "PENDING") {
     await prisma.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
-    return { refunded: false, keptPaid: false, cancelledPending: true };
+    return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: false, cancelledPending: true };
   }
-  return { refunded: false, keptPaid: payment?.status === "PAID", cancelledPending: false };
+  return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: payment?.status === "PAID", cancelledPending: false };
 }
 
 /**
@@ -166,6 +182,7 @@ export async function promoteNextTournamentWaitlist(divisionId: string): Promise
       passFees: quote.passFees,
       policyText: rulesAcceptanceText("tournament", division.tournament.name),
       policyAcceptedAt: next.createdAt,
+      refundPolicyText: refundPolicySnapshotText(division.tournament.priceTiers),
       tournamentRegistrationId: next.id,
     });
     await prisma.$transaction([
@@ -233,6 +250,7 @@ export async function promoteNextLeagueWaitlist(divisionId: string): Promise<str
       passFees: quote.passFees,
       policyText: rulesAcceptanceText("league", division.league.name),
       policyAcceptedAt: next.createdAt,
+      refundPolicyText: refundPolicySnapshotText(division.league.priceTiers),
       leagueRegistrationId: next.id,
     });
     await prisma.$transaction([

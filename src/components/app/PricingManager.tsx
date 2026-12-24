@@ -13,7 +13,7 @@ import {
 
 type Kind = "tournament" | "league";
 
-type TierRow = { id: string; label: string; amountCents: number; endsAt: Date };
+type TierRow = { id: string; label: string; amountCents: number; endsAt: Date; refundPercent: number };
 type CodeRow = {
   id: string;
   code: string;
@@ -93,7 +93,9 @@ export function PricingManager({
                     {t.label} · {money(t.amountCents)}{" "}
                     {ended ? <span className="badge">Ended</span> : isCurrent ? <span className="badge badge-green">Current price</span> : <span className="badge badge-amber">Upcoming</span>}
                   </strong>
-                  <span>Ends {fmtDateTime(t.endsAt)}</span>
+                  <span>
+                    Ends {fmtDateTime(t.endsAt)} · Refund if a player cancels before it ends: {t.refundPercent}%
+                  </span>
                 </div>
                 <div className="mini-item-side">
                   <ActionForm
@@ -135,6 +137,13 @@ export function PricingManager({
             <div className="field">
               <label className="label" htmlFor="tier-ends">Ends</label>
               <DateField id="tier-ends" name="endsAt" variant="input" withTime required />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="tier-refund">Refund if cancelled (%)</label>
+              <input className="input" id="tier-refund" name="refund" type="number" required min="0" max="100" step="1" defaultValue={100} />
+              <span className="hint">
+                Share of what the player paid that is refunded if their entry is cancelled while this tier is the current price. The last tier&apos;s rule continues after it ends.
+              </span>
             </div>
           </div>
         </ActionForm>

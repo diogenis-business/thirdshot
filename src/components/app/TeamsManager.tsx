@@ -3,6 +3,7 @@ import { ShieldAlert, UserPlus, Users } from "lucide-react";
 import { ActionForm } from "@/components/client/ActionForm";
 import { Badge, EmptyState, StatusBadge } from "@/components/ui";
 import { money } from "@/lib/format";
+import { refundCentsFor } from "@/lib/pricing";
 import { addTeamMemberAction, removeTeamMemberAction, updateTeamAction } from "@/app/actions/manage-teams";
 
 export type ManagedTeam = {
@@ -28,10 +29,13 @@ export function TeamsManager({
   divisions,
   emptyManageHref,
   kind,
+  refundRate,
 }: {
   divisions: ManagedDivision[];
   emptyManageHref: string;
   kind: "tournament" | "league";
+  /** Refund rule from the current price tier, used as the default when a paid team is withdrawn. */
+  refundRate: { percent: number; tierLabel: string | null };
 }) {
   if (divisions.length === 0) {
     return (
@@ -197,12 +201,26 @@ export function TeamsManager({
                                 )}
                               </div>
                             </div>
-                            {!onWaitlist && team.payment?.status === "PAID" ? (
-                              <label className="check" style={{ marginTop: 12 }}>
-                                <input type="checkbox" name="refund" defaultChecked />
-                                <span>Refund {money(team.payment.amountCents)} if the team is withdrawn or disqualified</span>
-                              </label>
-                            ) : null}
+                            {!onWaitlist && team.payment?.status === "PAID" ? (() => {
+                              const refundCents = refundCentsFor(team.payment.amountCents, refundRate.percent);
+                              return refundCents > 0 ? (
+                                <label className="check" style={{ marginTop: 12 }}>
+                                  <input type="checkbox" name="refund" defaultChecked />
+                                  <span>
+                                    Refund {money(refundCents)} if the team is withdrawn or disqualified
+                                    {refundRate.percent === 100
+                                      ? " (full refund)"
+                                      : refundRate.tierLabel
+                                        ? ` (${refundRate.percent}% under the ${refundRate.tierLabel} tier rule)`
+                                        : ""}
+                                  </span>
+                                </label>
+                              ) : (
+                                <p className="tiny muted" style={{ marginTop: 10, marginBottom: 0 }}>
+                                  No refund is due under the {refundRate.tierLabel ?? "current"} tier rule (0% back for a cancel now). The payment is kept.
+                                </p>
+                              );
+                            })() : null}
                           </ActionForm>
                         </div>
                       </details>

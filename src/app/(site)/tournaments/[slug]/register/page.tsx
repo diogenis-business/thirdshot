@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { fmtDate, fmtDateRange, fmtDateTime, fullName, label as pretty, money } from "@/lib/format";
 import { activePriceTier, nextPriceTier } from "@/lib/pricing";
 import { quoteForEvent } from "@/lib/pricing-server";
+import { refundPolicySnapshotText } from "@/lib/refunds";
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { registerTournamentAction } from "@/app/actions/registrations";
@@ -56,6 +57,7 @@ export default async function TournamentRegisterPage({
           : null;
 
   const base = await quoteForEvent({ kind: "tournament", eventId: tournament.id, now });
+  const refundNote = refundPolicySnapshotText(tournament.priceTiers);
   const currentTier = activePriceTier(tournament.priceTiers, now);
   const upcomingTier = nextPriceTier(tournament.priceTiers, now);
   const tierNote = currentTier
@@ -158,7 +160,7 @@ export default async function TournamentRegisterPage({
                   eventName={tournament.name}
                   divisions={options}
                   defaultDivisionId={defaultDivisionId}
-                  pricing={{ tierNote, passFees: tournament.passFees }}
+                  pricing={{ tierNote, passFees: tournament.passFees, refundNote }}
                   waiver={waiverState.waiver}
                   waiverSigned={waiverState.signed}
                   isMinor={minor}

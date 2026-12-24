@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { getClubPermissions } from "./rbac";
 import type { CurrentUser } from "./auth";
 import { rulesAcceptanceText, type PolicyKind } from "./policies";
+import { FULL_REFUND_POLICY, refundPolicySnapshotText } from "./refunds";
 
 export type ReceiptKind = "tournament" | "league" | "clubEvent" | "subscription";
 
@@ -24,13 +25,13 @@ export async function loadReceipt(paymentId: string) {
       user: { select: { id: true, firstName: true, lastName: true, email: true, username: true } },
       tournamentRegistration: {
         include: {
-          tournament: { include: { club: { select: { name: true, city: true, state: true } } } },
+          tournament: { include: { club: { select: { name: true, city: true, state: true } }, priceTiers: { orderBy: { endsAt: "asc" } } } },
           division: { select: { name: true } },
         },
       },
       leagueRegistration: {
         include: {
-          league: { include: { club: { select: { name: true, city: true, state: true } } } },
+          league: { include: { club: { select: { name: true, city: true, state: true } }, priceTiers: { orderBy: { endsAt: "asc" } } } },
           division: { select: { name: true } },
         },
       },
@@ -126,7 +127,27 @@ export async function loadReceipt(paymentId: string) {
     stored: !!payment.policyText,
   };
 
-  return { payment, kind, clubId, clubName, where, title, subtitle, link, waiver, policy };
+  // Refund rules: the copy saved at payment time, else the event's current tiers (older payments).
+  const tierRules = payment.tournamentRegistration
+    ? payment.tournamentRegistration.tournament.priceTiers
+    : payment.leagueRegistration
+      ? payment.leagueRegistration.league.priceTiers
+      : null;
+  let refundRulesText: string | null = payment.refundPolicyText ?? null;
+  if (!refundRulesText) {
+    if (tierRules) refundRulesText = refundPolicySnapshotText(tierRules);
+    else if (kind === "clubEvent") refundRulesText = FULL_REFUND_POLICY;
+  }
+  const refundedCents = payment.status === "REFUNDED" ? (payment.refundedCents > 0 ? payment.refundedCents : payment.amountCents) : 0;
+  const refund = {
+    refundedCents,
+    rulesText: refundRulesText,
+    rulesStored: !!payment.refundPolicyText,
+    percent: payment.refundPercent ?? null,
+    isFull: refundedCents >= payment.amountCents,
+  };
+
+  return { payment, kind, clubId, clubName, where, title, subtitle, link, waiver, policy, refund };
 }
 
 /** Who may open a receipt: the payer, a platform admin, or a manager of the event's club. */

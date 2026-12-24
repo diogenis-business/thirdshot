@@ -8,6 +8,7 @@ import { requireTournamentManager } from "@/lib/manage";
 import { Flash, PageHead, firstParam } from "@/components/ui";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { TeamsManager, type ManagedDivision } from "@/components/app/TeamsManager";
+import { refundRuleAt } from "@/lib/pricing";
 
 export const metadata = { title: "Tournament teams" };
 
@@ -24,6 +25,7 @@ export default async function TournamentTeamsPage({
   const tournament = await prisma.tournament.findUnique({
     where: { id },
     include: {
+      priceTiers: { orderBy: { endsAt: "asc" } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -40,6 +42,7 @@ export default async function TournamentTeamsPage({
   });
   if (!tournament) notFound();
   await requireTournamentManager(user, tournament.clubId);
+  const refundRate = refundRuleAt(tournament.priceTiers, new Date());
 
   const divisionFilter = firstParam(sp.division) || "";
   const divisions: ManagedDivision[] = tournament.divisions
@@ -93,7 +96,7 @@ export default async function TournamentTeamsPage({
         </p>
       ) : null}
 
-      <TeamsManager divisions={divisions} emptyManageHref={`/manage/tournaments/${tournament.id}/divisions`} kind="tournament" />
+      <TeamsManager divisions={divisions} emptyManageHref={`/manage/tournaments/${tournament.id}/divisions`} kind="tournament" refundRate={refundRate} />
     </>
   );
 }

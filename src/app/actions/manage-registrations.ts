@@ -16,6 +16,7 @@ import {
 } from "@/lib/registration-admin";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
+import { refundRuleAt } from "@/lib/pricing";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -83,7 +84,7 @@ export async function cancelTournamentRegAction(_prev: ActionState, formData: Fo
   try {
     const reg = await prisma.tournamentRegistration.findUnique({
       where: { id: regId },
-      include: { tournament: true, division: true, payment: true, user: true },
+      include: { tournament: { include: { priceTiers: true } }, division: true, payment: true, user: true },
     });
     if (!reg) return fail("Registration not found.");
     await assertCanManageTournament(user, reg.tournament);
@@ -91,7 +92,8 @@ export async function cancelTournamentRegAction(_prev: ActionState, formData: Fo
     const plan = await planTeamRemoval("tournament", reg.divisionId, reg.teamId);
     if (!plan.ok) return fail(teamRemovalBlockedMessage(plan.reason, "The entry cannot be cancelled."));
 
-    const outcome = await settleCancelledEntryPayment(reg.payment, withRefund);
+    const refundPercent = refundRuleAt(reg.tournament.priceTiers, new Date()).percent;
+    const outcome = await settleCancelledEntryPayment(reg.payment, withRefund, refundPercent);
     await prisma.$transaction([
       prisma.tournamentRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } }),
       prisma.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }),
@@ -265,7 +267,7 @@ export async function cancelLeagueRegAction(_prev: ActionState, formData: FormDa
   try {
     const reg = await prisma.leagueRegistration.findUnique({
       where: { id: regId },
-      include: { league: true, division: true, payment: true, user: true },
+      include: { league: { include: { priceTiers: true } }, division: true, payment: true, user: true },
     });
     if (!reg) return fail("Registration not found.");
     await assertCanManageLeague(user, reg.league);
@@ -273,7 +275,8 @@ export async function cancelLeagueRegAction(_prev: ActionState, formData: FormDa
     const plan = await planTeamRemoval("league", reg.divisionId, reg.teamId);
     if (!plan.ok) return fail(teamRemovalBlockedMessage(plan.reason, "The entry cannot be cancelled."));
 
-    const outcome = await settleCancelledEntryPayment(reg.payment, withRefund);
+    const refundPercent = refundRuleAt(reg.league.priceTiers, new Date()).percent;
+    const outcome = await settleCancelledEntryPayment(reg.payment, withRefund, refundPercent);
     await prisma.$transaction([
       prisma.leagueRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } }),
       prisma.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }),
