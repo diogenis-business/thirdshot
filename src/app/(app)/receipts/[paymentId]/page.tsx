@@ -46,7 +46,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const isRefunded = payment.status === "REFUNDED";
   const isPending = payment.status === "PENDING";
   const balanceDueCents = isPending ? payment.amountCents : 0;
-  const paidCents = isPaid ? payment.amountCents : 0;
+  // A refunded payment was paid first, then refunded in full.
+  const paidCents = isPaid || isRefunded ? payment.amountCents : 0;
   const refundedCents = isRefunded ? payment.amountCents : 0;
   const backHref = isOwner ? (kind === "tournament" ? "/my-tournaments" : kind === "league" ? "/my-leagues" : kind === "subscription" ? "/manage/club/settings" : "/dashboard") : "/manage";
 
@@ -167,6 +168,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
                   Pay balance <CreditCard size={14} />
                 </Link>
               ) : null}
+            </div>
+          ) : isRefunded ? (
+            <div className="alert mt-3" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
+              <span>
+                <strong>This payment was refunded in full ({money(refundedCents)}).</strong> The entry was cancelled and no balance is due.
+              </span>
             </div>
           ) : payment.status === "CANCELLED" ? (
             <div className="alert mt-3" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>

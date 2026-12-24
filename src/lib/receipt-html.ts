@@ -27,7 +27,7 @@ export function renderReceiptHtml(receipt: NonNullable<Receipt>): string {
   const isRefunded = payment.status === "REFUNDED";
   const isPending = payment.status === "PENDING";
   const balanceDueCents = isPending ? payment.amountCents : 0;
-  const paidCents = isPaid ? payment.amountCents : 0;
+  const paidCents = isPaid || isRefunded ? payment.amountCents : 0;
   const refundedCents = isRefunded ? payment.amountCents : 0;
   const method =
     payment.method === "DEMO"
