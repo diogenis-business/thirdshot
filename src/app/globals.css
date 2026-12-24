@@ -244,16 +244,14 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* Phone bottom sheet: fixed to the bottom of the screen with a dim backdrop.
    The sheet runs 48px below the bottom edge of the page view and adds the same
    48px to its bottom padding, so the white background fills the home-indicator
-   strip on iPhone without moving the buttons.
-   Both the sheet and .pop-sheet stay fixed so an older cached script still works. */
+   strip on iPhone without moving the buttons. */
 .pop-backdrop { position: fixed; inset: 0; z-index: 130; background: rgba(8, 24, 17, 0.42); }
 /* White strip in the page that covers the home-indicator area under the sheet in in-app browsers. */
 .pop-skirt { position: absolute; left: 0; right: 0; height: 72px; z-index: 135; background: var(--surface); pointer-events: none; }
-.pop-sheet { position: fixed; left: 0; right: 0; bottom: -48px; z-index: 140; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-lg); }
 .date-pop.is-sheet { position: fixed; top: auto; left: 0; right: 0; bottom: -48px; width: auto; max-width: none; border-radius: 20px 20px 0 0; border-left: 0; border-right: 0; border-bottom: 0; box-shadow: none; padding: 22px 16px calc(62px + env(safe-area-inset-bottom, 0px)); animation: pop-sheet-in 0.18s ease-out; }
 .date-pop.is-sheet::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--line-strong); }
 @supports (-webkit-touch-callout: none) {
-  .pop-sheet, .date-pop.is-sheet { background-image: linear-gradient(transparent, transparent); background-size: 0 0; background-repeat: no-repeat; }
+  .date-pop.is-sheet { background-image: linear-gradient(transparent, transparent); background-size: 0 0; background-repeat: no-repeat; }
 }
 @keyframes pop-sheet-in { from { transform: translateY(18px); opacity: 0.5; } to { transform: none; opacity: 1; } }
 .search-submit { padding: 9px; display: flex; align-items: center; }
