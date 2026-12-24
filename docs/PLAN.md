@@ -89,7 +89,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/manage` — role-aware workspace overview
 - `/manage/tournaments` — tournaments for clubs the user can manage
 - `/manage/tournaments/new` — create tournament
-- `/manage/tournaments/[id]` — edit details, change status, division summary
+- `/manage/tournaments/[id]` — edit details (including pass-card-fees switch), change status, division summary, pricing card for price tiers and discount codes
 - `/manage/tournaments/[id]/registrations` — registrations, payments, check-in, waitlist, cancel/refund, manual entry
 - `/manage/tournaments/[id]/divisions` — division CRUD and open/close
 - `/manage/tournaments/[id]/teams` — team names, seeds, partners, withdrawals
@@ -98,7 +98,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/manage/tournaments/[id]/results` — computed final standings, publish/complete
 - `/manage/leagues` — leagues for managed clubs
 - `/manage/leagues/new` — create league
-- `/manage/leagues/[id]` — edit league, divisions, status
+- `/manage/leagues/[id]` — edit league (including pass-card-fees switch), divisions, status, pricing card for price tiers and discount codes
 - `/manage/leagues/[id]/registrations` — league registration and payments
 - `/manage/leagues/[id]/teams` — team management
 - `/manage/leagues/[id]/sessions` — session CRUD
@@ -128,15 +128,15 @@ Search and filter tournaments, leagues, clubs and results; view tournament detai
 
 ### Player
 
-Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; register for club events; read and sign the club liability waiver with a typed full name when an event asks for it (players under 18 add a parent or guardian name and email); see "Waiver signed" or a "Sign waiver" button on My tournaments and My leagues; change account settings and password.
+Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; see the current price tier (early-bird prices end at a set time); apply a discount code with the total updating before payment; pay the card processing fee when the organizer passes it on; register for club events; read and sign the club liability waiver with a typed full name when an event asks for it (players under 18 add a parent or guardian name and email); see "Waiver signed" or a "Sign waiver" button on My tournaments and My leagues; change account settings and password.
 
 ### Tournament director (club staff with `canManageTournaments`)
 
-Create and edit tournaments; turn the club waiver on or off for each tournament; publish/close registration; CRUD divisions with category, gender, skill/age bounds, team size, cap, fee, best-of and scoring rules; view and manage registrations, waitlist, check-in, payments and refunds; see which team members have signed the waiver and who is pending; manage teams and partners; generate single-elimination, double-elimination, round-robin and pool-play draws; generate playoffs from pool play; assign courts/times; create matches; enter validated scores; automatic bracket and bye progression; auto-promote waitlist; compute standings/placements; complete and publish results.
+Create and edit tournaments; turn the club waiver on or off for each tournament; add dated price tiers and discount codes on the tournament overview page; choose whether players pay the card processing fee (2.9% + $0.30); see the price, discount and card fee on each entry at checkout; publish/close registration; CRUD divisions with category, gender, skill/age bounds, team size, cap, fee, best-of and scoring rules; view and manage registrations, waitlist, check-in, payments and refunds; see which team members have signed the waiver and who is pending; manage teams and partners; generate single-elimination, double-elimination, round-robin and pool-play draws; generate playoffs from pool play; assign courts/times; create matches; enter validated scores; automatic bracket and bye progression; auto-promote waitlist; compute standings/placements; complete and publish results.
 
 ### League director (club staff with `canManageLeagues`)
 
-Create leagues and divisions; turn the club waiver on or off for each league; set format, rules, fee and dates; manage registrations and see waiver signed/pending status per team; manage teams; create sessions; generate round-robin schedules with sessions; assign courts/times; create matches; enter scores; compute standings and player stats; complete league and retain history.
+Create leagues and divisions; turn the club waiver on or off for each league; add dated price tiers and discount codes on the league overview page; choose whether players pay the card processing fee (2.9% + $0.30); set format, rules, fee and dates; manage registrations and see waiver signed/pending status per team; manage teams; create sessions; generate round-robin schedules with sessions; assign courts/times; create matches; enter scores; compute standings and player stats; complete league and retain history.
 
 ### Club administrator (owner/admin, optionally with granular staff permissions)
 
@@ -151,7 +151,7 @@ Everything above, plus user activation and role changes, all clubs, all tourname
 See `prisma/schema.prisma` for the executable schema. Core relationships:
 
 - **User 1–1 PlayerProfile**; **User 1–N Session, Notification, Payment, WaiverSignature**
-- **Club 1–1 Waiver**; **Waiver 1–N WaiverVersion** (title and text per version; the current version number lives on Waiver); **Waiver 1–N WaiverSignature** (player, version, typed name, optional guardian name/email, event type and event id); **Tournament, League and ClubEvent** each carry `waiverRequired`
+- **Club 1–1 Waiver**; **Waiver 1–N WaiverVersion** (title and text per version; the current version number lives on Waiver); **Waiver 1–N WaiverSignature** (player, version, typed name, optional guardian name/email, event type and event id); **Tournament, League and ClubEvent** each carry `waiverRequired`; **Tournament and League** each carry `passFees` (add the card processing fee to the player's total) and own **PriceTier** rows (label, amount, end time; the earliest tier not yet ended is the current base fee) and **DiscountCode** rows (code, percent or fixed amount, use limit, end time, on/off, uses count)
 - **User N–N Club** through **ClubMembership** (role + granular permission flags)
 - **Club 1–N Court, ClubEvent, Tournament, League, Subscription**
 - **ClubEvent 1–N ClubEventRegistration** (unique event/user), optional payment
@@ -162,11 +162,11 @@ See `prisma/schema.prisma` for the executable schema. Core relationships:
 - **LeagueDivision 1–N Team, LeagueRegistration, Match**
 - **LeagueSession 1–N Match**; **Court 1–N Match**
 - **Bracket 1–N Match**; **Match 1–N MatchGame**; match self-relations for winner/loser progression (`nextMatch`, `loserNextMatch`)
-- **Payment** links a user to an optional tournament registration, league registration, club event registration or subscription
+- **Payment** links a user to an optional tournament registration, league registration, club event registration or subscription; it also stores the pricing breakdown: `subtotalCents`, `discountCents`, `discountCode`, `discountCodeId` (optional DiscountCode), `processingFeeCents` and `passFees`
 - **Subscription** belongs to a club and keeps payment history
 - **ContactMessage** stores contact form submissions
 
-Totals: 28 tables. Waiver rules live in `src/lib/waivers.ts`: a club waiver with per-event switch, versioned text, typed-name signatures, and a parent/guardian co-sign for players under 18. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
+Totals: 30 tables. Pricing rules live in `src/lib/pricing.ts` (pure rules shared with the register form) and `src/lib/pricing-server.ts` (database quotes, discount use counting and release). Card processing fee is 2.9% + $0.30 of the entry price after discount. Waiver rules live in `src/lib/waivers.ts`: a club waiver with per-event switch, versioned text, typed-name signatures, and a parent/guardian co-sign for players under 18. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
 
 ## 5. Application architecture
 
