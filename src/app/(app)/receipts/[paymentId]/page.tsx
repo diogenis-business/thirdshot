@@ -67,7 +67,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
           </p>
         </div>
         <div className="no-print">
-          <PrintButton />
+          <PrintButton downloadHref={`/api/receipts/${payment.id}/download`} />
         </div>
       </div>
 
