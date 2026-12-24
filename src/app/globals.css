@@ -953,6 +953,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1024px), (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea, .date-field-btn { font-size: 16px !important; }
 }
+/* Keep common buttons, links and header icons at least 44px tall on touch screens. */
+@media (max-width: 640px), (pointer: coarse) {
+  .btn, .btn-sm, .btn-lg, .btn-icon { min-height: 44px; }
+  .btn-icon { min-width: 44px; }
+  .link-arrow, .back-link, .city-chip, .side-step, .club-switcher a, .club-switcher button, .demo-account { min-height: 44px; }
+  .tab { min-height: 44px; }
+  .faq-item summary { min-height: 44px; align-items: center; }
+  .nav-bell, .user-menu-btn, .mobile-toggle { min-width: 44px; min-height: 44px; }
+  .share-close { width: 44px; height: 44px; top: 10px; right: 10px; }
+  .topbar-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .footer-col a { display: flex; align-items: center; min-height: 44px; padding: 0; }
+  .footer-bottom a { display: inline-flex; align-items: center; min-height: 44px; }
+  .mobile-panel nav a { display: flex; align-items: center; min-height: 44px; }
+  .mobile-panel-actions .btn { min-height: 44px; }
+  .user-drop a, .user-drop button, .user-drop-theme { min-height: 44px; }
+}
 @media (max-width: 1080px) {
   .site-nav a { padding: 7px 10px; font-size: 13px; }
   .hero-grid { gap: 34px; }
