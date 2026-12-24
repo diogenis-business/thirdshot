@@ -71,6 +71,10 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
     purpose: "CLUB_EVENT",
     description: `${event.title} — event entry`,
     amountCents: event.feeCents,
+    subtotalCents: event.feeCents,
+    discountCents: 0,
+    processingFeeCents: 0,
+    passFees: false,
     clubEventRegistrationId: registration.id,
   });
   redirect(`/checkout/${payment.id}`);
