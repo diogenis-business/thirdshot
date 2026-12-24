@@ -144,6 +144,8 @@ export default function DateField({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
+      // The sheet backdrop closes on click. Closing on pointerdown would let the click reach the page and reopen the picker.
+      if (target instanceof Element && target.closest(".pop-backdrop")) return;
       // Let the field's own label run the button click instead of closing first and reopening.
       if (target instanceof Element && target.closest("label")?.getAttribute("for") === id) return;
       setOpen(false);
@@ -274,7 +276,7 @@ export default function DateField({
         {open && typeof document !== "undefined"
           ? createPortal(
           <>
-          {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" /> : null}
+          {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
           <div
             ref={popRef}
             className={`date-pop${pos.sheet ? " is-sheet" : ""}`}
