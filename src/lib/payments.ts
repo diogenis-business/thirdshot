@@ -164,6 +164,8 @@ export async function createStripeCheckout(paymentId: string): Promise<string> {
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer_email: payment.user.email,
+    // Stripe emails an official receipt to this address when the card payment succeeds.
+    payment_intent_data: { receipt_email: payment.user.email },
     line_items: [
       {
         quantity: 1,
