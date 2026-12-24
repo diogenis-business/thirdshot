@@ -40,7 +40,7 @@ function to24(hour12: number, meridiem: "AM" | "PM") {
 export default function TimeField({ id, name, defaultValue = "", placeholder = "Select time" }: Props) {
   const [value, setValue] = useState(parseTime(defaultValue));
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
+  const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400, skirtTop: 0, skirtHeight: 0 });
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
@@ -62,7 +62,17 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
     const maxHeight = Math.max(180, viewHeight - 24);
     // On phones the sheet is fixed to the bottom by CSS, so page scroll cannot move it.
     if (viewWidth <= SHEET_MAX_WIDTH) {
-      setPos((prev) => (prev.sheet && prev.maxHeight === maxHeight ? prev : { sheet: true, top: 0, left: 0, width, maxHeight }));
+      // In-app browsers can end the page view above the home indicator and do not paint fixed
+      // elements there. A white strip in the page, moved with the scroll position, fills the gap.
+      const skirtTop = Math.round(window.scrollY + window.innerHeight - 24);
+      // Never let the strip extend the page height, or scrolling at the page end would grow the page.
+      const docHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      const skirtHeight = Math.max(0, Math.min(72, docHeight - skirtTop));
+      setPos((prev) =>
+        prev.sheet && prev.maxHeight === maxHeight && prev.skirtTop === skirtTop && prev.skirtHeight === skirtHeight
+          ? prev
+          : { sheet: true, top: 0, left: 0, width, maxHeight, skirtTop, skirtHeight },
+      );
       return;
     }
     // On wider screens, anchor the popover to the field and keep it inside the viewport.
@@ -76,7 +86,7 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
     setPos((prev) =>
       !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
         ? prev
-        : { sheet: false, top, left, width, maxHeight },
+        : { sheet: false, top, left, width, maxHeight, skirtTop: pos.skirtTop, skirtHeight: pos.skirtHeight },
     );
   }, []);
 
@@ -154,7 +164,12 @@ export default function TimeField({ id, name, defaultValue = "", placeholder = "
       {open && typeof document !== "undefined"
         ? createPortal(
         <>
-        {pos.sheet ? <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
+        {pos.sheet ? (
+          <>
+            <div className="pop-skirt" aria-hidden="true" style={{ top: pos.skirtTop, height: pos.skirtHeight }} />
+            <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+          </>
+        ) : null}
         <div className={pos.sheet ? "pop-sheet" : undefined} style={pos.sheet ? { maxHeight: pos.maxHeight } : undefined}>
         <div
           ref={popRef}
