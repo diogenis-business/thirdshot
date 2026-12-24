@@ -1080,6 +1080,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   /* Stack the profile header so the name and badges get the full card width. */
   .profile-head { flex-direction: column; align-items: flex-start; gap: 14px; }
   .profile-head-actions { margin-left: 0; }
+  /* Keep the thin top bar on one line. The left sentence shortens with an ellipsis. */
+  .topbar-left { min-width: 0; }
+  .topbar-left > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-dot { flex: none; }
+  .topbar-links { flex: none; gap: 12px; }
+  .topbar-links a { white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
