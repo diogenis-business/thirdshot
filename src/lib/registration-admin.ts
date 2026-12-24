@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
 import { createPendingPayment, refundPayment } from "./payments";
 import { buildQuote } from "./pricing";
+import { rulesAcceptanceText } from "./policies";
 
 export type EntryKind = "tournament" | "league";
 
@@ -163,6 +164,8 @@ export async function promoteNextTournamentWaitlist(divisionId: string): Promise
       subtotalCents: quote.subtotalCents,
       processingFeeCents: quote.processingFeeCents,
       passFees: quote.passFees,
+      policyText: rulesAcceptanceText("tournament", division.tournament.name),
+      policyAcceptedAt: next.createdAt,
       tournamentRegistrationId: next.id,
     });
     await prisma.$transaction([
@@ -228,6 +231,8 @@ export async function promoteNextLeagueWaitlist(divisionId: string): Promise<str
       subtotalCents: quote.subtotalCents,
       processingFeeCents: quote.processingFeeCents,
       passFees: quote.passFees,
+      policyText: rulesAcceptanceText("league", division.league.name),
+      policyAcceptedAt: next.createdAt,
       leagueRegistrationId: next.id,
     });
     await prisma.$transaction([

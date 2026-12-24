@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { signatureKeys, waiverKey, waiverSignHref } from "@/lib/waivers";
+import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
 
 const NOTICES: Record<string, string> = {
   registered: "You're registered. Your team entry is ready for the season.",
@@ -100,15 +101,28 @@ export default async function MyLeaguesPage({
             <span className="row" style={{ gap: 8 }}>
               <CreditCard size={16} />
               <span>
-                <strong>{money(reg.payment.amountCents)} is still due.</strong> Your team spot is held until payment is complete.
+                <strong>{money(reg.payment.amountCents)} is still due.</strong> Your team spot is held until payment is complete.{" "}
+                <PaymentBreakdownLine payment={reg.payment} />
               </span>
             </span>
-            <Link href={`/checkout/${reg.payment.id}`} className="btn btn-primary btn-sm">
-              Complete payment <ArrowRight size={14} />
-            </Link>
+            <span className="row" style={{ gap: 8 }}>
+              <Link href={`/receipts/${reg.payment.id}`} className="btn btn-outline btn-sm">
+                Receipt
+              </Link>
+              <Link href={`/checkout/${reg.payment.id}`} className="btn btn-primary btn-sm">
+                Complete payment <ArrowRight size={14} />
+              </Link>
+            </span>
           </div>
-        ) : reg.payment?.status === "PAID" ? (
-          <p className="tiny muted mt-2">Paid {money(reg.payment.amountCents)} · Ref {reg.payment.reference} · {reg.payment.method === "DEMO" ? "Demo card" : reg.payment.method === "MANUAL" ? "recorded offline" : reg.payment.method || "Payment"}</p>
+        ) : reg.payment && (reg.payment.status === "PAID" || reg.payment.status === "REFUNDED") ? (
+          <p className="tiny muted mt-2">
+            {reg.payment.status === "REFUNDED" ? "Refunded" : "Paid"} {money(reg.payment.amountCents)} · Ref {reg.payment.reference} ·{" "}
+            {reg.payment.method === "DEMO" ? "Demo card" : reg.payment.method === "MANUAL" ? "recorded offline" : reg.payment.method || "Payment"} ·{" "}
+            <PaymentBreakdownLine payment={reg.payment} className="" /> ·{" "}
+            <Link href={`/receipts/${reg.payment.id}`} className="link">
+              View receipt
+            </Link>
+          </p>
         ) : null}
       </div>
     );

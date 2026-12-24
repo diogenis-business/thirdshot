@@ -570,6 +570,9 @@ model Payment {
   discountCodeId          String?
   processingFeeCents      Int       @default(0)
   passFees                Boolean   @default(false)
+  /// Exact policy text the payer accepted at registration, and when.
+  policyText              String?
+  policyAcceptedAt        DateTime?
   platformFeeCents        Int       @default(0)
   status                  String    @default("PENDING") // PENDING | PAID | REFUNDED | FAILED | CANCELLED
   method                  String? // DEMO | CARD | MANUAL

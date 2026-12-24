@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Check, CircleAlert, CreditCard, TicketPercent, Users } from "lucide-react";
 import type { ActionState } from "@/lib/action-state";
 import { cardProcessingFeeCents } from "@/lib/pricing";
+import { rulesAcceptanceText } from "@/lib/policies";
 import { cn, money } from "@/lib/format";
 import { quoteRegistrationAction } from "@/app/actions/registrations";
 
@@ -324,9 +325,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
 
         <label className="check">
           <input type="checkbox" name="agree" required />
-          <span>
-            I have read the {kind === "tournament" ? "event details and rules" : "league format and scoring rules"} for {eventName}, and I agree to the refund policy. If I cancel a paid entry, the organizer may process a refund to the original payment method.
-          </span>
+          <span>{rulesAcceptanceText(kind, eventName)}</span>
         </label>
 
         {!isFull ? (

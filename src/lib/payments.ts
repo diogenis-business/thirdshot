@@ -230,6 +230,8 @@ export async function createPendingPayment(input: {
   discountCodeId?: string | null;
   processingFeeCents?: number;
   passFees?: boolean;
+  policyText?: string | null;
+  policyAcceptedAt?: Date | null;
   tournamentRegistrationId?: string;
   leagueRegistrationId?: string;
   clubEventRegistrationId?: string;
@@ -249,6 +251,8 @@ export async function createPendingPayment(input: {
       discountCodeId: input.discountCodeId ?? null,
       processingFeeCents: input.processingFeeCents ?? 0,
       passFees: input.passFees ?? false,
+      policyText: input.policyText ?? null,
+      policyAcceptedAt: input.policyAcceptedAt ?? null,
       status: "PENDING",
       provider: "DEMO",
       tournamentRegistrationId: input.tournamentRegistrationId,

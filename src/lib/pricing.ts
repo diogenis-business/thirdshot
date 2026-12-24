@@ -137,6 +137,53 @@ export function priceTierLabel(quote: Pick<RegistrationQuote, "tierLabel">): str
   return quote.tierLabel ? `${quote.tierLabel} price` : "Standard price";
 }
 
+export type PaymentAmounts = {
+  amountCents: number;
+  subtotalCents: number | null;
+  discountCents: number;
+  discountCode: string | null;
+  processingFeeCents: number;
+  passFees: boolean;
+};
+
+export type PaymentBreakdown = {
+  /** True when the payment stores the itemized pricing fields (newer payments). */
+  hasBreakdown: boolean;
+  entryBeforeDiscountCents: number;
+  entryAfterDiscountCents: number;
+  discountCents: number;
+  discountCode: string | null;
+  processingFeeCents: number;
+  passFees: boolean;
+  totalCents: number;
+};
+
+/** Itemized amounts for a payment record. Older payments without a subtotal show as one amount. */
+export function paymentBreakdown(p: PaymentAmounts): PaymentBreakdown {
+  if (p.subtotalCents == null) {
+    return {
+      hasBreakdown: false,
+      entryBeforeDiscountCents: p.amountCents,
+      entryAfterDiscountCents: p.amountCents,
+      discountCents: p.discountCents,
+      discountCode: p.discountCode,
+      processingFeeCents: p.processingFeeCents,
+      passFees: p.passFees,
+      totalCents: p.amountCents,
+    };
+  }
+  return {
+    hasBreakdown: true,
+    entryBeforeDiscountCents: p.subtotalCents + p.discountCents,
+    entryAfterDiscountCents: p.subtotalCents,
+    discountCents: p.discountCents,
+    discountCode: p.discountCode,
+    processingFeeCents: p.processingFeeCents,
+    passFees: p.passFees,
+    totalCents: p.amountCents,
+  };
+}
+
 /* --------------------------- Organizer input rules --------------------------- */
 
 export const TIER_LABEL_MAX = 40;

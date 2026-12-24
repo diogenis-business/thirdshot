@@ -9,6 +9,7 @@ import { activeWaiverForClub, signedUserIds } from "@/lib/waivers";
 import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { LeagueTabs } from "@/components/app/ManageNav";
+import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
 import {
   addLeagueEntryAction,
   cancelLeagueRegAction,
@@ -275,12 +276,19 @@ export default async function LeagueRegistrationsPage({
                     <span>
                       <strong>{money(pay.amountCents)}</strong> · Ref {pay.reference} · <StatusBadge status={pay.status} />{" "}
                       {pay.status === "PAID" ? `${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}` : pay.status === "PENDING" ? "Awaiting checkout" : ""}
+                      <br />
+                      <PaymentBreakdownLine payment={pay} />
                     </span>
-                    {pay.status === "PENDING" ? (
-                      <Link href={`/checkout/${pay.id}`} className="btn btn-outline btn-sm" style={{ marginLeft: "auto" }}>
-                        Open checkout
+                    <span className="row" style={{ gap: 6, marginLeft: "auto" }}>
+                      <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm">
+                        Receipt
                       </Link>
-                    ) : null}
+                      {pay.status === "PENDING" ? (
+                        <Link href={`/checkout/${pay.id}`} className="btn btn-outline btn-sm">
+                          Open checkout
+                        </Link>
+                      ) : null}
+                    </span>
                   </div>
                 ) : (
                   <p className="tiny muted mt-2">

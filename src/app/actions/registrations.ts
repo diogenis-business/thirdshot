@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { createPendingPayment } from "@/lib/payments";
 import { claimDiscountCode, quoteForEvent, releaseDiscountCode } from "@/lib/pricing-server";
 import type { RegistrationQuote } from "@/lib/pricing";
+import { rulesAcceptanceText } from "@/lib/policies";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
@@ -283,6 +284,8 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
         discountCodeId: quote.discountCodeId,
         processingFeeCents: quote.processingFeeCents,
         passFees: quote.passFees,
+        policyText: rulesAcceptanceText("tournament", tournament.name),
+        policyAcceptedAt: new Date(),
         tournamentRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);
@@ -443,6 +446,8 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
         discountCodeId: quote.discountCodeId,
         processingFeeCents: quote.processingFeeCents,
         passFees: quote.passFees,
+        policyText: rulesAcceptanceText("league", league.name),
+        policyAcceptedAt: new Date(),
         leagueRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);

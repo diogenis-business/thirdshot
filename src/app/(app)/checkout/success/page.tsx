@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { fmtDateTime, money } from "@/lib/format";
 import { syncStripeCheckoutSession } from "@/lib/payments";
 import { firstParam } from "@/components/ui";
+import { PaymentBreakdownRows } from "@/components/app/PaymentBreakdown";
 
 export const metadata = { title: "Payment complete" };
 
@@ -117,6 +118,7 @@ export default async function CheckoutSuccessPage({
           <span>Method</span>
           <strong>{payment.method === "DEMO" ? "Demo card (no real charge)" : payment.method === "CARD" ? "Card" : payment.method === "MANUAL" ? "Offline payment" : payment.method || "—"}</strong>
         </div>
+        <PaymentBreakdownRows payment={payment} />
         <div className="price-row total">
           <span>Amount paid</span>
           <strong>{money(payment.amountCents)}</strong>
@@ -125,6 +127,9 @@ export default async function CheckoutSuccessPage({
       <div className="row-wrap" style={{ justifyContent: "center" }}>
         <Link href={nextHref} className="btn btn-primary btn-lg">
           {nextLabel} <ArrowRight size={16} />
+        </Link>
+        <Link href={`/receipts/${payment.id}`} className="btn btn-outline btn-lg">
+          View receipt
         </Link>
         <Link href="/dashboard" className="btn btn-outline btn-lg">
           Dashboard

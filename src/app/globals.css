@@ -1106,3 +1106,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   text-align: center;
 }
 .demo-banner strong { font-weight: 800; }
+
+/* Printable receipts: hide the app navigation and print the card content only. */
+@media print {
+  .sidebar, .app-topbar, .mobile-shell-nav, .no-print { display: none !important; }
+  .shell { display: block !important; background: #fff !important; }
+  .shell-main { display: block !important; }
+  .app-content { padding: 0 !important; max-width: none !important; }
+  .receipt-page .card { box-shadow: none !important; border: 1px solid #d9d9d2 !important; break-inside: avoid; }
+  body { background: #fff !important; }
+}
