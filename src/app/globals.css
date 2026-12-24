@@ -920,6 +920,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .confirm-modal { text-align: center; }
 .confirm-modal .empty-icon { margin: 0 auto 12px; }
 .confirm-modal .modal-actions { justify-content: center; }
+.confirm-extra { margin: 4px 0 16px; padding: 10px 12px; text-align: left; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.confirm-extra .check { margin: 0; align-items: flex-start; }
+.confirm-extra .check span { font-size: 13px; color: var(--ink); }
+.confirm-extra p { margin: 5px 0 0; }
 .public-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .public-tools-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
 .public-tools-dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa3a0; }

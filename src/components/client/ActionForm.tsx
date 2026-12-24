@@ -37,6 +37,7 @@ export function ActionForm({
   confirmTitle,
   confirmMessage,
   confirmLabel,
+  confirmExtra,
   showWhenIdle,
 }: {
   action: Action;
@@ -51,6 +52,8 @@ export function ActionForm({
   hideMessage?: boolean;
   confirmTitle?: string;
   confirmMessage?: string;
+  /** Optional choices shown inside the confirm dialog (for example a refund checkbox). */
+  confirmExtra?: ReactNode;
   confirmLabel?: string;
   /** Shown instead of the message when the form has nothing to report. */
   showWhenIdle?: ReactNode;
@@ -94,7 +97,7 @@ export function ActionForm({
       {submitLabel ? (
         <div className={cn("form-actions", actionsClassName)} style={{ marginTop: 16 }}>
           {confirmTitle ? (
-            <ConfirmSubmit className={submitClassName} confirmTitle={confirmTitle} confirmMessage={confirmMessage || "This action cannot be undone."} confirmLabel={confirmLabel || submitLabel || "Confirm"}>
+            <ConfirmSubmit className={submitClassName} confirmTitle={confirmTitle} confirmMessage={confirmMessage || "This action cannot be undone."} confirmLabel={confirmLabel || submitLabel || "Confirm"} extra={confirmExtra}>
               {submitLabel}
             </ConfirmSubmit>
           ) : (

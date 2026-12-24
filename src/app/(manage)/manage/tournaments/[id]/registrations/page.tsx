@@ -325,7 +325,32 @@ export default async function TournamentRegistrationsPage({
                       confirmMessage={
                         reg.status === "WAITLISTED"
                           ? `This removes ${fullName(reg.user)} from the waitlist for ${reg.division.name}.`
-                          : `This withdraws ${teamName(reg.team)} from ${reg.division.name}${pay?.status === "PAID" ? ". Choose whether to refund the payment below before confirming." : pay?.status === "PENDING" ? " and cancels the unpaid checkout." : "."} The first waitlisted team is offered the spot automatically. If the team is in an unplayed draw, the draw is rebuilt without it. Teams with started or finished matches cannot be cancelled.`
+                          : `This withdraws ${teamName(reg.team)} from ${reg.division.name}${pay?.status === "PAID" ? ". The refund below follows the current price tier rule." : pay?.status === "PENDING" ? " and cancels the unpaid checkout." : "."} The first waitlisted team is offered the spot automatically. If the team is in an unplayed draw, the draw is rebuilt without it. Teams with started or finished matches cannot be cancelled.`
+                      }
+                      confirmExtra={
+                        reg.status !== "CANCELLED" && pay?.status === "PAID" ? (() => {
+                          const rule = refundRuleAt(tournament.priceTiers, ruleNow);
+                          const refundCents = refundCentsFor(pay.amountCents, rule.percent);
+                          return refundCents > 0 ? (
+                            <div>
+                              <label className="check">
+                                <input type="checkbox" name="refund" defaultChecked />
+                                <span>
+                                  Refund {money(refundCents)} to the payer
+                                  {rule.percent === 100 ? " (full refund)" : rule.tierLabel ? ` (${rule.percent}% under the ${rule.tierLabel} tier rule)` : ""}
+                                </span>
+                              </label>
+                              <p className="tiny muted">
+                                Cancel now: {rule.percent}% back
+                                {rule.tierLabel ? ` (${rule.tierLabel}${rule.running ? "" : " — last tier, the rule continues"})` : ""}. Untick the box to keep the payment.
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="tiny muted" style={{ margin: 0 }}>
+                              No refund is due: the {rule.tierLabel ?? "current"} tier rule gives 0% back for a cancel now. The payment is kept.
+                            </p>
+                          );
+                        })() : undefined
                       }
                       confirmLabel="Cancel entry"
                       showWhenIdle={
@@ -337,29 +362,6 @@ export default async function TournamentRegistrationsPage({
                       }
                     >
                       <input type="hidden" name="regId" value={reg.id} />
-                      {reg.status !== "CANCELLED" && pay?.status === "PAID" ? (() => {
-                        const rule = refundRuleAt(tournament.priceTiers, ruleNow);
-                        const refundCents = refundCentsFor(pay.amountCents, rule.percent);
-                        return refundCents > 0 ? (
-                          <>
-                            <label className="check" style={{ marginTop: 0, marginBottom: 6 }}>
-                              <input type="checkbox" name="refund" defaultChecked />
-                              <span>
-                                Refund {money(refundCents)} to the payer
-                                {rule.percent === 100 ? " (full refund)" : rule.tierLabel ? ` (${rule.percent}% under the ${rule.tierLabel} tier rule)` : ""}
-                              </span>
-                            </label>
-                            <p className="tiny muted" style={{ margin: "0 0 12px" }}>
-                              Tier rule for a cancel now: {rule.percent}% back
-                              {rule.tierLabel ? ` (${rule.tierLabel}${rule.running ? "" : " — last tier, the rule continues"})` : ""}. Untick the box to keep the payment.
-                            </p>
-                          </>
-                        ) : (
-                          <p className="tiny muted" style={{ margin: "0 0 12px" }}>
-                            No refund is due under the {rule.tierLabel ?? "current"} tier rule (0% back for a cancel now). The payment is kept.
-                          </p>
-                        );
-                      })() : null}
                     </ActionForm>
                 </div>
               </div>

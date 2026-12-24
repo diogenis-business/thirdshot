@@ -23,6 +23,7 @@ export function ConfirmSubmit({
   confirmLabel = "Confirm",
   className = "btn btn-danger btn-sm",
   confirmClassName = "btn btn-danger",
+  extra,
 }: {
   children: ReactNode;
   confirmTitle: string;
@@ -30,6 +31,8 @@ export function ConfirmSubmit({
   confirmLabel?: string;
   className?: string;
   confirmClassName?: string;
+  /** Optional choices shown inside the dialog, between the message and the buttons. */
+  extra?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -64,6 +67,7 @@ export function ConfirmSubmit({
             </div>
             <h3>{confirmTitle}</h3>
             <p>{confirmMessage}</p>
+            {extra ? <div className="confirm-extra">{extra}</div> : null}
             <div className="modal-actions">
               <button type="button" className="btn btn-outline" onClick={close}>
                 Cancel
