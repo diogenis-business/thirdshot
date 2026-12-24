@@ -55,15 +55,16 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/tournaments/[slug]` — tournament overview, divisions, fees, registration call to action
 - `/tournaments/[slug]/players` — registered players and teams
 - `/tournaments/[slug]/brackets` — public brackets, pools, round-robin tables and results
-- `/tournaments/[slug]/register` — authenticated registration and checkout entry
+- `/tournaments/[slug]/register` — authenticated registration and checkout entry, with the waiver step when the event requires it
 - `/leagues` — searchable league directory with format, location and date filters
 - `/leagues/[slug]` — tabs for overview, schedule, standings, teams and player stats
-- `/leagues/[slug]/register` — authenticated league registration
+- `/leagues/[slug]/register` — authenticated league registration, with the waiver step when the event requires it
 - `/clubs` — club directory with search, state filter and sorting
 - `/clubs/[slug]` — tabs for overview, tournaments, leagues, events and members
 - `/events/[id]` — club event detail and registration
 - `/players/[username]` — public player profile, ratings, history and stats
 - `/rankings` — doubles/singles rankings, global or by club, with win data
+- `/waivers/sign?type=…&id=…` — signed-in page to read and sign the club waiver for one tournament, league or club event (linked from notifications, the My pages and the event pages)
 - `/results` — completed tournament and league archive with keyword/date filters
 - `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`
 
@@ -75,6 +76,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 ### Player account
 
 - `/dashboard` — upcoming events, next matches, results, notifications, suggested events
+- `/waivers/sign` — read and sign the club waiver for one event; shows the signed record once signed
 - `/profile` — profile, photo upload, DUPR fields, skill, bio, partner preference
 - `/my-tournaments` — registrations, payment status, check-in state
 - `/my-leagues` — league registrations, teams and standings
@@ -105,7 +107,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/manage/clubs` — managed clubs and create action
 - `/manage/clubs/new` — create a club (creator becomes owner)
 - `/manage/club` — active managed club overview (switch via cookie if multiple)
-- `/manage/club/members`, `/manage/club/staff`, `/manage/club/courts`, `/manage/club/events`, `/manage/club/settings`
+- `/manage/club/members`, `/manage/club/staff`, `/manage/club/courts`, `/manage/club/events`, `/manage/club/settings` (club waiver text with versions, on/off switch and recent signatures)
 - `/manage/matches/[id]` — assign court/time, start, validate and save scores; bracket progression
 
 ### Platform administration
@@ -126,19 +128,19 @@ Search and filter tournaments, leagues, clubs and results; view tournament detai
 
 ### Player
 
-Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; register for club events; change account settings and password.
+Register and sign in; edit profile and upload a photo; set DUPR/skill/partner fields; register a singles entry, a doubles team, or a solo doubles entry looking for a partner; pay registration or subscription fees; see registration/payment state; view upcoming matches, results, standings and history; receive in-app notifications; register for club events; read and sign the club liability waiver with a typed full name when an event asks for it (players under 18 add a parent or guardian name and email); see "Waiver signed" or a "Sign waiver" button on My tournaments and My leagues; change account settings and password.
 
 ### Tournament director (club staff with `canManageTournaments`)
 
-Create and edit tournaments; publish/close registration; CRUD divisions with category, gender, skill/age bounds, team size, cap, fee, best-of and scoring rules; view and manage registrations, waitlist, check-in, payments and refunds; manage teams and partners; generate single-elimination, double-elimination, round-robin and pool-play draws; generate playoffs from pool play; assign courts/times; create matches; enter validated scores; automatic bracket and bye progression; auto-promote waitlist; compute standings/placements; complete and publish results.
+Create and edit tournaments; turn the club waiver on or off for each tournament; publish/close registration; CRUD divisions with category, gender, skill/age bounds, team size, cap, fee, best-of and scoring rules; view and manage registrations, waitlist, check-in, payments and refunds; see which team members have signed the waiver and who is pending; manage teams and partners; generate single-elimination, double-elimination, round-robin and pool-play draws; generate playoffs from pool play; assign courts/times; create matches; enter validated scores; automatic bracket and bye progression; auto-promote waitlist; compute standings/placements; complete and publish results.
 
 ### League director (club staff with `canManageLeagues`)
 
-Create leagues and divisions; set format, rules, fee and dates; manage registrations; manage teams; create sessions; generate round-robin schedules with sessions; assign courts/times; create matches; enter scores; compute standings and player stats; complete league and retain history.
+Create leagues and divisions; turn the club waiver on or off for each league; set format, rules, fee and dates; manage registrations and see waiver signed/pending status per team; manage teams; create sessions; generate round-robin schedules with sessions; assign courts/times; create matches; enter scores; compute standings and player stats; complete league and retain history.
 
 ### Club administrator (owner/admin, optionally with granular staff permissions)
 
-Edit club profile; manage courts; manage members and staff; grant/revoke permissions; view club dashboard; manage club events and event registrations; host tournaments and leagues; manage subscription plan.
+Edit club profile; write and version the club liability waiver (title, text, on/off) and view recent signatures; manage courts; manage members and staff; grant/revoke permissions; view club dashboard; manage club events (including the per-event waiver switch) and event registrations; host tournaments and leagues; manage subscription plan.
 
 ### Platform administrator
 
@@ -148,7 +150,8 @@ Everything above, plus user activation and role changes, all clubs, all tourname
 
 See `prisma/schema.prisma` for the executable schema. Core relationships:
 
-- **User 1–1 PlayerProfile**; **User 1–N Session, Notification, Payment**
+- **User 1–1 PlayerProfile**; **User 1–N Session, Notification, Payment, WaiverSignature**
+- **Club 1–1 Waiver**; **Waiver 1–N WaiverVersion** (title and text per version; the current version number lives on Waiver); **Waiver 1–N WaiverSignature** (player, version, typed name, optional guardian name/email, event type and event id); **Tournament, League and ClubEvent** each carry `waiverRequired`
 - **User N–N Club** through **ClubMembership** (role + granular permission flags)
 - **Club 1–N Court, ClubEvent, Tournament, League, Subscription**
 - **ClubEvent 1–N ClubEventRegistration** (unique event/user), optional payment
@@ -163,7 +166,7 @@ See `prisma/schema.prisma` for the executable schema. Core relationships:
 - **Subscription** belongs to a club and keeps payment history
 - **ContactMessage** stores contact form submissions
 
-Totals: 25 tables. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
+Totals: 28 tables. Waiver rules live in `src/lib/waivers.ts`: a club waiver with per-event switch, versioned text, typed-name signatures, and a parent/guardian co-sign for players under 18. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
 
 ## 5. Application architecture
 
