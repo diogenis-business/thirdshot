@@ -96,8 +96,6 @@ export default function DateField({
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
   const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
-  // Temporary debug readout for the phone sheet. Remove after the Safari bottom-gap fix is confirmed.
-  const [debug, setDebug] = useState("");
   const base = parseISO(datePart) ?? new Date();
   const [viewYear, setViewYear] = useState(base.getFullYear());
   const [viewMonth, setViewMonth] = useState(base.getMonth());
@@ -122,10 +120,6 @@ export default function DateField({
     const maxHeight = Math.max(180, viewHeight - 24);
     // On phones the sheet is fixed to the bottom by CSS, so page scroll cannot move it.
     if (viewWidth <= SHEET_MAX_WIDTH) {
-      const wrap = popRef.current?.parentElement;
-      const sheetBottom = wrap ? Math.round(wrap.getBoundingClientRect().bottom) : 0;
-      const text = `innerH ${window.innerHeight} · innerW ${window.innerWidth} · vvH ${Math.round(viewHeight)} · vvTop ${Math.round(viewTop)} · vvLeft ${Math.round(viewLeft)} · vvW ${Math.round(viewport?.width ?? window.innerWidth)} · screenH ${window.screen?.height ?? "?"} · screenW ${window.screen?.width ?? "?"} · sheetBottom ${sheetBottom}`;
-      setDebug((prev) => (prev === text ? prev : text));
       setPos((prev) => (prev.sheet && prev.maxHeight === maxHeight ? prev : { sheet: true, top: 0, left: 0, width, maxHeight }));
       return;
     }
@@ -378,11 +372,6 @@ export default function DateField({
                 ) : null}
               </div>
             </div>
-            {pos.sheet && debug ? (
-              <div className="date-debug" aria-hidden="true">
-                {debug}
-              </div>
-            ) : null}
           </div>
           </div>
           </>,
