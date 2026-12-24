@@ -64,6 +64,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
   const state = String(formData.get("state") || "").trim().toUpperCase().slice(0, 30);
   const isFeatured = formData.get("isFeatured") === "on";
   const waiverRequired = formData.get("waiverRequired") === "on";
+  const passFees = formData.get("passFees") === "on";
 
   if (name.length < 3) return fail("League name must be at least 3 characters.");
   if (!LEAGUE_FORMATS.some((f) => f.value === format)) return fail("Choose a valid league format.");
@@ -79,7 +80,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
 
   const data = {
     name, summary, description, format, gender, skillLevel, startDate, endDate, regClosesAt,
-    feeCents, bestOf, gamesTo, winBy, pointsCap, venueName, city, state, waiverRequired,
+    feeCents, bestOf, gamesTo, winBy, pointsCap, venueName, city, state, waiverRequired, passFees,
   };
 
   try {

@@ -4,7 +4,9 @@ import type { Prisma } from "@prisma/client";
 import { ArrowLeft, CalendarDays, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fmtDateRange, fullName, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fullName, label as pretty, money } from "@/lib/format";
+import { activePriceTier, nextPriceTier } from "@/lib/pricing";
+import { quoteForEvent } from "@/lib/pricing-server";
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { registerTournamentAction } from "@/app/actions/registrations";
@@ -28,6 +30,7 @@ export default async function TournamentRegisterPage({
     where: { slug },
     include: {
       club: true,
+      priceTiers: { orderBy: { endsAt: "asc" } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -52,6 +55,12 @@ export default async function TournamentRegisterPage({
           ? `Registration closed on ${fmtDate(tournament.regClosesAt, "long")}.`
           : null;
 
+  const base = await quoteForEvent({ kind: "tournament", eventId: tournament.id, now });
+  const currentTier = activePriceTier(tournament.priceTiers, now);
+  const upcomingTier = nextPriceTier(tournament.priceTiers, now);
+  const tierNote = currentTier
+    ? `${currentTier.label} price: ${money(currentTier.amountCents)} until ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents < tournament.registrationFeeCents ? ` (regular ${money(tournament.registrationFeeCents)})` : ""}${upcomingTier ? `, then ${upcomingTier.label} ${money(upcomingTier.amountCents)}` : ""}.`
+    : null;
   const openDivisions = tournament.divisions.filter((d) => d.status === "OPEN");
   const options: RegisterDivisionOption[] = openDivisions.map((d) => ({
     id: d.id,
@@ -59,7 +68,7 @@ export default async function TournamentRegisterPage({
     formatLabel: pretty(d.format),
     categoryLabel: pretty(d.category),
     teamSize: d.teamSize,
-    totalFeeCents: tournament.registrationFeeCents + d.entryFeeCents,
+    totalFeeCents: base.quote.baseFeeCents + d.entryFeeCents,
     maxTeams: d.maxTeams,
     registeredCount: d._count.registrations,
     skillMin: d.skillMin,
@@ -149,6 +158,7 @@ export default async function TournamentRegisterPage({
                   eventName={tournament.name}
                   divisions={options}
                   defaultDivisionId={defaultDivisionId}
+                  pricing={{ tierNote, passFees: tournament.passFees }}
                   waiver={waiverState.waiver}
                   waiverSigned={waiverState.signed}
                   isMinor={minor}
@@ -161,8 +171,8 @@ export default async function TournamentRegisterPage({
                 <h3 style={{ marginTop: 5 }}>{tournament.name}</h3>
                 <p className="side-sub">{fmtDateRange(tournament.startDate, tournament.endDate)}</p>
                 <div className="price-row">
-                  <span>Tournament registration</span>
-                  <strong>{money(tournament.registrationFeeCents)}</strong>
+                  <span>{currentTier ? `${currentTier.label} registration` : "Tournament registration"}</span>
+                  <strong>{money(base.quote.baseFeeCents)}</strong>
                 </div>
                 <div className="price-row">
                   <span>Division entry fees from</span>
@@ -170,8 +180,18 @@ export default async function TournamentRegisterPage({
                 </div>
                 <div className="price-row total">
                   <span>Due at checkout</span>
-                  <strong>{money(tournament.registrationFeeCents + minEntry)}+</strong>
+                  <strong>{money(base.quote.baseFeeCents + minEntry)}+</strong>
                 </div>
+                {currentTier ? (
+                  <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
+                    {currentTier.label} price ends {fmtDateTime(currentTier.endsAt)}.
+                  </p>
+                ) : null}
+                {tournament.passFees ? (
+                  <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
+                    Card processing fee (2.9% + $0.30) is added at checkout. Discount codes can be applied on the form.
+                  </p>
+                ) : null}
                 <div className="alert mt-2" style={{ background: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.16)", color: "#dbe9df", fontSize: 12.5 }}>
                   <ShieldCheck size={16} />
                   <span>Your place is held while you pay. If your division is full you join the waitlist at no charge.</span>

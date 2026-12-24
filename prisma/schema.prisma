@@ -212,6 +212,7 @@ model Tournament {
   contactEmail       String?
   contactPhone       String?
   registrationFeeCents Int     @default(0)
+  passFees           Boolean   @default(false) // Add the card processing fee to the player's total
   waiverRequired     Boolean   @default(false)
   directorId         String?
   isFeatured         Boolean   @default(false)
@@ -224,6 +225,8 @@ model Tournament {
   registrations TournamentRegistration[]
   brackets     Bracket[]
   matches      Match[]
+  priceTiers   PriceTier[]
+  discountCodes DiscountCode[]
 
   @@index([clubId])
   @@index([status, startDate])
@@ -357,6 +360,7 @@ model League {
   endDate        DateTime
   regClosesAt    DateTime?
   feeCents       Int      @default(0)
+  passFees       Boolean  @default(false) // Add the card processing fee to the player's total
   bestOf         Int      @default(1)
   gamesTo        Int      @default(11)
   winBy          Int      @default(2)
@@ -375,9 +379,55 @@ model League {
   registrations LeagueRegistration[]
   sessions      LeagueSession[]
   matches       Match[]
+  priceTiers    PriceTier[]
+  discountCodes DiscountCode[]
 
   @@index([clubId])
   @@index([status, startDate])
+}
+
+/// A dated price for an event's base fee (tournament registration fee or league team fee).
+/// The earliest-ending tier that has not ended yet is the current price.
+model PriceTier {
+  id          String   @id @default(cuid())
+  tournamentId String?
+  leagueId    String?
+  label       String
+  amountCents Int
+  endsAt      DateTime
+  createdAt   DateTime @default(now())
+
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  league     League?     @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+  @@index([leagueId])
+}
+
+/// A discount code for one tournament or league.
+/// kind PERCENT uses value 1-100; kind AMOUNT uses value in cents.
+model DiscountCode {
+  id           String    @id @default(cuid())
+  tournamentId String?
+  leagueId     String?
+  code         String
+  kind         String    @default("PERCENT") // PERCENT | AMOUNT
+  value        Int
+  maxUses      Int?
+  uses         Int       @default(0)
+  expiresAt    DateTime?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  league     League?     @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  payments   Payment[]
+
+  @@unique([tournamentId, code])
+  @@unique([leagueId, code])
+  @@index([tournamentId])
+  @@index([leagueId])
 }
 
 model LeagueDivision {
@@ -513,6 +563,13 @@ model Payment {
   purpose                 String // TOURNAMENT_REGISTRATION | LEAGUE_REGISTRATION | CLUB_EVENT | SUBSCRIPTION
   description             String
   amountCents             Int
+  /// Entry amount after discount, before the card processing fee. Null on older payments.
+  subtotalCents           Int?
+  discountCents           Int       @default(0)
+  discountCode            String?
+  discountCodeId          String?
+  processingFeeCents      Int       @default(0)
+  passFees                Boolean   @default(false)
   platformFeeCents        Int       @default(0)
   status                  String    @default("PENDING") // PENDING | PAID | REFUNDED | FAILED | CANCELLED
   method                  String? // DEMO | CARD | MANUAL
@@ -533,6 +590,7 @@ model Payment {
   leagueRegistration   LeagueRegistration?   @relation(fields: [leagueRegistrationId], references: [id], onDelete: SetNull)
   clubEventRegistration ClubEventRegistration? @relation(fields: [clubEventRegistrationId], references: [id], onDelete: SetNull)
   subscription         Subscription?         @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  discountCodeRef      DiscountCode?         @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([status])

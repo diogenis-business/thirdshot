@@ -40,6 +40,7 @@ export function TournamentForm({
     directorId: string | null;
     isFeatured: boolean;
     waiverRequired: boolean;
+    passFees: boolean;
   };
 }) {
   const now = new Date();
@@ -133,7 +134,7 @@ export function TournamentForm({
             <span className="opt">USD, per player entry</span>
           </label>
           <input className="input" id="t-regfee" name="registrationFee" type="number" min="0" step="0.01" defaultValue={dollarsInput(tournament?.registrationFeeCents ?? 0) || "0"} />
-          <span className="hint">Added to each division&apos;s entry fee at checkout. Set 0 for free events.</span>
+          <span className="hint">Added to each division&apos;s entry fee at checkout. Price tiers on the tournament page can replace it until they end. Set 0 for free events.</span>
         </div>
         <div className="field">
           <label className="label" htmlFor="t-prize">
@@ -199,6 +200,12 @@ export function TournamentForm({
           <input type="checkbox" name="waiverRequired" defaultChecked={tournament?.waiverRequired ?? false} />
           <span>
             <strong>Ask players to sign the club waiver.</strong> Uses the waiver text from the club settings. If the club waiver is off or empty, players are not asked.
+          </span>
+        </label>
+        <label className="check span-2">
+          <input type="checkbox" name="passFees" defaultChecked={tournament?.passFees ?? false} />
+          <span>
+            <strong>Pass the card processing fee to players.</strong> Adds 2.9% + $0.30 of the entry price after any discount to the player&apos;s total at checkout. Leave unticked and the club covers it.
           </span>
         </label>
         {isAdmin ? (

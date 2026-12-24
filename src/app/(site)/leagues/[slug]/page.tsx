@@ -14,7 +14,8 @@ import {
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
-import { fmtDate, fmtDateRange, fmtTime, fullName, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, money } from "@/lib/format";
+import { activePriceTier } from "@/lib/pricing";
 import { computeStandings } from "@/lib/standings";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge, formatLeague } from "@/components/site/EventCards";
@@ -63,6 +64,7 @@ export default async function LeagueDetailPage({
         },
       },
       sessions: { orderBy: { sessionNumber: "asc" } },
+      priceTiers: { orderBy: { endsAt: "asc" } },
       matches: {
         orderBy: [{ round: "asc" }, { matchNumber: "asc" }],
         include: {
@@ -80,6 +82,9 @@ export default async function LeagueDetailPage({
   const perms = user ? await getClubPermissions(user, league.clubId) : null;
   const canManage = !!perms?.canManageLeagues;
   const now = new Date();
+  const currentTier = activePriceTier(league.priceTiers, now);
+  const currentFeeCents = currentTier ? currentTier.amountCents : league.feeCents;
+  const tierNote = currentTier ? `${currentTier.label} price ends ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents !== league.feeCents ? `, then ${money(league.feeCents)}` : ""}.` : null;
   const closedByDate = league.regClosesAt ? now > league.regClosesAt : false;
   const registrationOpen = league.status === "PUBLISHED" && !closedByDate;
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
@@ -168,7 +173,7 @@ export default async function LeagueDetailPage({
               <span>Sessions scheduled</span>
             </div>
             <div>
-              <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+              <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
               <span>Team fee</span>
             </div>
           </div>
@@ -282,13 +287,16 @@ export default async function LeagueDetailPage({
                   </>
                 )}
                 <div className="price-row">
-                  <span>Team fee</span>
-                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                  <span>{currentTier ? `${currentTier.label} team fee` : "Team fee"}</span>
+                  <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
                 </div>
                 <div className="price-row total">
                   <span>Due at checkout</span>
-                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                  <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
                 </div>
+                {registrationOpen && tierNote ? (
+                  <p className="tiny" style={{ marginTop: 4 }}>{tierNote}</p>
+                ) : null}
                 {registrationOpen ? (
                   <Link href={`/leagues/${league.slug}/register`} className="btn btn-lime btn-block btn-lg mt-2">
                     Register a team <ArrowRight size={16} />

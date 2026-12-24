@@ -138,14 +138,37 @@ export default async function CheckoutPage({
           <aside className="order-summary">
             <span className="eyebrow">Order summary</span>
             <h3 style={{ marginTop: 4 }}>{payment.description}</h3>
-            <div className="price-row">
-              <span>Registration / entry</span>
-              <strong>{money(payment.amountCents)}</strong>
-            </div>
-            <div className="price-row">
-              <span>Processing fee</span>
-              <strong>$0</strong>
-            </div>
+            {payment.subtotalCents != null ? (
+              <>
+                <div className="price-row">
+                  <span>{payment.discountCents > 0 ? "Entry fee before discount" : "Entry fee"}</span>
+                  <strong>{money(payment.subtotalCents + payment.discountCents)}</strong>
+                </div>
+                {payment.discountCents > 0 ? (
+                  <div className="price-row" style={{ color: "var(--green)" }}>
+                    <span>Discount{payment.discountCode ? ` (${payment.discountCode})` : ""}</span>
+                    <strong>−{money(payment.discountCents)}</strong>
+                  </div>
+                ) : null}
+                <div className="price-row">
+                  <span>
+                    Card processing fee{payment.passFees ? " (2.9% + $0.30)" : " — covered by the club"}
+                  </span>
+                  <strong>{money(payment.processingFeeCents)}</strong>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="price-row">
+                  <span>Registration / entry</span>
+                  <strong>{money(payment.amountCents)}</strong>
+                </div>
+                <div className="price-row">
+                  <span>Processing fee</span>
+                  <strong>$0</strong>
+                </div>
+              </>
+            )}
             <div className="price-row total">
               <span>Total due</span>
               <strong>{money(payment.amountCents)}</strong>

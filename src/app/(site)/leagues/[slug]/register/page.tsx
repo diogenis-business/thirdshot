@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fmtDateRange, fullName, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fullName, label as pretty, money } from "@/lib/format";
+import { activePriceTier, nextPriceTier } from "@/lib/pricing";
+import { quoteForEvent } from "@/lib/pricing-server";
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { eventWaiverState, isMinorUser } from "@/lib/waivers";
@@ -26,6 +28,7 @@ export default async function LeagueRegisterPage({
     where: { slug },
     include: {
       club: true,
+      priceTiers: { orderBy: { endsAt: "asc" } },
       _count: { select: { sessions: true } },
       divisions: {
         orderBy: { sortOrder: "asc" },
@@ -48,13 +51,19 @@ export default async function LeagueRegisterPage({
         ? `Registration closed on ${fmtDate(league.regClosesAt, "long")}.`
         : null;
 
+  const base = await quoteForEvent({ kind: "league", eventId: league.id, now });
+  const currentTier = activePriceTier(league.priceTiers, now);
+  const upcomingTier = nextPriceTier(league.priceTiers, now);
+  const tierNote = currentTier
+    ? `${currentTier.label} price: ${money(currentTier.amountCents)} until ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents < league.feeCents ? ` (regular ${money(league.feeCents)})` : ""}${upcomingTier ? `, then ${upcomingTier.label} ${money(upcomingTier.amountCents)}` : ""}.`
+    : null;
   const options: RegisterDivisionOption[] = league.divisions.map((d) => ({
     id: d.id,
     name: d.name,
     formatLabel: pretty(league.format),
     categoryLabel: d.teamSize === 1 ? "Singles" : d.teamSize === 2 ? "Doubles" : `${d.teamSize}-player teams`,
     teamSize: d.teamSize,
-    totalFeeCents: league.feeCents,
+    totalFeeCents: base.quote.baseFeeCents,
     maxTeams: d.maxTeams,
     registeredCount: Math.max(d._count.registrations, d.teams.length),
     skillMin: null,
@@ -139,6 +148,7 @@ export default async function LeagueRegisterPage({
                   eventName={league.name}
                   divisions={options}
                   defaultDivisionId={defaultDivisionId}
+                  pricing={{ tierNote, passFees: league.passFees }}
                   waiver={waiverState.waiver}
                   waiverSigned={waiverState.signed}
                   isMinor={minor}
@@ -155,13 +165,23 @@ export default async function LeagueRegisterPage({
                   <strong>{pretty(league.format)}</strong>
                 </div>
                 <div className="price-row">
-                  <span>Team fee</span>
-                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                  <span>{currentTier ? `${currentTier.label} team fee` : "Team fee"}</span>
+                  <strong>{base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
                 </div>
                 <div className="price-row total">
                   <span>Due at checkout</span>
-                  <strong>{league.feeCents === 0 ? "Free" : money(league.feeCents)}</strong>
+                  <strong>{base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
                 </div>
+                {currentTier ? (
+                  <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
+                    {currentTier.label} price ends {fmtDateTime(currentTier.endsAt)}.
+                  </p>
+                ) : null}
+                {league.passFees ? (
+                  <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
+                    Card processing fee (2.9% + $0.30) is added at checkout. Discount codes can be applied on the form.
+                  </p>
+                ) : null}
                 <div className="alert mt-2" style={{ background: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.16)", color: "#dbe9df", fontSize: 12.5 }}>
                   <ShieldCheck size={16} />
                   <span>One fee covers the team for the whole season. Your spot is held while you complete checkout.</span>

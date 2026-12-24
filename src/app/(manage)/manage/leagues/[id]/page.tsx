@@ -10,6 +10,7 @@ import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { LeagueForm } from "@/components/app/LeagueForm";
+import { PricingManager } from "@/components/app/PricingManager";
 import { deleteLeagueAction, setLeagueStatusAction } from "@/app/actions/manage-leagues";
 
 export const metadata = { title: "League overview" };
@@ -50,6 +51,8 @@ export default async function LeagueOverviewPage({
         },
       },
       sessions: { orderBy: { sessionNumber: "asc" }, select: { id: true, name: true, status: true } },
+      priceTiers: { orderBy: { endsAt: "asc" } },
+      discountCodes: { orderBy: { createdAt: "desc" } },
       _count: { select: { registrations: true, matches: true, sessions: true } },
     },
   });
@@ -169,6 +172,15 @@ export default async function LeagueOverviewPage({
             </div>
             <LeagueForm club={league.club} isAdmin={user.role === "PLATFORM_ADMIN"} league={league} />
           </div>
+
+          <PricingManager
+            kind="league"
+            eventId={league.id}
+            tiers={league.priceTiers}
+            codes={league.discountCodes}
+            baseFeeCents={league.feeCents}
+            feeName="league team fee"
+          />
         </div>
 
         <aside className="detail-side">

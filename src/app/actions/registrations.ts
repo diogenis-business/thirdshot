@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { createPendingPayment } from "@/lib/payments";
+import { claimDiscountCode, quoteForEvent, releaseDiscountCode } from "@/lib/pricing-server";
+import type { RegistrationQuote } from "@/lib/pricing";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
@@ -132,6 +134,8 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
   const partnerQuery = String(formData.get("partnerQuery") || "");
   const teamName = String(formData.get("teamName") || "").trim().slice(0, 60) || null;
   const agree = formData.get("agree") === "on";
+  const discountCodeText = String(formData.get("discountCode") || "");
+  let claimedCodeId: string | null = null;
 
   try {
     if (!agree) throw new AppError("Please agree to the event rules and refund policy before registering.");
@@ -193,7 +197,18 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
     });
     const full = activeCount >= division.maxTeams;
-    const feeCents = tournament.registrationFeeCents + division.entryFeeCents;
+    // Waitlisted entries pay nothing today, so only price a real entry.
+    let quote: RegistrationQuote | null = null;
+    if (!full) {
+      const priced = await quoteForEvent({
+        kind: "tournament",
+        eventId: tournamentId,
+        divisionFeeCents: division.entryFeeCents,
+        codeText: discountCodeText,
+      });
+      if (priced.codeProblem) throw new AppError(priced.codeProblem);
+      quote = priced.quote;
+    }
     const members: Array<{ userId: string; role: string }> = [{ userId: user.id, role: "CAPTAIN" }];
     if (partner) members.push({ userId: partner.id, role: "PARTNER" });
     const needsPartner = teamSize > 1 && !partner;
@@ -241,7 +256,13 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
       redirect("/my-tournaments?notice=waitlisted");
     }
 
-    const status = feeCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
+    if (!quote) throw new AppError("We could not price this entry. Please try again.");
+    if (quote.discountCodeId) {
+      const claimed = await claimDiscountCode(quote.discountCodeId);
+      if (!claimed) throw new AppError("That discount code has been used up. Remove it and try again.");
+      claimedCodeId = quote.discountCodeId;
+    }
+    const status = quote.totalCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
     const registration = await prisma.tournamentRegistration.create({
       data: {
         tournamentId, divisionId, userId: user.id, teamId: team.id, status,
@@ -250,12 +271,18 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
     });
     await saveWaiver();
 
-    if (feeCents > 0) {
+    if (quote.totalCents > 0) {
       const payment = await createPendingPayment({
         userId: user.id,
         purpose: "TOURNAMENT_REGISTRATION",
         description: `${tournament.name} · ${division.name}`,
-        amountCents: feeCents,
+        amountCents: quote.totalCents,
+        subtotalCents: quote.subtotalCents,
+        discountCents: quote.discountCents,
+        discountCode: quote.discountCode,
+        discountCodeId: quote.discountCodeId,
+        processingFeeCents: quote.processingFeeCents,
+        passFees: quote.passFees,
         tournamentRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);
@@ -273,8 +300,9 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
     revalidatePath(`/tournaments/${tournament.slug}/players`);
     redirect("/my-tournaments?notice=registered");
   } catch (error) {
-    if (error instanceof AppError) return fail(error.message);
     if (isRedirect(error)) throw error;
+    if (claimedCodeId) await releaseDiscountCode(claimedCodeId).catch(() => null);
+    if (error instanceof AppError) return fail(error.message);
     console.error("registerTournamentAction", error);
     return fail("We could not complete your registration. Please try again.");
   }
@@ -290,6 +318,8 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
   const partnerQuery = String(formData.get("partnerQuery") || "");
   const teamName = String(formData.get("teamName") || "").trim().slice(0, 60) || null;
   const agree = formData.get("agree") === "on";
+  const discountCodeText = String(formData.get("discountCode") || "");
+  let claimedCodeId: string | null = null;
 
   try {
     if (!agree) throw new AppError("Please agree to the league rules and refund policy before registering.");
@@ -334,7 +364,12 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
     });
     const full = activeCount >= division.maxTeams;
-    const feeCents = league.feeCents;
+    let quote: RegistrationQuote | null = null;
+    if (!full) {
+      const priced = await quoteForEvent({ kind: "league", eventId: leagueId, codeText: discountCodeText });
+      if (priced.codeProblem) throw new AppError(priced.codeProblem);
+      quote = priced.quote;
+    }
     const members: Array<{ userId: string; role: string }> = [{ userId: user.id, role: "CAPTAIN" }];
     if (partner) members.push({ userId: partner.id, role: "PARTNER" });
     const needsRoster = teamSize > 1 && !partner;
@@ -381,7 +416,13 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
       redirect("/my-leagues?notice=waitlisted");
     }
 
-    const status = feeCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
+    if (!quote) throw new AppError("We could not price this entry. Please try again.");
+    if (quote.discountCodeId) {
+      const claimed = await claimDiscountCode(quote.discountCodeId);
+      if (!claimed) throw new AppError("That discount code has been used up. Remove it and try again.");
+      claimedCodeId = quote.discountCodeId;
+    }
+    const status = quote.totalCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
     const registration = await prisma.leagueRegistration.create({
       data: {
         leagueId, divisionId, userId: user.id, teamId: team.id, status,
@@ -390,12 +431,18 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     });
     await saveWaiver();
 
-    if (feeCents > 0) {
+    if (quote.totalCents > 0) {
       const payment = await createPendingPayment({
         userId: user.id,
         purpose: "LEAGUE_REGISTRATION",
         description: `${league.name} · ${division.name}`,
-        amountCents: feeCents,
+        amountCents: quote.totalCents,
+        subtotalCents: quote.subtotalCents,
+        discountCents: quote.discountCents,
+        discountCode: quote.discountCode,
+        discountCodeId: quote.discountCodeId,
+        processingFeeCents: quote.processingFeeCents,
+        passFees: quote.passFees,
         leagueRegistrationId: registration.id,
       });
       redirect(`/checkout/${payment.id}`);
@@ -412,9 +459,52 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     revalidatePath(`/leagues/${league.slug}`);
     redirect("/my-leagues?notice=registered");
   } catch (error) {
-    if (error instanceof AppError) return fail(error.message);
     if (isRedirect(error)) throw error;
+    if (claimedCodeId) await releaseDiscountCode(claimedCodeId).catch(() => null);
+    if (error instanceof AppError) return fail(error.message);
     console.error("registerLeagueAction", error);
     return fail("We could not complete your league registration. Please try again.");
+  }
+}
+
+/**
+ * Price preview for the register form. The form sends the code text and division;
+ * prices, tiers and code limits always come from the database.
+ */
+export async function quoteRegistrationAction(
+  kind: "tournament" | "league",
+  eventId: string,
+  divisionId: string,
+  codeText: string,
+): Promise<{ ok: boolean; message?: string; quote: RegistrationQuote | null }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, message: "Please sign in again.", quote: null };
+  try {
+    if (kind === "tournament") {
+      const division = await prisma.division.findUnique({
+        where: { id: divisionId },
+        select: { id: true, tournamentId: true, entryFeeCents: true },
+      });
+      if (!division || division.tournamentId !== eventId) return { ok: false, message: "Choose a division to enter.", quote: null };
+      const { quote, codeProblem } = await quoteForEvent({
+        kind: "tournament",
+        eventId,
+        divisionFeeCents: division.entryFeeCents,
+        codeText,
+      });
+      if (codeProblem) return { ok: false, message: codeProblem, quote };
+      return { ok: true, quote };
+    }
+    const division = await prisma.leagueDivision.findUnique({
+      where: { id: divisionId },
+      select: { id: true, leagueId: true },
+    });
+    if (!division || division.leagueId !== eventId) return { ok: false, message: "Choose a division to enter.", quote: null };
+    const { quote, codeProblem } = await quoteForEvent({ kind: "league", eventId, codeText });
+    if (codeProblem) return { ok: false, message: codeProblem, quote };
+    return { ok: true, quote };
+  } catch (error) {
+    console.error("quoteRegistrationAction", error);
+    return { ok: false, message: "Could not check that code. Please try again.", quote: null };
   }
 }

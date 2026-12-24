@@ -224,6 +224,12 @@ export async function createPendingPayment(input: {
   purpose: "TOURNAMENT_REGISTRATION" | "LEAGUE_REGISTRATION" | "CLUB_EVENT" | "SUBSCRIPTION";
   description: string;
   amountCents: number;
+  subtotalCents?: number;
+  discountCents?: number;
+  discountCode?: string | null;
+  discountCodeId?: string | null;
+  processingFeeCents?: number;
+  passFees?: boolean;
   tournamentRegistrationId?: string;
   leagueRegistrationId?: string;
   clubEventRegistrationId?: string;
@@ -237,6 +243,12 @@ export async function createPendingPayment(input: {
       purpose: input.purpose,
       description: input.description,
       amountCents: input.amountCents,
+      subtotalCents: input.subtotalCents,
+      discountCents: input.discountCents ?? 0,
+      discountCode: input.discountCode ?? null,
+      discountCodeId: input.discountCodeId ?? null,
+      processingFeeCents: input.processingFeeCents ?? 0,
+      passFees: input.passFees ?? false,
       status: "PENDING",
       provider: "DEMO",
       tournamentRegistrationId: input.tournamentRegistrationId,

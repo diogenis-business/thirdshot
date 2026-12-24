@@ -10,6 +10,7 @@ import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { TournamentForm } from "@/components/app/TournamentForm";
+import { PricingManager } from "@/components/app/PricingManager";
 import { setTournamentStatusAction, deleteTournamentAction } from "@/app/actions/manage-tournaments";
 
 export const metadata = { title: "Tournament overview" };
@@ -50,6 +51,8 @@ export default async function TournamentOverviewPage({
           },
         },
       },
+      priceTiers: { orderBy: { endsAt: "asc" } },
+      discountCodes: { orderBy: { createdAt: "desc" } },
       _count: { select: { registrations: true, matches: true, brackets: true } },
     },
   });
@@ -180,6 +183,15 @@ export default async function TournamentOverviewPage({
             </div>
             <TournamentForm club={tournament.club} directors={directors} isAdmin={user.role === "PLATFORM_ADMIN"} tournament={tournament} />
           </div>
+
+          <PricingManager
+            kind="tournament"
+            eventId={tournament.id}
+            tiers={tournament.priceTiers}
+            codes={tournament.discountCodes}
+            baseFeeCents={tournament.registrationFeeCents}
+            feeName="tournament registration fee"
+          />
         </div>
 
         <aside className="detail-side">

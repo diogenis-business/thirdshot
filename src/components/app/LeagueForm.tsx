@@ -33,6 +33,7 @@ export function LeagueForm({
     state: string;
     isFeatured: boolean;
     waiverRequired: boolean;
+    passFees: boolean;
   };
 }) {
   const now = new Date();
@@ -89,7 +90,7 @@ export function LeagueForm({
         <div className="field">
           <label className="label" htmlFor="l-fee">Team fee (USD)</label>
           <input className="input" id="l-fee" name="fee" type="number" min="0" step="0.01" defaultValue={dollarsInput(league?.feeCents ?? 0) || "0"} />
-          <span className="hint">One fee covers a whole team for the season. Set 0 for free leagues.</span>
+          <span className="hint">One fee covers a whole team for the season. Price tiers on the league page can replace it until they end. Set 0 for free leagues.</span>
         </div>
 
         <div className="field">
@@ -156,6 +157,12 @@ export function LeagueForm({
           <input type="checkbox" name="waiverRequired" defaultChecked={league?.waiverRequired ?? false} />
           <span>
             <strong>Ask players to sign the club waiver.</strong> Uses the waiver text from the club settings. If the club waiver is off or empty, players are not asked.
+          </span>
+        </label>
+        <label className="check span-2">
+          <input type="checkbox" name="passFees" defaultChecked={league?.passFees ?? false} />
+          <span>
+            <strong>Pass the card processing fee to players.</strong> Adds 2.9% + $0.30 of the team fee after any discount to the player&apos;s total at checkout. Leave unticked and the club covers it.
           </span>
         </label>
         {isAdmin ? (

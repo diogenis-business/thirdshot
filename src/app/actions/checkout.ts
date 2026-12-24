@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { createStripeCheckout, fulfillPayment, paymentMode } from "@/lib/payments";
 import { promoteNextLeagueWaitlist, promoteNextTournamentWaitlist } from "@/lib/registration-admin";
+import { releaseDiscountCode } from "@/lib/pricing-server";
 import { fail, type ActionState } from "@/lib/action-state";
 
 async function loadOwnedPayment(paymentId: string) {
@@ -54,9 +55,11 @@ export async function cancelPendingPaymentAction(formData: FormData) {
   let freedTournamentDivisionId: string | null = null;
   let freedLeagueDivisionId: string | null = null;
   let released = false;
+  let codeToRelease: string | null = null;
   try {
     const payment = await loadOwnedPayment(paymentId);
     if (payment.status === "PENDING") {
+      codeToRelease = payment.discountCodeId;
       await prisma.$transaction(async (tx) => {
         await tx.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
         if (payment.tournamentRegistrationId) {
@@ -88,6 +91,15 @@ export async function cancelPendingPaymentAction(formData: FormData) {
   } catch (error) {
     console.error("cancelPendingPaymentAction", error);
     redirect("/dashboard?error=Could%20not%20cancel%20that%20checkout.");
+  }
+
+  // A cancelled checkout gives its discount code use back to the pool.
+  if (codeToRelease) {
+    try {
+      await releaseDiscountCode(codeToRelease);
+    } catch (error) {
+      console.error("cancelPendingPaymentAction discount release", error);
+    }
   }
 
   // The released spot goes to the first team on the waitlist for that division.

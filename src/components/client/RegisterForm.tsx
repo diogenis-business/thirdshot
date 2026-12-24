@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Check, CircleAlert, CreditCard, Users } from "lucide-react";
+import { useActionState, useState, useTransition } from "react";
+import { Check, CircleAlert, CreditCard, TicketPercent, Users } from "lucide-react";
 import type { ActionState } from "@/lib/action-state";
+import { cardProcessingFeeCents } from "@/lib/pricing";
 import { cn, money } from "@/lib/format";
+import { quoteRegistrationAction } from "@/app/actions/registrations";
 
 export type RegisterDivisionOption = {
   id: string;
@@ -18,6 +20,22 @@ export type RegisterDivisionOption = {
   skillMax: number | null;
 };
 
+export type RegisterPricing = {
+  /** Server-formatted note about the active price tier, e.g. "Early bird price ends … (regular $10.00)". */
+  tierNote: string | null;
+  /** True when the organizer passes the card processing fee to the player. */
+  passFees: boolean;
+};
+
+type AppliedQuote = {
+  divisionId: string;
+  code: string;
+  entryCents: number;
+  discountCents: number;
+  processingFeeCents: number;
+  totalCents: number;
+};
+
 type Props = {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   kind: "tournament" | "league";
@@ -25,33 +43,96 @@ type Props = {
   eventName: string;
   divisions: RegisterDivisionOption[];
   defaultDivisionId?: string;
+  pricing: RegisterPricing;
   waiver?: { title: string; body: string; version: number } | null;
   waiverSigned?: boolean;
   isMinor?: boolean;
 };
 
-export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, waiver, waiverSigned, isMinor }: Props) {
+export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, pricing, waiver, waiverSigned, isMinor }: Props) {
   const needsWaiver = !!waiver && !waiverSigned;
   const [state, formAction, pending] = useActionState(action, null);
   const initial = divisions.find((d) => d.id === defaultDivisionId)?.id || divisions[0]?.id || "";
   const [divisionId, setDivisionId] = useState(initial);
   const [partnerMode, setPartnerMode] = useState<"partner" | "solo">("partner");
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [applied, setApplied] = useState<AppliedQuote | null>(null);
+  const [checkingCode, startCheckingCode] = useTransition();
   const selected = divisions.find((d) => d.id === divisionId) || divisions[0];
 
   if (!selected) return null;
 
   const isFull = selected.registeredCount >= selected.maxTeams;
+  const activeQuote = applied && applied.divisionId === selected.id ? applied : null;
+
+  // Prices before any code: the current tier price (already in totalFeeCents) plus the card fee when passed on.
+  const baseEntryCents = selected.totalFeeCents;
+  const baseProcessingCents = pricing.passFees ? cardProcessingFeeCents(baseEntryCents) : 0;
+  const dueTodayCents = isFull
+    ? 0
+    : activeQuote
+      ? activeQuote.totalCents
+      : baseEntryCents + baseProcessingCents;
+  const entryShownCents = activeQuote ? activeQuote.entryCents : baseEntryCents;
+  const processingShownCents = activeQuote ? activeQuote.processingFeeCents : baseProcessingCents;
+
+  function changeDivision(nextId: string) {
+    setDivisionId(nextId);
+    setApplied(null);
+    setCodeError(null);
+  }
+
+  function changeCode(value: string) {
+    setCodeInput(value);
+    if (applied) setApplied(null);
+    if (codeError) setCodeError(null);
+  }
+
+  function applyCode() {
+    const text = codeInput.trim();
+    if (!text) {
+      setApplied(null);
+      setCodeError("Enter a discount code first.");
+      return;
+    }
+    startCheckingCode(async () => {
+      const result = await quoteRegistrationAction(kind, eventId, selected.id, text);
+      if (result.ok && result.quote && result.quote.discountCode) {
+        setApplied({
+          divisionId: selected.id,
+          code: result.quote.discountCode,
+          entryCents: result.quote.entryCents,
+          discountCents: result.quote.discountCents,
+          processingFeeCents: result.quote.processingFeeCents,
+          totalCents: result.quote.totalCents,
+        });
+        setCodeError(null);
+      } else {
+        setApplied(null);
+        setCodeError(result.message || "That discount code cannot be used.");
+      }
+    });
+  }
+
+  function removeCode() {
+    setApplied(null);
+    setCodeError(null);
+    setCodeInput("");
+  }
+
   const feeNote = isFull
     ? "The division is full, so nothing is due today. If a spot opens, we send you a checkout link."
-    : selected.totalFeeCents > 0
-      ? kind === "tournament"
+    : dueTodayCents === 0
+      ? "No entry fee is due for this division."
+      : kind === "tournament"
         ? "Includes the tournament registration fee plus this division's entry fee."
-        : "Team fee for the season. Split it with your partner however you like."
-      : "No entry fee is due for this division.";
+        : "Team fee for the season. Split it with your partner however you like.";
 
   return (
     <form action={formAction}>
       <input type="hidden" name={kind === "tournament" ? "tournamentId" : "leagueId"} value={eventId} />
+      <input type="hidden" name="discountCode" value={isFull ? "" : activeQuote ? activeQuote.code : ""} />
       {state && !state.ok && state.message ? (
         <div className="alert alert-error mb-3" role="alert">
           <CircleAlert size={17} />
@@ -66,13 +147,19 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
             <h3>Choose your division</h3>
             <p>Each entry is for one division. You can register again for another division from the event page.</p>
           </div>
+          {pricing.tierNote ? (
+            <div className="alert alert-info mb-2" style={{ fontSize: 12.5 }}>
+              <TicketPercent size={16} />
+              <span>{pricing.tierNote}</span>
+            </div>
+          ) : null}
           <div className="choice-list" role="radiogroup" aria-label="Division">
             {divisions.map((d) => {
               const isSelected = d.id === divisionId;
               const full = d.registeredCount >= d.maxTeams;
               return (
                 <label key={d.id} className={cn("choice-card", isSelected && "selected")}>
-                  <input type="radio" name="divisionId" value={d.id} checked={isSelected} onChange={() => setDivisionId(d.id)} />
+                  <input type="radio" name="divisionId" value={d.id} checked={isSelected} onChange={() => changeDivision(d.id)} />
                   <div className="choice-main">
                     <div className="choice-title">
                       {d.name}
@@ -184,6 +271,57 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
           </div>
         ) : null}
 
+        <div>
+          <div className="form-section-head">
+            <span className="eyebrow">Discount code</span>
+            <h3>Have a code?</h3>
+            <p>Enter it and press Apply. The total below updates before you pay.</p>
+          </div>
+          <div className="row" style={{ alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+            <div className="field grow" style={{ minWidth: 190 }}>
+              <label className="label" htmlFor="discountCodeInput">Discount code</label>
+              <input
+                className="input"
+                id="discountCodeInput"
+                value={codeInput}
+                onChange={(e) => changeCode(e.target.value)}
+                maxLength={24}
+                placeholder="e.g. PLAY20"
+                autoComplete="off"
+                disabled={isFull}
+                style={{ textTransform: "uppercase" }}
+                aria-invalid={codeError ? true : undefined}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ marginTop: 23 }}
+              onClick={applyCode}
+              disabled={isFull || checkingCode}
+            >
+              {checkingCode ? "Checking…" : "Apply"}
+            </button>
+            {activeQuote ? (
+              <button type="button" className="btn btn-ghost" style={{ marginTop: 23 }} onClick={removeCode}>
+                Remove
+              </button>
+            ) : null}
+          </div>
+          {codeError ? (
+            <div className="alert alert-error mt-2" role="alert" style={{ fontSize: 12.5 }}>
+              <CircleAlert size={15} />
+              <span>{codeError}</span>
+            </div>
+          ) : null}
+          {activeQuote ? (
+            <p className="small mt-2" style={{ color: "var(--green)" }}>
+              <Check size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
+              Code <strong>{activeQuote.code}</strong> applied: {money(activeQuote.discountCents)} off.
+            </p>
+          ) : null}
+        </div>
+
         <label className="check">
           <input type="checkbox" name="agree" required />
           <span>
@@ -191,17 +329,38 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
           </span>
         </label>
 
+        {!isFull ? (
+          <div className="stack-sm" style={{ border: "1px solid var(--line)", borderRadius: 12, padding: "12px 14px" }}>
+            <div className="row-between small">
+              <span className="muted">{kind === "tournament" ? "Entry fee" : "Team fee"}</span>
+              <span>{entryShownCents === 0 ? "Free" : money(entryShownCents)}</span>
+            </div>
+            {activeQuote && activeQuote.discountCents > 0 ? (
+              <div className="row-between small" style={{ color: "var(--green)" }}>
+                <span>Discount ({activeQuote.code})</span>
+                <span>−{money(activeQuote.discountCents)}</span>
+              </div>
+            ) : null}
+            {pricing.passFees || processingShownCents > 0 ? (
+              <div className="row-between small">
+                <span className="muted">Card processing fee (2.9% + $0.30)</span>
+                <span>{money(processingShownCents)}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="register-total">
           <div>
             <div className="eyebrow">Total due today</div>
             <div className="small muted">{feeNote}</div>
           </div>
-          <strong>{isFull ? "Nothing due today" : selected.totalFeeCents === 0 ? "Free" : money(selected.totalFeeCents)}</strong>
+          <strong>{isFull ? "Nothing due today" : dueTodayCents === 0 ? "Free" : money(dueTodayCents)}</strong>
         </div>
 
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={pending} aria-busy={pending}>
-          {pending ? <span className="spinner" aria-hidden="true" /> : !isFull && selected.totalFeeCents > 0 ? <CreditCard size={17} /> : <Check size={17} />}
-          {pending ? (isFull ? "Joining the waitlist…" : "Saving your entry…") : isFull ? "Join the waitlist" : selected.totalFeeCents > 0 ? `Continue to payment · ${money(selected.totalFeeCents)}` : "Complete registration"}
+          {pending ? <span className="spinner" aria-hidden="true" /> : !isFull && dueTodayCents > 0 ? <CreditCard size={17} /> : <Check size={17} />}
+          {pending ? (isFull ? "Joining the waitlist…" : "Saving your entry…") : isFull ? "Join the waitlist" : dueTodayCents > 0 ? `Continue to payment · ${money(dueTodayCents)}` : "Complete registration"}
         </button>
         <p className="tiny muted center">
           <Users size={12} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />

@@ -16,7 +16,8 @@ import {
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
-import { fmtDate, fmtDateRange, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, label as pretty, money } from "@/lib/format";
+import { activePriceTier } from "@/lib/pricing";
 import { Badge, ClubMark, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 
@@ -36,6 +37,7 @@ export default async function TournamentDetailPage({
     include: {
       club: true,
       director: { select: { firstName: true, lastName: true, email: true, phone: true } },
+      priceTiers: { orderBy: { endsAt: "asc" } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: { _count: { select: { registrations: { where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } } }, brackets: true } } },
@@ -53,7 +55,9 @@ export default async function TournamentDetailPage({
   const closedByDate = tournament.regClosesAt ? now > tournament.regClosesAt : false;
   const registrationOpen = tournament.status === "PUBLISHED" && !closedByDate;
   const minEntry = tournament.divisions.length ? Math.min(...tournament.divisions.map((d) => d.entryFeeCents)) : 0;
-  const lowestTotal = tournament.registrationFeeCents + minEntry;
+  const currentTier = activePriceTier(tournament.priceTiers, now);
+  const currentRegistrationFeeCents = currentTier ? currentTier.amountCents : tournament.registrationFeeCents;
+  const lowestTotal = currentRegistrationFeeCents + minEntry;
   const hasDraw = tournament._count.matches > 0;
   const paragraphs = tournament.description.split(/\n{2,}/).filter(Boolean);
 
@@ -271,8 +275,8 @@ export default async function TournamentDetailPage({
               {tournament.divisions.length > 0 ? (
                 <>
                   <div className="price-row">
-                    <span>Registration fee</span>
-                    <strong>{money(tournament.registrationFeeCents)}</strong>
+                    <span>{currentTier ? currentTier.label : "Registration fee"}</span>
+                    <strong>{money(currentRegistrationFeeCents)}</strong>
                   </div>
                   <div className="price-row">
                     <span>Entry fees from</span>
@@ -282,6 +286,12 @@ export default async function TournamentDetailPage({
                     <span>Lowest total</span>
                     <strong>{money(lowestTotal)}</strong>
                   </div>
+                  {currentTier && registrationOpen ? (
+                    <p className="tiny" style={{ marginTop: 4 }}>
+                      {currentTier.label} price ends {fmtDateTime(currentTier.endsAt)}
+                      {currentTier.amountCents !== tournament.registrationFeeCents ? `, then ${money(tournament.registrationFeeCents)}` : ""}.
+                    </p>
+                  ) : null}
                 </>
               ) : null}
               {registrationOpen ? (

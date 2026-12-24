@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
 import { createPendingPayment, refundPayment } from "./payments";
+import { buildQuote } from "./pricing";
 
 export type EntryKind = "tournament" | "league";
 
@@ -133,7 +134,7 @@ export async function settleCancelledEntryPayment(
 export async function promoteNextTournamentWaitlist(divisionId: string): Promise<string | null> {
   const division = await prisma.division.findUnique({
     where: { id: divisionId },
-    include: { tournament: true },
+    include: { tournament: { include: { priceTiers: true } } },
   });
   if (!division) return null;
   const activeCount = await prisma.tournamentRegistration.count({
@@ -147,13 +148,21 @@ export async function promoteNextTournamentWaitlist(divisionId: string): Promise
   });
   if (!next) return null;
 
-  const feeCents = division.tournament.registrationFeeCents + division.entryFeeCents;
-  if (feeCents > 0) {
+  const quote = buildQuote({
+    regularBaseFeeCents: division.tournament.registrationFeeCents,
+    divisionFeeCents: division.entryFeeCents,
+    passFees: division.tournament.passFees,
+    tiers: division.tournament.priceTiers,
+  });
+  if (quote.totalCents > 0) {
     const payment = await createPendingPayment({
       userId: next.userId,
       purpose: "TOURNAMENT_REGISTRATION",
       description: `${division.tournament.name} · ${division.name}`,
-      amountCents: feeCents,
+      amountCents: quote.totalCents,
+      subtotalCents: quote.subtotalCents,
+      processingFeeCents: quote.processingFeeCents,
+      passFees: quote.passFees,
       tournamentRegistrationId: next.id,
     });
     await prisma.$transaction([
@@ -191,7 +200,7 @@ export async function promoteNextTournamentWaitlist(divisionId: string): Promise
 export async function promoteNextLeagueWaitlist(divisionId: string): Promise<string | null> {
   const division = await prisma.leagueDivision.findUnique({
     where: { id: divisionId },
-    include: { league: true },
+    include: { league: { include: { priceTiers: true } } },
   });
   if (!division) return null;
   const activeCount = await prisma.leagueRegistration.count({
@@ -205,13 +214,20 @@ export async function promoteNextLeagueWaitlist(divisionId: string): Promise<str
   });
   if (!next) return null;
 
-  const feeCents = division.league.feeCents;
-  if (feeCents > 0) {
+  const quote = buildQuote({
+    regularBaseFeeCents: division.league.feeCents,
+    passFees: division.league.passFees,
+    tiers: division.league.priceTiers,
+  });
+  if (quote.totalCents > 0) {
     const payment = await createPendingPayment({
       userId: next.userId,
       purpose: "LEAGUE_REGISTRATION",
       description: `${division.league.name} · ${division.name}`,
-      amountCents: feeCents,
+      amountCents: quote.totalCents,
+      subtotalCents: quote.subtotalCents,
+      processingFeeCents: quote.processingFeeCents,
+      passFees: quote.passFees,
       leagueRegistrationId: next.id,
     });
     await prisma.$transaction([
