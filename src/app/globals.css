@@ -1032,6 +1032,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* Admin club cards: the 4 stat boxes need room for labels like "Tournaments".
    Below that width, show them as a 2x2 grid. */
 .admin-club-card { container-type: inline-size; container-name: admin-club-card; }
+.admin-club-card .rating-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container admin-club-card (max-width: 500px) {
   .admin-club-card .rating-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
