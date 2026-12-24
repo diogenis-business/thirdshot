@@ -968,6 +968,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .mobile-panel nav a { display: flex; align-items: center; min-height: 44px; }
   .mobile-panel-actions .btn { min-height: 44px; }
   .user-drop a, .user-drop button, .user-drop-theme { min-height: 44px; }
+  .mobile-nav-arrow { width: 44px; height: 44px; }
+  .settings-nav a { min-height: 44px; }
+  .club-card-foot .link-arrow { min-width: 44px; justify-content: center; }
+}
+/* Make room for the larger nav arrows so they do not cover the first pill. */
+@media (max-width: 640px) {
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) .mobile-shell-track { padding-inline: 52px; }
+}
+@media (min-width: 641px) and (pointer: coarse) {
+  .mobile-shell-nav { padding-inline: 52px; }
 }
 @media (max-width: 1080px) {
   .site-nav a { padding: 7px 10px; font-size: 13px; }
