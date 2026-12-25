@@ -286,7 +286,7 @@ export default async function TournamentRegistrationsPage({
                           {`${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}`}
                         </span>
                       ) : pay.status === "PENDING" ? (
-                        <span className="nowrap">Awaiting checkout</span>
+                        <span className="nowrap pay-sub">Awaiting checkout</span>
                       ) : (
                         ""
                       )}
