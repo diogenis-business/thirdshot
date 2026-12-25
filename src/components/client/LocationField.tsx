@@ -38,10 +38,12 @@ function roundCoord(value: number) {
 export default function LocationField({ id, name, defaultValue = "", defaultNear = "", placeholder }: Props) {
   const initialNear = parseNear(defaultNear);
   const inputRef = useRef<HTMLInputElement>(null);
-  const nearRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // The hidden `near` value is kept in React state: a hidden input set through the DOM
+  // would be reset to its default on the next render.
+  const [nearValue, setNearValue] = useState(initialNear ? defaultNear : "");
   const [nearActive, setNearActive] = useState(Boolean(initialNear));
   const [coords, setCoords] = useState(initialNear);
   const [query, setQuery] = useState("");
@@ -168,12 +170,12 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     if (item.kind === "place" && typeof item.latitude === "number" && typeof item.longitude === "number") {
       const lat = roundCoord(item.latitude);
       const lng = roundCoord(item.longitude);
-      if (nearRef.current) nearRef.current.value = `${lat},${lng}`;
+      setNearValue(`${lat},${lng}`);
       setNearActive(true);
       setCoords({ lat, lng });
       if (inputRef.current) inputRef.current.value = item.label;
     } else {
-      if (nearRef.current) nearRef.current.value = "";
+      setNearValue("");
       setNearActive(false);
       setCoords(null);
       if (inputRef.current) inputRef.current.value = item.value;
@@ -196,7 +198,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
         const lng = roundCoord(position.coords.longitude);
         setCoords({ lat, lng });
         setNearActive(true);
-        if (nearRef.current) nearRef.current.value = `${lat},${lng}`;
+        setNearValue(`${lat},${lng}`);
         if (inputRef.current) inputRef.current.value = NEAR_TEXT;
         // Only fill the cell. The person presses Search when ready.
         setOpen(false);
@@ -211,7 +213,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
 
   function onInputChange() {
     const next = inputRef.current?.value ?? "";
-    if (nearRef.current && nearRef.current.value) nearRef.current.value = "";
+    if (nearValue) setNearValue("");
     if (nearActive || coords) {
       setNearActive(false);
       setCoords(null);
@@ -244,7 +246,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
           }}
           onChange={onInputChange}
         />
-        <input ref={nearRef} type="hidden" name="near" defaultValue={initialNear ? defaultNear : ""} />
+        <input type="hidden" name="near" value={nearValue} readOnly />
         {open && typeof document !== "undefined"
           ? createPortal(
               <div
