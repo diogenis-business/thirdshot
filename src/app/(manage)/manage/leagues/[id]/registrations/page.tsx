@@ -280,13 +280,13 @@ export default async function LeagueRegistrationsPage({
                         {pay.status === "PAID" ? (
                           <> · <StatusBadge status={pay.status} /></>
                         ) : (
-                          " ·"
+                          <span className="pay-dot"> ·</span>
                         )}
                       </span>{" "}
                       <span className="pay-row">
                         {pay.status === "PAID" ? (
                           <span className="nowrap">
-                            {pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}
+                            {pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "Paid offline" : pay.method === "CARD" ? "Card" : "Payment"}
                             {pay.paidAt ? (
                               <>
                                 {" · "}{fmtDate(pay.paidAt, "monthDay")}

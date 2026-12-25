@@ -845,7 +845,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 640px) {
   /* Narrow box: drop the icon and small extra words; details stay on two lines and Receipt sits at the right of line 2. */
   .pay-alert { grid-template-columns: minmax(0, 1fr); align-items: start; row-gap: 4px; padding: 11px 12px; }
-  .pay-alert > svg, .pay-sub, .pay-time, .pay-receipt-btn { display: none; }
+  .pay-alert > svg, .pay-sub, .pay-time, .pay-receipt-btn, .pay-dot { display: none; }
   .pay-actions { grid-column: 1; justify-content: flex-start; }
   .pay-actions:not(:has(a:not(.pay-receipt-btn))) { display: none; }
   .pay-main { display: block; }
