@@ -581,6 +581,8 @@ model Payment {
   refundPercent           Int?
   /// Amount actually refunded, in cents. Older REFUNDED payments with 0 are treated as full refunds.
   refundedCents           Int       @default(0)
+  /// Failed Stripe refund attempts. Each attempt gets a new Stripe idempotency key, so a retry is never answered with the saved error.
+  refundAttempt           Int       @default(0)
   platformFeeCents        Int       @default(0)
   status                  String    @default("PENDING") // PENDING | PAID | REFUNDED | FAILED | CANCELLED
   method                  String? // DEMO | CARD | MANUAL

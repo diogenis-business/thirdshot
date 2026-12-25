@@ -178,6 +178,12 @@ async function refundStripeCharge(paymentIntent: string, idempotencyKey: string)
   await stripeClient().refunds.create({ payment_intent: paymentIntent, reason: "duplicate" }, { idempotencyKey });
 }
 
+/** Create a notice once, so a repeated webhook delivery does not add the same notice again. */
+async function notifyOnce(data: { userId: string; type: string; title: string; body: string; link?: string }): Promise<void> {
+  const existing = await prisma.notification.findFirst({ where: { userId: data.userId, title: data.title, body: data.body } });
+  if (!existing) await prisma.notification.create({ data });
+}
+
 /**
  * Record a paid Stripe Checkout Session on its payment. Safe to call more than once, from the
  * webhook or the success page. When the payment can no longer be confirmed (cancelled, paid another
@@ -226,25 +232,21 @@ export async function handlePaidStripeSession(session: Stripe.Checkout.Session):
         refundPercent: null,
       },
     });
-    await prisma.notification.create({
-      data: {
-        userId: payment.userId,
-        type: "BILLING",
-        title: "Card payment refunded",
-        body: `Your card payment of ${money(chargeCents)} for ${payment.description} came in after the checkout was closed. It was refunded in full.`,
-        link: `/receipts/${payment.id}`,
-      },
+    await notifyOnce({
+      userId: payment.userId,
+      type: "BILLING",
+      title: "Card payment refunded",
+      body: `Your card payment of ${money(chargeCents)} for ${payment.description} came in after the checkout was closed. It was refunded in full.`,
+      link: `/receipts/${payment.id}`,
     });
     return;
   }
-  await prisma.notification.create({
-    data: {
-      userId: payment.userId,
-      type: "BILLING",
-      title: "Duplicate card payment refunded",
-      body: `A second card payment of ${money(chargeCents)} for ${payment.description} was refunded automatically. Your entry is unchanged.`,
-      link: `/receipts/${payment.id}`,
-    },
+  await notifyOnce({
+    userId: payment.userId,
+    type: "BILLING",
+    title: "Duplicate card payment refunded",
+    body: `A second card payment of ${money(chargeCents)} for ${payment.description} was refunded automatically. Your entry is unchanged.`,
+    link: `/receipts/${payment.id}`,
   });
 }
 
@@ -415,14 +417,24 @@ export async function refundPayment(paymentId: string, refundCents?: number, ref
     const stillToRefund = Math.max(0, amount - already);
     if (stillToRefund > 0 && remainingOnCharge > 0) {
       const refundAmount = isFull ? remainingOnCharge : Math.min(stillToRefund, remainingOnCharge);
-      await stripe.refunds.create(
-        {
-          payment_intent: paymentIntent,
-          reason: "requested_by_customer",
-          ...(refundAmount >= remainingOnCharge ? {} : { amount: refundAmount }),
-        },
-        { idempotencyKey: `refund-${payment.id}-${amount}` },
-      );
+      // The attempt number is part of the key. Stripe saves the response for a key, error responses
+      // included, and replays it for 24 hours; a retry after a failed refund must use a new key.
+      // Calls that run at the same time see the same attempt number and share one key, so only one
+      // refund is made. A failed attempt bumps the number for the next try.
+      const idempotencyKey = `refund-${payment.id}-${amount}-${payment.refundAttempt}`;
+      try {
+        await stripe.refunds.create(
+          {
+            payment_intent: paymentIntent,
+            reason: "requested_by_customer",
+            ...(refundAmount >= remainingOnCharge ? {} : { amount: refundAmount }),
+          },
+          { idempotencyKey },
+        );
+      } catch (error) {
+        await prisma.payment.update({ where: { id: payment.id }, data: { refundAttempt: { increment: 1 } } }).catch(() => null);
+        throw error;
+      }
     }
     recordCents = Math.min(payment.amountCents, Math.max(amount, already));
   }
