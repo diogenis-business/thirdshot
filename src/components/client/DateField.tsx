@@ -121,6 +121,19 @@ export default function DateField({
     const popHeight = popRef.current?.scrollHeight ?? (withTime ? 470 : 400);
     const width = Math.min(POP_WIDTH, viewWidth - 24);
     const maxHeight = Math.max(180, viewHeight - 24);
+    // In a search bar, always open below the cell (like the location picker), even on phones,
+    // so the cell stays in view. The panel scrolls inside and stops at the bottom of the screen.
+    if (variant === "search") {
+      const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+      const top = Math.round(rect.bottom + 8);
+      const room = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
+      setPos((prev) =>
+        !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === room
+          ? prev
+          : { sheet: false, top, left, width, maxHeight: room, skirtTop: 0, skirtHeight: 0 },
+      );
+      return;
+    }
     // On phones the sheet is fixed to the bottom by CSS, so page scroll cannot move it.
     if (viewWidth <= SHEET_MAX_WIDTH) {
       // In-app browsers can end the page view above the home indicator and do not paint fixed
@@ -205,6 +218,15 @@ export default function DateField({
     if (open) {
       setOpen(false);
       return;
+    }
+    // In a search bar, if the cell sits low on the screen, move the page up so the panel has room below.
+    if (variant === "search" && btnRef.current) {
+      const cell = (btnRef.current.closest(".search-cell") as HTMLElement | null) ?? btnRef.current;
+      const rect = cell.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const viewHeight = viewport?.height ?? window.innerHeight;
+      const viewBottom = (viewport?.offsetTop ?? 0) + viewHeight;
+      if (viewBottom - rect.bottom < 320 && rect.top > 90) window.scrollBy(0, rect.top - 100);
     }
     const viewFrom = parseISO(datePart) ?? new Date();
     setViewYear(viewFrom.getFullYear());
