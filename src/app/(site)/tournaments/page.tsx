@@ -6,6 +6,7 @@ import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { locationTerms, tournamentLocationAll, tournamentLocationAny } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball tournaments",
@@ -59,19 +60,6 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
       { club: { name: { contains: q, mode: "insensitive" } } },
     ];
   }
-  if (location) {
-    where.AND = [
-      ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
-      {
-        OR: [
-          { city: { contains: location, mode: "insensitive" } },
-          { state: { contains: location, mode: "insensitive" } },
-          { venueName: { contains: location, mode: "insensitive" } },
-          { club: { name: { contains: location, mode: "insensitive" } } },
-        ],
-      },
-    ];
-  }
   if (from || to) {
     const dateFilter: Prisma.DateTimeFilter = {};
     if (from) dateFilter.gte = from;
@@ -82,16 +70,25 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
     where.AND = and;
   }
 
-  const [total, tournaments] = await Promise.all([
-    prisma.tournament.count({ where }),
-    prisma.tournament.findMany({
-      where,
-      include,
-      orderBy: { startDate: view === "past" ? "desc" : "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-  ]);
+  const terms = locationTerms(location);
+  const baseAnd = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+  const run = async (locationClause: Prisma.TournamentWhereInput | null) => {
+    const scoped: Prisma.TournamentWhereInput = locationClause ? { ...where, AND: [...baseAnd, locationClause] } : where;
+    const [total, tournaments] = await Promise.all([
+      prisma.tournament.count({ where: scoped }),
+      prisma.tournament.findMany({
+        where: scoped,
+        include,
+        orderBy: { startDate: view === "past" ? "desc" : "asc" },
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      }),
+    ]);
+    return { total, tournaments };
+  };
+  let { total, tournaments } = await run(terms.length ? tournamentLocationAll(terms) : null);
+  // Extra words such as "Denver, CO, USA" should not hide the event: if every term fails, try any term.
+  if (total === 0 && terms.length > 1) ({ total, tournaments } = await run(tournamentLocationAny(terms)));
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const buildHref = (overrides: Record<string, string | undefined>) => {

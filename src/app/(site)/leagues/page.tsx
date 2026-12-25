@@ -7,6 +7,7 @@ import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { leagueLocationAll, leagueLocationAny, locationTerms } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball leagues",
@@ -54,33 +55,31 @@ export default async function LeaguesPage({
     });
   }
   if (format) where.format = format;
-  if (location) {
-    and.push({
-      OR: [
-        { city: { contains: location, mode: "insensitive" } },
-        { state: { contains: location, mode: "insensitive" } },
-        { venueName: { contains: location, mode: "insensitive" } },
-        { club: { name: { contains: location, mode: "insensitive" } } },
-      ],
-    });
-  }
   const from = parseDate(fromRaw);
   const to = parseDate(toRaw, true);
   if (from) and.push({ endDate: { gte: from } });
   if (to) and.push({ startDate: { lte: to } });
   if (and.length) where.AND = and;
 
-  const [total, leagues, formatCounts] = await Promise.all([
-    prisma.league.count({ where }),
-    prisma.league.findMany({
-      where,
-      include: { club: { select: { name: true, slug: true } }, _count: { select: { registrations: true } } },
-      orderBy: { startDate: view === "past" ? "desc" : "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    prisma.league.groupBy({ by: ["format"], where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] } }, _count: { _all: true } }),
-  ]);
+  const terms = locationTerms(location);
+  const run = async (locationClause: Prisma.LeagueWhereInput | null) => {
+    const scoped: Prisma.LeagueWhereInput = locationClause ? { ...where, AND: [...and, locationClause] } : where;
+    const [total, leagues] = await Promise.all([
+      prisma.league.count({ where: scoped }),
+      prisma.league.findMany({
+        where: scoped,
+        include: { club: { select: { name: true, slug: true } }, _count: { select: { registrations: true } } },
+        orderBy: { startDate: view === "past" ? "desc" : "asc" },
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      }),
+    ]);
+    return { total, leagues };
+  };
+  let { total, leagues } = await run(terms.length ? leagueLocationAll(terms) : null);
+  // Extra words such as "Denver, CO, USA" should not hide the league: if every term fails, try any term.
+  if (total === 0 && terms.length > 1) ({ total, leagues } = await run(leagueLocationAny(terms)));
+  const formatCounts = await prisma.league.groupBy({ by: ["format"], where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] } }, _count: { _all: true } });
 
   const buildHref = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
