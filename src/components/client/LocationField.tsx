@@ -55,10 +55,14 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   const [message, setMessage] = useState("");
   const [pos, setPos] = useState({ top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
 
-  // The panel always opens below the field, and its height stops at the bottom of the screen.
+  // The panel always opens below the field, even with the bottom edge of its search cell,
+  // and its height stops at the bottom of the screen.
   const place = useCallback(() => {
-    const anchor = wrapRef.current;
-    if (!anchor) return;
+    const field = wrapRef.current;
+    if (!field) return;
+    // Line up with the search cell itself so the panel is flush with its left edge and sits
+    // below the whole cell, not on top of its bottom edge.
+    const anchor = (field.closest(".search-cell") as HTMLElement | null) ?? field;
     const rect = anchor.getBoundingClientRect();
     const viewport = window.visualViewport;
     const viewTop = viewport?.offsetTop ?? 0;
@@ -151,7 +155,8 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     if (nearActive) inputRef.current?.select();
     setMessage("");
     // If the field sits low on the screen, move the page up so the panel has room below it.
-    const anchor = wrapRef.current;
+    const field = wrapRef.current;
+    const anchor = field ? ((field.closest(".search-cell") as HTMLElement | null) ?? field) : null;
     if (anchor) {
       const rect = anchor.getBoundingClientRect();
       const viewport = window.visualViewport;

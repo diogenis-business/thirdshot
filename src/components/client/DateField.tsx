@@ -105,7 +105,10 @@ export default function DateField({
   const place = useCallback(() => {
     const button = btnRef.current;
     if (!button) return;
-    const rect = button.getBoundingClientRect();
+    // In a search bar, line up with the search cell itself so the panel is flush with its left
+    // edge and sits below the whole cell. In forms, line up with the field button.
+    const anchor = variant === "search" ? ((button.closest(".search-cell") as HTMLElement | null) ?? button) : button;
+    const rect = anchor.getBoundingClientRect();
     // Use the visible viewport so phone toolbars and the keyboard do not cover the popup.
     const viewport = window.visualViewport;
     const viewTop = viewport?.offsetTop ?? 0;
@@ -146,7 +149,7 @@ export default function DateField({
         ? prev
                   : { sheet: false, top, left, width, maxHeight, skirtTop: pos.skirtTop, skirtHeight: pos.skirtHeight },
     );
-  }, [withTime]);
+  }, [withTime, variant]);
 
   useEffect(() => {
     if (!open) return;
