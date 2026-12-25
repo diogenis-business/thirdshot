@@ -26,6 +26,8 @@ type Props = {
 
 const NEAR_TEXT = "Near me";
 const POP_WIDTH = 360;
+// At this width or narrower, the panel matches the search cell width.
+const PHONE_MAX_WIDTH = 640;
 
 function displayValue(value: string) {
   return value === NEAR_TEXT ? NEAR_TEXT : value;
@@ -71,12 +73,20 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     const screenWidth = window.screen?.width ?? 0;
     let viewWidth = viewport?.width ?? window.innerWidth;
     if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
-    // Start at the cell's left edge, and narrow the panel if the screen ends before 360px.
-    const minLeft = viewLeft + 12;
-    const left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
-    const width = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
     const top = Math.round(rect.bottom + 8);
     const maxHeight = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
+    let left: number;
+    let width: number;
+    if (viewWidth <= PHONE_MAX_WIDTH) {
+      // On phones the panel is exactly as wide as the search cell, so both edges line up.
+      left = Math.round(rect.left);
+      width = Math.round(rect.width);
+    } else {
+      // On wider screens keep a comfortable width and stay inside the viewport.
+      const minLeft = viewLeft + 12;
+      left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
+      width = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
+    }
     setPos((prev) =>
       prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
         ? prev

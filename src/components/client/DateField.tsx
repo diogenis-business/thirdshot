@@ -37,6 +37,8 @@ const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 const POP_WIDTH = 354;
 // On screens this wide or narrower, the picker is a sheet fixed to the bottom of the screen.
 const SHEET_MAX_WIDTH = 640;
+// In a search bar, at this width or narrower the panel matches the search cell width.
+const PHONE_MAX_WIDTH = 640;
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -124,12 +126,19 @@ export default function DateField({
     // In a search bar, always open below the cell (like the location picker), even on phones,
     // so the cell stays in view. The panel scrolls inside and stops at the bottom of the screen.
     if (variant === "search") {
-      // Start at the cell's left edge, and narrow the panel if the screen ends before 354px.
-      const minLeft = viewLeft + 12;
-      const left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
-      const searchWidth = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
       const top = Math.round(rect.bottom + 8);
       const room = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
+      let left: number;
+      let searchWidth: number;
+      if (viewWidth <= PHONE_MAX_WIDTH) {
+        // On phones the panel is exactly as wide as the search cell, so both edges line up.
+        left = Math.round(rect.left);
+        searchWidth = Math.round(rect.width);
+      } else {
+        const minLeft = viewLeft + 12;
+        left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
+        searchWidth = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
+      }
       setPos((prev) =>
         !prev.sheet && prev.top === top && prev.left === left && prev.width === searchWidth && prev.maxHeight === room
           ? prev
