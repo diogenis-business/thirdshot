@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { Download, FileDown, Printer } from "lucide-react";
 
 /**
- * Print button with a fallback for browsers that block the print dialog
- * (common in in-app browsers and phone webviews). If the dialog does not open,
- * we show a message with a direct download link for a standalone receipt file.
+ * Receipt actions: download the server-made PDF, print, or download the
+ * standalone HTML file. The print button has a fallback for browsers that
+ * block the print dialog (common in in-app browsers and phone webviews).
  */
-export function PrintButton({ downloadHref }: { downloadHref: string }) {
+export function PrintButton({ downloadHref, pdfHref }: { downloadHref: string; pdfHref?: string }) {
   const [blocked, setBlocked] = useState(false);
   const opened = useRef(false);
+  const fallbackHref = pdfHref ?? downloadHref;
 
   useEffect(() => {
     const mark = () => {
@@ -39,11 +40,16 @@ export function PrintButton({ downloadHref }: { downloadHref: string }) {
   return (
     <div className="no-print" style={{ display: "grid", gap: 8, justifyItems: "end" }}>
       <div className="row-wrap" style={{ gap: 8 }}>
+        {pdfHref ? (
+          <a href={pdfHref} className="btn btn-primary btn-sm">
+            <FileDown size={14} /> Download PDF
+          </a>
+        ) : null}
         <button type="button" className="btn btn-outline btn-sm" onClick={handlePrint}>
           <Printer size={14} /> Print / Save as PDF
         </button>
         <a href={downloadHref} className="btn btn-ghost btn-sm">
-          <Download size={14} /> Download receipt
+          <Download size={14} /> Download HTML
         </a>
       </div>
       {blocked ? (
@@ -51,10 +57,12 @@ export function PrintButton({ downloadHref }: { downloadHref: string }) {
           <Download size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
             Your browser did not open the print dialog.{" "}
-            <a href={downloadHref} className="link" style={{ fontWeight: 700 }}>
+            <a href={fallbackHref} className="link" style={{ fontWeight: 700 }}>
               Download the receipt file
             </a>{" "}
-            and open it to print or save as PDF from your phone&apos;s files or share sheet.
+            {pdfHref
+              ? "instead."
+              : "and open it to print or save as PDF from your phone's files or share sheet."}
           </span>
         </div>
       ) : null}
