@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { createPendingPayment, refundPayment } from "@/lib/payments";
+import { closeStripeCheckout, createPendingPayment, refundPayment } from "@/lib/payments";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import { activeWaiverForClub, hasSigned, isMinorUser, readAcceptance, recordSignature } from "@/lib/waivers";
@@ -48,7 +48,13 @@ export async function registerEventAction(_prev: ActionState, formData: FormData
   if (existing && existing.status !== "CANCELLED") return fail("You are already registered for this event.");
   if (existing && existing.status === "CANCELLED") {
     if (existing.payment && existing.payment.status === "PENDING") {
-      await prisma.payment.delete({ where: { id: existing.payment.id } });
+      const closed = await closeStripeCheckout(existing.payment);
+      if (closed === "paid") {
+        // The old checkout was paid at the last moment: send the money back before a new registration.
+        await refundPayment(existing.payment.id);
+      } else {
+        await prisma.payment.delete({ where: { id: existing.payment.id } });
+      }
     }
     await prisma.clubEventRegistration.delete({ where: { id: existing.id } });
   }
@@ -93,10 +99,16 @@ export async function cancelEventRegistrationAction(formData: FormData) {
       include: { payment: true, event: true },
     });
     if (!reg || reg.status === "CANCELLED") throw new AppError("You are not registered for this event.");
-    if (reg.payment?.status === "PAID") {
-      await refundPayment(reg.payment.id);
-    } else if (reg.payment && reg.payment.status === "PENDING") {
-      await prisma.payment.update({ where: { id: reg.payment.id }, data: { status: "CANCELLED" } });
+    let payment = reg.payment;
+    if (payment?.status === "PENDING") {
+      // Close an open Stripe Checkout page first. If the card was just paid, refund it below.
+      const closed = await closeStripeCheckout(payment);
+      if (closed === "paid") payment = await prisma.payment.findUnique({ where: { id: payment.id } });
+    }
+    if (payment?.status === "PAID") {
+      await refundPayment(payment.id);
+    } else if (payment?.status === "PENDING") {
+      await prisma.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
     }
     await prisma.clubEventRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } });
     await prisma.notification.create({

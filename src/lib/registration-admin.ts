@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
-import { createPendingPayment, refundPayment } from "./payments";
+import { createPendingPayment, closeStripeCheckout, refundPayment } from "./payments";
+import { releaseDiscountCode } from "./pricing-server";
 import { buildQuote, refundCentsFor } from "./pricing";
 import { rulesAcceptanceText } from "./policies";
 import { money } from "./format";
@@ -118,29 +119,124 @@ export function cancelledEntryMessage(entryLabel: "Entry" | "League entry", outc
 }
 
 /**
+ * Cancel an unpaid payment that will not be paid: mark it cancelled with its pending registration
+ * and team, give its discount code use back, and offer the freed spot to the waitlist.
+ * Only a still-pending payment is cancelled; one that just completed keeps its paid state.
+ */
+export async function cancelPendingPaymentAndRelease(payment: {
+  id: string;
+  status: string;
+  discountCodeId: string | null;
+  tournamentRegistrationId: string | null;
+  leagueRegistrationId: string | null;
+  clubEventRegistrationId: string | null;
+}): Promise<{ cancelled: boolean; released: boolean; promoted: boolean }> {
+  let freedTournamentDivisionId: string | null = null;
+  let freedLeagueDivisionId: string | null = null;
+  let released = false;
+  const discountCodeId = payment.discountCodeId;
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const changed = await tx.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+    if (changed.count === 0) return false;
+    if (payment.tournamentRegistrationId) {
+      const reg = await tx.tournamentRegistration.findUnique({ where: { id: payment.tournamentRegistrationId } });
+      if (reg && reg.status === "PENDING_PAYMENT") {
+        await tx.tournamentRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } });
+        await tx.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }).catch(() => null);
+        freedTournamentDivisionId = reg.divisionId;
+        released = true;
+      }
+    }
+    if (payment.leagueRegistrationId) {
+      const reg = await tx.leagueRegistration.findUnique({ where: { id: payment.leagueRegistrationId } });
+      if (reg && reg.status === "PENDING_PAYMENT") {
+        await tx.leagueRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } });
+        await tx.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }).catch(() => null);
+        freedLeagueDivisionId = reg.divisionId;
+        released = true;
+      }
+    }
+    if (payment.clubEventRegistrationId) {
+      const reg = await tx.clubEventRegistration.findUnique({ where: { id: payment.clubEventRegistrationId } });
+      if (reg && reg.status === "PENDING_PAYMENT") {
+        await tx.clubEventRegistration.update({ where: { id: reg.id }, data: { status: "CANCELLED" } });
+      }
+    }
+    return true;
+  });
+  if (!cancelled) return { cancelled: false, released: false, promoted: false };
+
+  // A cancelled checkout gives its discount code use back to the pool.
+  if (discountCodeId) {
+    try {
+      await releaseDiscountCode(discountCodeId);
+    } catch (error) {
+      console.error("cancelPendingPaymentAndRelease discount release", error);
+    }
+  }
+  // The released spot goes to the first team on the waitlist for that division.
+  let promoted = false;
+  try {
+    if (freedTournamentDivisionId) {
+      promoted = (await promoteNextTournamentWaitlist(freedTournamentDivisionId)) !== null;
+    } else if (freedLeagueDivisionId) {
+      promoted = (await promoteNextLeagueWaitlist(freedLeagueDivisionId)) !== null;
+    }
+  } catch (error) {
+    console.error("cancelPendingPaymentAndRelease promote", error);
+  }
+  return { cancelled: true, released, promoted };
+}
+
+/**
+ * A Stripe Checkout Session expired or its delayed payment failed: the pending payment can no longer
+ * be paid on that page, so cancel it and free its spot. Ignores stale sessions and settled payments.
+ */
+export async function releaseAbandonedStripeCheckout(session: { id: string; metadata?: { paymentId?: string } | null }): Promise<boolean> {
+  const paymentId = session.metadata?.paymentId;
+  if (!paymentId) return false;
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
+  if (!payment || payment.status !== "PENDING" || payment.provider !== "STRIPE") return false;
+  if (payment.providerSessionId && payment.providerSessionId !== session.id) return false;
+  return (await cancelPendingPaymentAndRelease(payment)).cancelled;
+}
+
+/**
  * Settle the payment of an entry that is cancelled, using the same rules as the
  * registrations page: refund a paid entry when asked, cancel an unpaid checkout, or keep the payment.
+ * An open Stripe Checkout page is closed first.
  */
 export async function settleCancelledEntryPayment(
-  payment: { id: string; status: string; amountCents: number } | null | undefined,
+  payment: { id: string; status: string; amountCents: number; provider?: string; providerSessionId?: string | null } | null | undefined,
   withRefund: boolean,
   /** Refund share from the current price tier rule (0-100). Defaults to a full refund. */
   refundPercent = 100,
 ): Promise<EntryPaymentOutcome> {
+  let current = payment ?? null;
+  // Close an open Stripe Checkout page first, so the card cannot be charged after the entry is cancelled.
+  if (current?.status === "PENDING") {
+    const closed = await closeStripeCheckout({
+      id: current.id,
+      status: current.status,
+      provider: current.provider ?? "",
+      providerSessionId: current.providerSessionId ?? null,
+    });
+    if (closed === "paid") current = await prisma.payment.findUnique({ where: { id: current.id } });
+  }
   // A paid entry is refunded only when asked; an unpaid checkout is cancelled. Other states stay as they are.
-  if (payment?.status === "PAID" && withRefund) {
-    const refundCents = refundCentsFor(payment.amountCents, refundPercent);
+  if (current?.status === "PAID" && withRefund) {
+    const refundCents = refundCentsFor(current.amountCents, refundPercent);
     if (refundCents > 0) {
-      const done = await refundPayment(payment.id, refundCents, refundPercent);
-      return { refunded: true, refundedCents: done, fullRefund: done >= payment.amountCents, keptPaid: false, cancelledPending: false };
+      const done = await refundPayment(current.id, refundCents, refundPercent);
+      return { refunded: true, refundedCents: done, fullRefund: done >= current.amountCents, keptPaid: false, cancelledPending: false };
     }
     return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: true, cancelledPending: false };
   }
-  if (payment?.status === "PENDING") {
-    await prisma.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
+  if (current?.status === "PENDING") {
+    await prisma.payment.update({ where: { id: current.id }, data: { status: "CANCELLED" } });
     return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: false, cancelledPending: true };
   }
-  return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: payment?.status === "PAID", cancelledPending: false };
+  return { refunded: false, refundedCents: 0, fullRefund: false, keptPaid: current?.status === "PAID", cancelledPending: false };
 }
 
 /**

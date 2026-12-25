@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { fulfillPayment } from "@/lib/payments";
+import { closeStripeCheckout, fulfillPayment } from "@/lib/payments";
 import {
   planTeamRemoval,
   promoteNextLeagueWaitlist,
@@ -52,6 +52,12 @@ export async function confirmTournamentRegAction(_prev: ActionState, formData: F
     if (active >= reg.division.maxTeams) return fail("The division is full. Raise the maximum teams or cancel an entry first.");
 
     if (reg.payment && reg.payment.status === "PENDING" && reg.status === "PENDING_PAYMENT") {
+      // Close any open card checkout first, so the player cannot also pay by card after this entry is confirmed.
+      const closed = await closeStripeCheckout(reg.payment);
+      if (closed === "paid") {
+        bust();
+        return ok(`${reg.user.firstName} ${reg.user.lastName} confirmed. The card payment completed online just now.`);
+      }
       await fulfillPayment(reg.payment.id, { provider: "MANUAL", method: "MANUAL" });
       bust();
       return ok(`${reg.user.firstName} ${reg.user.lastName} confirmed. Payment recorded as received offline.`);
@@ -235,6 +241,12 @@ export async function confirmLeagueRegAction(_prev: ActionState, formData: FormD
     if (active >= reg.division.maxTeams) return fail("The division is full. Raise the maximum teams or cancel an entry first.");
 
     if (reg.payment && reg.payment.status === "PENDING" && reg.status === "PENDING_PAYMENT") {
+      // Close any open card checkout first, so the player cannot also pay by card after this entry is confirmed.
+      const closed = await closeStripeCheckout(reg.payment);
+      if (closed === "paid") {
+        bust();
+        return ok(`${reg.user.firstName} ${reg.user.lastName} confirmed. The card payment completed online just now.`);
+      }
       await fulfillPayment(reg.payment.id, { provider: "MANUAL", method: "MANUAL" });
       bust();
       return ok(`${reg.user.firstName} ${reg.user.lastName} confirmed. Payment recorded as received offline.`);

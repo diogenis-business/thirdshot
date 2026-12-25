@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "./db";
-import { addMonths } from "./format";
+import { addMonths, money } from "./format";
 import { CLUB_PLANS, type PlanKey } from "./constants";
 
 export type PaymentMode = "demo" | "stripe";
@@ -44,8 +44,9 @@ export async function fulfillPayment(
     }
 
     const now = new Date();
-    await tx.payment.update({
-      where: { id: payment.id },
+    // Claim the payment with a conditional update so two webhook deliveries cannot both confirm it.
+    const claimed = await tx.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
       data: {
         status: "PAID",
         provider: opts.provider,
@@ -54,6 +55,11 @@ export async function fulfillPayment(
         paidAt: now,
       },
     });
+    if (claimed.count === 0) {
+      const current = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      if (current.status === "PAID") return current;
+      throw new Error("This payment can no longer be completed.");
+    }
 
     const notifications: Array<{ userId: string; type: string; title: string; body: string; link?: string }> = [];
 
@@ -148,8 +154,106 @@ export async function fulfillPayment(
   });
 }
 
-/** Create a Stripe Checkout Session. Requires PAYMENT_MODE=stripe and keys. */
-export async function createStripeCheckout(paymentId: string): Promise<string> {
+function stripeClient() {
+  return new Stripe(process.env.STRIPE_SECRET_KEY as string);
+}
+
+function paymentIntentIdOf(value: string | Stripe.PaymentIntent | null | undefined): string | null {
+  return typeof value === "string" ? value : value?.id ?? null;
+}
+
+function isLocalUrl(url: string) {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url);
+}
+
+/** Public URL for Stripe return links. Prefer APP_URL; fall back to the request origin. */
+function resolveAppUrl(origin?: string | null): string {
+  const configured = (process.env.APP_URL || "").trim().replace(/\/$/, "");
+  if (configured && !(origin && isLocalUrl(configured) && !isLocalUrl(origin))) return configured;
+  return (origin || configured || "http://localhost:3000").replace(/\/$/, "");
+}
+
+/** Refund a Stripe charge in full. Throws so the webhook can be retried by Stripe. */
+async function refundStripeCharge(paymentIntent: string, idempotencyKey: string): Promise<void> {
+  await stripeClient().refunds.create({ payment_intent: paymentIntent, reason: "duplicate" }, { idempotencyKey });
+}
+
+/**
+ * Record a paid Stripe Checkout Session on its payment. Safe to call more than once, from the
+ * webhook or the success page. When the payment can no longer be confirmed (cancelled, paid another
+ * way, or a second card charge for the same payment), the card charge is refunded automatically.
+ */
+export async function handlePaidStripeSession(session: Stripe.Checkout.Session): Promise<void> {
+  const paymentId = session.metadata?.paymentId;
+  const paymentIntent = paymentIntentIdOf(session.payment_intent);
+  if (!paymentId || !paymentIntent) {
+    console.error("Stripe session is missing its payment reference or payment intent", session.id);
+    return;
+  }
+  if (session.payment_status !== "paid") return;
+
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
+  if (!payment) {
+    console.error("Stripe paid a session for an unknown payment record; refunding it", session.id, paymentId);
+    await refundStripeCharge(paymentIntent, `auto-refund-${paymentIntent}`);
+    return;
+  }
+  if (session.amount_total != null && session.amount_total < payment.amountCents) {
+    console.error("Stripe session amount is less than the payment total", session.id, paymentId, session.amount_total, payment.amountCents);
+    return;
+  }
+
+  if (payment.status === "PENDING") {
+    await fulfillPayment(payment.id, { provider: "STRIPE", method: "CARD", providerPaymentId: paymentIntent });
+    return;
+  }
+  // The same charge is already recorded on this payment: a repeated event, or a refunded charge.
+  if (payment.provider === "STRIPE" && payment.providerPaymentId === paymentIntent) return;
+
+  // The payment is already settled another way: paid offline or demo, or paid with a different card
+  // charge, or the checkout was cancelled and its spot released. Send this card charge back.
+  const chargeCents = session.amount_total ?? payment.amountCents;
+  await refundStripeCharge(paymentIntent, `auto-refund-${paymentIntent}`);
+  if (payment.status === "CANCELLED" || payment.status === "FAILED") {
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "REFUNDED",
+        provider: "STRIPE",
+        method: "CARD",
+        providerPaymentId: paymentIntent,
+        refundedCents: Math.min(payment.amountCents, chargeCents),
+        refundPercent: null,
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        userId: payment.userId,
+        type: "BILLING",
+        title: "Card payment refunded",
+        body: `Your card payment of ${money(chargeCents)} for ${payment.description} came in after the checkout was closed. It was refunded in full.`,
+        link: `/receipts/${payment.id}`,
+      },
+    });
+    return;
+  }
+  await prisma.notification.create({
+    data: {
+      userId: payment.userId,
+      type: "BILLING",
+      title: "Duplicate card payment refunded",
+      body: `A second card payment of ${money(chargeCents)} for ${payment.description} was refunded automatically. Your entry is unchanged.`,
+      link: `/receipts/${payment.id}`,
+    },
+  });
+}
+
+/**
+ * Create a Stripe Checkout Session (or reuse the open one) for a pending payment.
+ * Requires PAYMENT_MODE=stripe, the Stripe keys and a database payment with status PENDING.
+ * `origin` is the request origin, used for return links when APP_URL is missing or points to localhost.
+ */
+export async function createStripeCheckout(paymentId: string, origin?: string | null): Promise<string> {
   if (paymentMode() !== "stripe") throw new Error("Stripe checkout is not configured.");
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
@@ -159,13 +263,35 @@ export async function createStripeCheckout(paymentId: string): Promise<string> {
   if (payment.status !== "PENDING") throw new Error("This payment is not pending.");
   if (payment.amountCents <= 0) throw new Error("Nothing to pay.");
 
-  const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+  const appUrl = resolveAppUrl(origin);
+  const stripe = stripeClient();
+
+  // Keep one open Checkout Session per payment, so a second click or tab cannot charge the card twice.
+  if (payment.provider === "STRIPE" && payment.providerSessionId) {
+    const existing = await stripe.checkout.sessions.retrieve(payment.providerSessionId).catch(() => null);
+    if (
+      existing &&
+      existing.status === "open" &&
+      existing.url &&
+      existing.currency === "usd" &&
+      (existing.amount_total == null || existing.amount_total === payment.amountCents)
+    ) {
+      return existing.url;
+    }
+    if (existing && existing.status === "complete") {
+      if (existing.payment_status === "paid") {
+        await handlePaidStripeSession(existing);
+        return `${appUrl}/checkout/success?payment=${payment.id}`;
+      }
+      throw new Error("Your card payment is still processing. Wait a moment and refresh this page.");
+    }
+  }
+
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer_email: payment.user.email,
-    // Stripe emails an official receipt to this address when the card payment succeeds.
-    payment_intent_data: { receipt_email: payment.user.email },
+    // Stripe emails an official receipt to this address when the card payment succeeds (live mode).
+    payment_intent_data: { receipt_email: payment.user.email, metadata: { paymentId: payment.id } },
     line_items: [
       {
         quantity: 1,
@@ -193,20 +319,78 @@ export async function createStripeCheckout(paymentId: string): Promise<string> {
 /** On the Stripe return page, verify the completed session in case the webhook is delayed. */
 export async function syncStripeCheckoutSession(paymentId: string, sessionId: string): Promise<void> {
   if (paymentMode() !== "stripe") return;
-  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
-  if (!payment || payment.status !== "PENDING" || payment.providerSessionId !== sessionId) return;
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
-  if (session.payment_status === "paid") {
-    const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
-    await fulfillPayment(paymentId, { provider: "STRIPE", method: "CARD", providerPaymentId: paymentIntent });
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true } });
+  if (!payment) return;
+  const session = await stripeClient().checkout.sessions.retrieve(sessionId);
+  // Only a session created for this payment may change it.
+  if (session.metadata?.paymentId !== paymentId) return;
+  if (session.status === "complete") await handlePaidStripeSession(session);
+}
+
+export type CloseStripeCheckoutResult = "paid" | "closed" | "none";
+
+/**
+ * Close the Stripe Checkout page of a pending payment before the payment is cancelled or recorded as
+ * paid offline, so the card cannot be charged after the entry is closed.
+ * Returns "paid" when Stripe shows the checkout was already completed and paid (the payment record is
+ * updated first), "closed" when no open checkout is left, and "none" when there is no Stripe checkout.
+ */
+export async function closeStripeCheckout(payment: {
+  id: string;
+  status: string;
+  provider: string;
+  providerSessionId: string | null;
+}): Promise<CloseStripeCheckoutResult> {
+  if (paymentMode() !== "stripe" || payment.provider !== "STRIPE" || !payment.providerSessionId) return "none";
+  try {
+    const stripe = stripeClient();
+    let session = await stripe.checkout.sessions.retrieve(payment.providerSessionId);
+    if (session.status === "open") {
+      try {
+        session = await stripe.checkout.sessions.expire(session.id);
+      } catch (error) {
+        // The session may have completed a moment ago; read its current state.
+        session = await stripe.checkout.sessions.retrieve(payment.providerSessionId);
+      }
+    }
+    if (session.status === "open") {
+      console.error("Stripe checkout session is still open after an expire request", session.id);
+      return "none";
+    }
+    if (session.status === "complete" && session.payment_status === "paid") {
+      await handlePaidStripeSession(session);
+      return "paid";
+    }
+    return "closed";
+  } catch (error) {
+    // Do not block a cancel when Stripe is unreachable. A late card charge is refunded by the webhook.
+    console.error("closeStripeCheckout", error);
+    return "none";
   }
 }
 
-/** Refund a paid payment (demo mode updates the record; Stripe mode calls the API). */
+/** Find the Stripe PaymentIntent for a payment, filling it in from the Checkout Session when missing. */
+async function resolveStripePaymentIntent(
+  payment: { id: string; providerPaymentId: string | null; providerSessionId: string | null },
+  stripe: Stripe,
+): Promise<string> {
+  if (payment.providerPaymentId) return payment.providerPaymentId;
+  if (payment.providerSessionId) {
+    const session = await stripe.checkout.sessions.retrieve(payment.providerSessionId);
+    const paymentIntent = paymentIntentIdOf(session.payment_intent);
+    if (paymentIntent) {
+      await prisma.payment.update({ where: { id: payment.id }, data: { providerPaymentId: paymentIntent } });
+      return paymentIntent;
+    }
+  }
+  throw new Error("This card payment has no Stripe charge reference, so it cannot be refunded automatically. Refund it in the Stripe dashboard.");
+}
+
 /**
  * Refund a paid payment. With no amount, the full amount paid is refunded.
- * A smaller amount is a part refund. Returns the amount refunded in cents.
+ * A smaller amount is a part refund. Returns the total amount refunded in cents.
+ * In Stripe mode the refund goes through the Stripe API first. Refunds already made on the same
+ * charge are counted, so a retry after a failed save cannot refund the card twice.
  */
 export async function refundPayment(paymentId: string, refundCents?: number, refundPercent?: number | null): Promise<number> {
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
@@ -216,17 +400,63 @@ export async function refundPayment(paymentId: string, refundCents?: number, ref
   if (amount <= 0) throw new Error("The refund amount must be more than zero.");
   const isFull = amount >= payment.amountCents;
 
-  if (payment.provider === "STRIPE" && payment.providerPaymentId) {
+  let recordCents = amount;
+  if (payment.provider === "STRIPE") {
     if (paymentMode() !== "stripe") throw new Error("Stripe is not configured for refunds.");
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
-    await stripe.refunds.create({ payment_intent: payment.providerPaymentId, ...(isFull ? {} : { amount }) });
+    const stripe = stripeClient();
+    const paymentIntent = await resolveStripePaymentIntent(payment, stripe);
+
+    // Refunds already made on this charge (succeeded or still pending).
+    const existing = await stripe.refunds.list({ payment_intent: paymentIntent, limit: 100 });
+    const already = existing.data
+      .filter((r) => r.status === "succeeded" || r.status === "pending")
+      .reduce((sum, r) => sum + r.amount, 0);
+    const remainingOnCharge = Math.max(0, payment.amountCents - already);
+    const stillToRefund = Math.max(0, amount - already);
+    if (stillToRefund > 0 && remainingOnCharge > 0) {
+      const refundAmount = isFull ? remainingOnCharge : Math.min(stillToRefund, remainingOnCharge);
+      await stripe.refunds.create(
+        {
+          payment_intent: paymentIntent,
+          reason: "requested_by_customer",
+          ...(refundAmount >= remainingOnCharge ? {} : { amount: refundAmount }),
+        },
+        { idempotencyKey: `refund-${payment.id}-${amount}` },
+      );
+    }
+    recordCents = Math.min(payment.amountCents, Math.max(amount, already));
   }
 
   await prisma.payment.update({
     where: { id: payment.id },
-    data: { status: "REFUNDED", refundedCents: amount, refundPercent: refundPercent ?? null },
+    data: { status: "REFUNDED", refundedCents: recordCents, refundPercent: refundPercent ?? null },
   });
-  return amount;
+  return recordCents;
+}
+
+/**
+ * Bring a payment record in line with the refunds Stripe holds for its charge. Used by the webhook
+ * (charge.refunded, refund.failed, refund.updated): a partial refund made in the Stripe dashboard
+ * shows as a part refund, and a failed refund puts the payment back to paid.
+ */
+export async function syncStripeRefundState(paymentIntentId: string): Promise<void> {
+  if (paymentMode() !== "stripe") return;
+  const payment = await prisma.payment.findFirst({ where: { providerPaymentId: paymentIntentId } });
+  if (!payment || payment.provider !== "STRIPE") return;
+  const refunds = await stripeClient().refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+  const refunded = Math.min(
+    payment.amountCents,
+    refunds.data.filter((r) => r.status === "succeeded" || r.status === "pending").reduce((sum, r) => sum + r.amount, 0),
+  );
+  if (refunded <= 0) {
+    if (payment.status === "REFUNDED") {
+      await prisma.payment.update({ where: { id: payment.id }, data: { status: "PAID", refundedCents: 0, refundPercent: null } });
+    }
+    return;
+  }
+  if (payment.status !== "REFUNDED" || payment.refundedCents !== refunded) {
+    await prisma.payment.update({ where: { id: payment.id }, data: { status: "REFUNDED", refundedCents: refunded } });
+  }
 }
 
 export async function createPendingPayment(input: {
