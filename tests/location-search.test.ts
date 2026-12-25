@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  findLeaguesByLocation,
+  findTournamentsByLocation,
   leagueLocationAll,
   leagueLocationAny,
   locationTerms,
@@ -109,37 +111,66 @@ describe("term clauses", () => {
 describe("strict and forgiving location filters", () => {
   const denver: Row = { city: "Denver", state: "CO", venueName: "Summit Dink Club", club: { name: "Summit Dink Club" } };
   const brooklyn: Row = { city: "Brooklyn", state: "NY", venueName: "Pier 2", club: { name: "Baseline Athletic Club" } };
+  const scope = [denver, brooklyn];
 
-  const rowsFor = (terms: string[], scope: Row[], strict: (t: string[]) => any, any: (t: string[]) => any): Row[] => {
-    const both = scope.filter((row) => matches(strict(terms), row));
-    return both.length > 0 ? both : scope.filter((row) => matches(any(terms), row));
+  /** Fake database run that records each clause the real helper asks for. */
+  const fakeRun = () => {
+    const calls: (object | null)[] = [];
+    const run = async (clause: any) => {
+      calls.push(clause);
+      const rows = clause ? scope.filter((row) => matches(clause, row)) : scope;
+      return { total: rows.length, rows };
+    };
+    return { calls, run };
   };
 
-  it("uses every term first (strict), and keeps matching rows", () => {
-    const strict = tournamentLocationAll(["Denver", "CO"]);
-    expect(matches(strict, denver)).toBe(true);
-    expect(matches(strict, brooklyn)).toBe(false);
-    expect(rowsFor(["Denver", "CO"], [denver, brooklyn], tournamentLocationAll, tournamentLocationAny)).toEqual([
-      denver,
-    ]);
+  it("uses every term first (strict), in one pass", async () => {
+    const { calls, run } = fakeRun();
+    const result = await findTournamentsByLocation(locationTerms("Denver, CO"), run);
+    expect(result.total).toBe(1);
+    expect(result.rows).toEqual([denver]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({ AND: tournamentLocationAll(["Denver", "CO"]).AND });
   });
 
-  it("falls back to any term when no row matches every term, for 'Denver, CO, USA'", () => {
+  it("falls back to any term when no row matches every term, for 'Denver, CO, USA'", async () => {
+    const { calls, run } = fakeRun();
     const terms = locationTerms("Denver, CO, USA");
     expect(terms).toEqual(["Denver", "CO", "USA"]);
-    // Strict finds nothing because no row has "USA".
-    expect([denver, brooklyn].filter((row) => matches(tournamentLocationAll(terms), row))).toEqual([]);
-    // The forgiving pass still finds Denver.
-    expect(rowsFor(terms, [denver, brooklyn], tournamentLocationAll, tournamentLocationAny)).toEqual([denver]);
+    // Strict finds nothing because no row has "USA". The forgiving pass still finds Denver.
+    const result = await findTournamentsByLocation(terms, run);
+    expect(result.total).toBe(1);
+    expect(result.rows).toEqual([denver]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toHaveProperty("AND");
+    expect(calls[1]).toHaveProperty("OR");
   });
 
-  it("does the same for leagues, with 'near Denver' and 'Brooklyn, New York'", () => {
-    expect(rowsFor(locationTerms("near Denver"), [denver, brooklyn], leagueLocationAll, leagueLocationAny)).toEqual([
-      denver,
-    ]);
-    expect(
-      rowsFor(locationTerms("Brooklyn, New York"), [denver, brooklyn], leagueLocationAll, leagueLocationAny),
-    ).toEqual([brooklyn]);
+  it("does the same for leagues, with 'near Denver' and 'Brooklyn, New York'", async () => {
+    const near = fakeRun();
+    const nearResult = await findLeaguesByLocation(locationTerms("near Denver"), near.run);
+    expect(nearResult.rows).toEqual([denver]);
+    expect(near.calls).toHaveLength(2);
+
+    const brooklynRun = fakeRun();
+    const brooklynResult = await findLeaguesByLocation(locationTerms("Brooklyn, New York"), brooklynRun.run);
+    expect(brooklynResult.rows).toEqual([brooklyn]);
+    expect(brooklynRun.calls).toHaveLength(1);
+  });
+
+  it("uses no location filter when there are no terms", async () => {
+    const { calls, run } = fakeRun();
+    const result = await findTournamentsByLocation(locationTerms("  "), run);
+    expect(result.total).toBe(2);
+    expect(calls).toEqual([null]);
+  });
+
+  it("does not run the forgiving pass for a single term that matches nothing", async () => {
+    const { calls, run } = fakeRun();
+    const result = await findLeaguesByLocation(locationTerms("Paris"), run);
+    expect(result.total).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toHaveProperty("AND");
   });
 
   it("builds strict as AND over all terms and forgiving as OR over all terms", () => {
@@ -152,8 +183,10 @@ describe("strict and forgiving location filters", () => {
     expect(Object.keys(leagueLocationAny(terms))).toEqual(["OR"]);
   });
 
-  it("matches nothing for an unknown place, even in the forgiving pass", () => {
-    const terms = locationTerms("Paris, France");
-    expect(rowsFor(terms, [denver, brooklyn], leagueLocationAll, leagueLocationAny)).toEqual([]);
+  it("matches nothing for an unknown place, even in the forgiving pass", async () => {
+    const { calls, run } = fakeRun();
+    const result = await findLeaguesByLocation(locationTerms("Paris, France"), run);
+    expect(result.total).toBe(0);
+    expect(calls).toHaveLength(2);
   });
 });

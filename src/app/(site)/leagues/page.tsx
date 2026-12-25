@@ -7,7 +7,7 @@ import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
-import { leagueLocationAll, leagueLocationAny, locationTerms } from "@/lib/location-search";
+import { findLeaguesByLocation, locationTerms } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball leagues",
@@ -76,9 +76,7 @@ export default async function LeaguesPage({
     ]);
     return { total, leagues };
   };
-  let { total, leagues } = await run(terms.length ? leagueLocationAll(terms) : null);
-  // Extra words such as "Denver, CO, USA" should not hide the league: if every term fails, try any term.
-  if (total === 0 && terms.length > 1) ({ total, leagues } = await run(leagueLocationAny(terms)));
+  const { total, leagues } = await findLeaguesByLocation(terms, run);
   const formatCounts = await prisma.league.groupBy({ by: ["format"], where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] } }, _count: { _all: true } });
 
   const buildHref = (overrides: Record<string, string | undefined>) => {

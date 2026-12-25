@@ -6,7 +6,7 @@ import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
-import { locationTerms, tournamentLocationAll, tournamentLocationAny } from "@/lib/location-search";
+import { findTournamentsByLocation, locationTerms } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball tournaments",
@@ -86,9 +86,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
     ]);
     return { total, tournaments };
   };
-  let { total, tournaments } = await run(terms.length ? tournamentLocationAll(terms) : null);
-  // Extra words such as "Denver, CO, USA" should not hide the event: if every term fails, try any term.
-  if (total === 0 && terms.length > 1) ({ total, tournaments } = await run(tournamentLocationAny(terms)));
+  const { total, tournaments } = await findTournamentsByLocation(terms, run);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const buildHref = (overrides: Record<string, string | undefined>) => {

@@ -80,3 +80,38 @@ export function leagueLocationAll(terms: string[]): Prisma.LeagueWhereInput {
 export function leagueLocationAny(terms: string[]): Prisma.LeagueWhereInput {
   return { OR: terms.map(leagueTerm) };
 }
+
+type LocationResult = { total: number };
+
+/**
+ * Run the location search. No terms: no location filter. Otherwise try every term first (strict).
+ * If strict finds nothing and there is more than one term, try any term (forgiving), so extra
+ * words like "Denver, CO, USA" still find the event.
+ */
+async function runWithLocationFallback<T, R extends LocationResult>(
+  terms: string[],
+  all: (terms: string[]) => T,
+  any: (terms: string[]) => T,
+  run: (clause: T | null) => Promise<R>,
+): Promise<R> {
+  if (terms.length === 0) return run(null);
+  const strict = await run(all(terms));
+  if (strict.total > 0 || terms.length === 1) return strict;
+  return run(any(terms));
+}
+
+/** Find tournaments by typed location terms, with the strict-then-forgiving fallback. */
+export function findTournamentsByLocation<R extends LocationResult>(
+  terms: string[],
+  run: (clause: Prisma.TournamentWhereInput | null) => Promise<R>,
+): Promise<R> {
+  return runWithLocationFallback(terms, tournamentLocationAll, tournamentLocationAny, run);
+}
+
+/** Find leagues by typed location terms, with the strict-then-forgiving fallback. */
+export function findLeaguesByLocation<R extends LocationResult>(
+  terms: string[],
+  run: (clause: Prisma.LeagueWhereInput | null) => Promise<R>,
+): Promise<R> {
+  return runWithLocationFallback(terms, leagueLocationAll, leagueLocationAny, run);
+}
