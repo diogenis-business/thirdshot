@@ -312,7 +312,7 @@ export default async function LeagueRegistrationsPage({
                         ) : (
                           <>
                             <StatusBadge status={pay.status} />
-                            {pay.status === "PENDING" ? (
+                            {pay.status === "PENDING" && reg.status !== "CANCELLED" ? (
                               <> <span className="nowrap pay-sub">Awaiting checkout</span></>
                             ) : null}
                           </>
@@ -329,24 +329,24 @@ export default async function LeagueRegistrationsPage({
                       <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm pay-receipt-btn">
                         Receipt
                       </Link>
-                      {pay.status === "PENDING" ? (
+                      {pay.status === "PENDING" && reg.status !== "CANCELLED" ? (
                         <Link href={`/checkout/${pay.id}`} className="btn btn-outline btn-sm">
                           Open checkout
                         </Link>
                       ) : null}
                     </span>
                   </div>
-                ) : (
+                ) : reg.status !== "CANCELLED" ? (
                   <p className="tiny muted mt-2">
                     {reg.status === "WAITLISTED" ? "No payment is due while on the waitlist." : "No payment record — free league or comped entry."}
                   </p>
-                )}
+                ) : null}
 
                 <div className="action-row mt-2" style={{ alignItems: "flex-end", gap: 12, ...(reg.status === "CANCELLED" ? { display: "block" } : {}) }}>
                   {/* Shown outside the forms: the row hides forms that have no button, and this text must stay visible. */}
                   {reg.status === "CANCELLED" ? (
                     <p className="tiny muted" style={{ margin: canRetryRefund ? "0 0 10px" : 0 }}>
-                      Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? (pay.refundPercent != null ? "The refund did not go through." : "Payment was kept (not refunded).") : ""}
+                      Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? (pay.refundPercent != null ? "The refund did not go through." : "Payment was kept (not refunded).") : pay?.status === "PENDING" ? "No payment was taken." : pay ? "" : "No payment was made."}
                     </p>
                   ) : null}
                   {/* Keep both forms mounted so their result messages stay visible after the status changes. */}
