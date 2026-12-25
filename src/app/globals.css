@@ -832,6 +832,17 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .action-row form { margin: 0; }
 .action-row .form-actions { margin-top: 0 !important; }
 .action-row .alert { margin-top: 6px !important; }
+/* Payment line in an entry card: icon, details, then the actions on the right.
+   On phones the actions drop under the details so no icon or button floats alone. */
+.pay-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+.pay-alert > svg { flex: none; }
+.pay-lines { min-width: 0; line-height: 1.5; }
+.pay-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .pay-alert { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 4px; }
+  .pay-alert > svg { margin-top: 3px; }
+  .pay-actions { grid-column: 2; justify-content: flex-start; }
+}
 .admin-bars { display: flex; align-items: flex-end; gap: 10px; padding: 8px 2px 2px; }
 .admin-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .admin-bar-value { font-family: var(--font-display); font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
@@ -998,9 +1009,15 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .mobile-nav-arrow { width: 44px; height: 44px; }
   .settings-nav a { min-height: 44px; }
 }
-/* Make room for the larger nav arrows so they do not cover the first pill. */
+/* On phones the nav arrows sit in their own dark gutters beside the pill track,
+   so they never cover a pill. The gutters appear only when the track can scroll. */
 @media (max-width: 640px) {
-  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) .mobile-shell-track { padding-inline: 52px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) { padding-inline: 48px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) .mobile-shell-track { padding-inline: 8px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::before { left: 48px; width: 22px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::after { right: 48px; width: 22px; }
+  .mobile-nav-arrow.is-left { left: 2px; }
+  .mobile-nav-arrow.is-right { right: 2px; }
 }
 @media (min-width: 641px) and (pointer: coarse) {
   .mobile-shell-nav { padding-inline: 52px; }

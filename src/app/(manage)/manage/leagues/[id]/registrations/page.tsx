@@ -274,15 +274,23 @@ export default async function LeagueRegistrationsPage({
                 </div>
 
                 {pay ? (
-                  <div className="alert mt-2" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5, alignItems: "center", flexWrap: "wrap" }}>
+                  <div className="alert pay-alert mt-2" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
                     <CreditCard size={15} />
-                    <span>
-                      <strong>{money(pay.amountCents)}</strong> · Ref {pay.reference} · <StatusBadge status={pay.status} />{" "}
-                      {pay.status === "PAID" ? `${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}` : pay.status === "PENDING" ? "Awaiting checkout" : ""}
+                    <span className="pay-lines">
+                      <strong>{money(pay.amountCents)}</strong> · <span className="nowrap">Ref {pay.reference}</span> · <StatusBadge status={pay.status} />{" "}
+                      {pay.status === "PAID" ? (
+                        <span className="nowrap">
+                          {`${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}`}
+                        </span>
+                      ) : pay.status === "PENDING" ? (
+                        "Awaiting checkout"
+                      ) : (
+                        ""
+                      )}
                       <br />
                       <PaymentBreakdownLine payment={pay} />
                     </span>
-                    <span className="row" style={{ gap: 6, marginLeft: "auto" }}>
+                    <span className="pay-actions">
                       <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm">
                         Receipt
                       </Link>
