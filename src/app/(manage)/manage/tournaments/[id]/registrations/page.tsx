@@ -348,6 +348,12 @@ export default async function TournamentRegistrationsPage({
                 )}
 
                 <div className="action-row mt-2" style={{ alignItems: "flex-end", gap: 12, ...(reg.status === "CANCELLED" ? { display: "block" } : {}) }}>
+                  {/* Shown outside the forms: the row hides forms that have no button, and this text must stay visible. */}
+                  {reg.status === "CANCELLED" ? (
+                    <p className="tiny muted" style={{ margin: canRetryRefund ? "0 0 10px" : 0 }}>
+                      Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? (pay.refundPercent != null ? "The refund did not go through." : "Payment was kept (not refunded).") : ""}
+                    </p>
+                  ) : null}
                   {/* Keep both forms mounted so their result messages stay visible after the status changes. */}
                     <ActionForm
                       action={confirmTournamentRegAction}
@@ -396,13 +402,6 @@ export default async function TournamentRegistrationsPage({
                         })() : undefined
                       }
                       confirmLabel="Cancel entry"
-                      showWhenIdle={
-                        reg.status === "CANCELLED" ? (
-                          <p className="tiny muted" style={{ margin: 0 }}>
-                            Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? (pay.refundPercent != null ? "The refund did not go through." : "Payment was kept (not refunded).") : ""}
-                          </p>
-                        ) : undefined
-                      }
                     >
                       <input type="hidden" name="regId" value={reg.id} />
                     </ActionForm>
