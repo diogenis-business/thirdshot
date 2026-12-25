@@ -835,16 +835,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .action-row .form-actions { margin-top: 0 !important; }
 .action-row .alert { margin-top: 6px !important; }
 /* Payment line in an entry card: icon, details, then the actions on the right.
-   On phones the actions drop under the details so no icon or button floats alone. */
+   On phones Receipt moves to the right of the second text line, so no button floats alone. */
 .pay-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
 .pay-alert > svg { flex: none; }
 .pay-lines { min-width: 0; line-height: 1.5; }
+.pay-main, .pay-row { display: inline; }
+.pay-receipt-link { display: none; }
 .pay-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) {
-  /* The box is narrow here: drop the icon and the extra words so the details fit on two clean lines. */
+  /* Narrow box: drop the icon and small extra words; details stay on two lines and Receipt sits at the right of line 2. */
   .pay-alert { grid-template-columns: minmax(0, 1fr); align-items: start; row-gap: 4px; padding: 11px 12px; }
-  .pay-alert > svg, .pay-sub { display: none; }
+  .pay-alert > svg, .pay-sub, .pay-time, .pay-receipt-btn { display: none; }
   .pay-actions { grid-column: 1; justify-content: flex-start; }
+  .pay-actions:not(:has(a:not(.pay-receipt-btn))) { display: none; }
+  .pay-main { display: block; }
+  .pay-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pay-receipt-link { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0 -12px auto; padding-left: 10px; font-size: 12px; font-weight: 600; color: var(--forest); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 }
 .admin-bars { display: flex; align-items: flex-end; gap: 10px; padding: 8px 2px 2px; }
 .admin-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }

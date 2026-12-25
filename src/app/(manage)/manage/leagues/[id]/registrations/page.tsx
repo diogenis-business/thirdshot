@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CreditCard, Search, UserPlus, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDateTime, fullName, money, teamName } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtTime, fullName, money, teamName } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { activeWaiverForClub, signedUserIds } from "@/lib/waivers";
 import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
@@ -275,21 +275,43 @@ export default async function LeagueRegistrationsPage({
                   <div className="alert pay-alert mt-2" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
                     <CreditCard size={15} />
                     <span className="pay-lines">
-                      <strong>{money(pay.amountCents)}</strong> · <span className="nowrap">Ref {pay.reference}</span> · <StatusBadge status={pay.status} />{" "}
-                      {pay.status === "PAID" ? (
-                        <span className="nowrap">
-                          {`${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}`}
-                        </span>
-                      ) : pay.status === "PENDING" ? (
-                        <span className="nowrap pay-sub">Awaiting checkout</span>
-                      ) : (
-                        ""
-                      )}
+                      <span className="pay-main">
+                        <strong>{money(pay.amountCents)}</strong> · <span className="nowrap">Ref {pay.reference}</span>
+                        {pay.status === "PAID" ? (
+                          <> · <StatusBadge status={pay.status} /></>
+                        ) : (
+                          " ·"
+                        )}
+                      </span>{" "}
+                      <span className="pay-row">
+                        {pay.status === "PAID" ? (
+                          <span className="nowrap">
+                            {pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}
+                            {pay.paidAt ? (
+                              <>
+                                {" · "}{fmtDate(pay.paidAt, "monthDay")}
+                                <span className="pay-time"> · {fmtTime(pay.paidAt)}</span>
+                              </>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <>
+                            <StatusBadge status={pay.status} />
+                            {pay.status === "PENDING" ? (
+                              <> <span className="nowrap pay-sub">Awaiting checkout</span></>
+                            ) : null}
+                          </>
+                        )}
+                        {/* Phone only: keeps Receipt at the right of the second line, not on a row of its own. */}
+                        <Link href={`/receipts/${pay.id}`} className="pay-receipt-link">
+                          Receipt
+                        </Link>
+                      </span>
                       <br />
                       <PaymentBreakdownLine payment={pay} />
                     </span>
                     <span className="pay-actions">
-                      <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm">
+                      <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm pay-receipt-btn">
                         Receipt
                       </Link>
                       {pay.status === "PENDING" ? (
