@@ -1,23 +1,43 @@
 import type { Prisma } from "@prisma/client";
+import { US_STATES } from "@/lib/constants";
+
+type StateRow = readonly [string, string];
+const STATE_NAME_TO_CODE = new Map<string, string>(
+  (US_STATES as readonly StateRow[]).map(([code, name]) => [name.toLowerCase(), code]),
+);
+
+/** The two-letter code when the text is a full US state name, else null. */
+export function stateCodeForName(text: string): string | null {
+  return STATE_NAME_TO_CODE.get(text.trim().replace(/\s+/g, " ").toLowerCase()) ?? null;
+}
 
 /**
  * Split a typed location into search terms. Commas and spaces separate terms,
- * so "Denver, CO" and "Denver CO" give the same two terms.
+ * so "Denver, CO" and "Denver CO" give the same two terms. A full state name
+ * such as "Colorado" or "New York" becomes its two-letter code.
  */
 export function locationTerms(input: string): string[] {
   const seen = new Set<string>();
-  for (const raw of input.split(/[\s,]+/)) {
-    if (raw) seen.add(raw);
+  for (const part of input.split(",")) {
+    const clean = part.trim().replace(/\s+/g, " ");
+    if (!clean) continue;
+    const stateCode = stateCodeForName(clean);
+    if (stateCode) {
+      seen.add(stateCode);
+      continue;
+    }
+    for (const word of clean.split(" ")) seen.add(word);
   }
   return [...seen];
 }
 
 /**
- * One typed term. A term of 1-2 letters is a state code and must match the state exactly.
- * A longer term matches part of the city, state, venue or club name.
+ * One typed term. A 1-2 letter term is a state code, and a full state name becomes its code.
+ * Both must match the state exactly. Any other term matches part of the city, state, venue or club name.
  */
 function tournamentTerm(term: string): Prisma.TournamentWhereInput {
-  if (term.length <= 2) return { state: { equals: term, mode: "insensitive" } };
+  const stateCode = term.length <= 2 ? term : stateCodeForName(term);
+  if (stateCode) return { state: { equals: stateCode, mode: "insensitive" } };
   return {
     OR: [
       { city: { contains: term, mode: "insensitive" } },
@@ -29,7 +49,8 @@ function tournamentTerm(term: string): Prisma.TournamentWhereInput {
 }
 
 function leagueTerm(term: string): Prisma.LeagueWhereInput {
-  if (term.length <= 2) return { state: { equals: term, mode: "insensitive" } };
+  const stateCode = term.length <= 2 ? term : stateCodeForName(term);
+  if (stateCode) return { state: { equals: stateCode, mode: "insensitive" } };
   return {
     OR: [
       { city: { contains: term, mode: "insensitive" } },
