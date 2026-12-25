@@ -151,6 +151,8 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   function openPanel() {
     const current = inputRef.current?.value ?? "";
     setQuery(current === NEAR_TEXT || nearActive ? "" : current);
+    // With "Near me" in the box, select the text so typing a place replaces it.
+    if (nearActive) inputRef.current?.select();
     setMessage("");
     place();
     setOpen(true);
@@ -222,9 +224,9 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
           defaultValue={displayValue(defaultValue)}
           placeholder={placeholder}
           role="combobox"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={`${id}-panel`}
-          aria-autocomplete="list"
           onFocus={openPanel}
           onClick={() => {
             if (!open) openPanel();
@@ -245,7 +247,8 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                   ref={popRef}
                   id={`${id}-panel`}
                   className={`date-pop loc-pop${pos.sheet ? " is-sheet" : ""}`}
-                  role="listbox"
+                  role="dialog"
+                  aria-modal={pos.sheet || undefined}
                   aria-label="Choose a location"
                   style={
                     pos.sheet
@@ -273,8 +276,6 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                         <button
                           key={`club-${item.label}-${item.sublabel}`}
                           type="button"
-                          role="option"
-                          aria-selected={false}
                           className="loc-item"
                           onClick={() => choose(item)}
                         >
@@ -283,7 +284,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                           </span>
                           <span className="loc-item-text">
                             <span className="loc-item-label">{item.label}</span>
-                            <span className="loc-item-sub">{item.sublabel}</span>
+                            {item.sublabel ? <span className="loc-item-sub">{item.sublabel}</span> : null}
                           </span>
                           {typeof item.distanceMiles === "number" ? (
                             <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
@@ -299,8 +300,6 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                         <button
                           key={`city-${item.label}`}
                           type="button"
-                          role="option"
-                          aria-selected={false}
                           className="loc-item"
                           onClick={() => choose(item)}
                         >
@@ -309,7 +308,6 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                           </span>
                           <span className="loc-item-text">
                             <span className="loc-item-label">{item.label}</span>
-                            <span className="loc-item-sub">{item.sublabel}</span>
                           </span>
                           {typeof item.distanceMiles === "number" ? (
                             <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>

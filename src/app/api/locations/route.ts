@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
       const label = `${club.city}, ${state}`;
       cityMap.set(key, {
         label,
-        sublabel: "City",
+        sublabel: "",
         value: label,
         count: 1,
         latitude: club.latitude,
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
       .map(({ city, miles }) => ({
         kind: "city" as const,
         label: city.label,
-        sublabel: "City",
+        sublabel: "",
         value: city.value,
         distanceMiles: miles,
       }));
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
       .map((city) => ({
         kind: "city" as const,
         label: city.label,
-        sublabel: "City",
+        sublabel: "",
         value: city.value,
       }));
   }
