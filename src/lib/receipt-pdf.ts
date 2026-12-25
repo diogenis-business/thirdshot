@@ -1,4 +1,7 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import PDFDocument from "pdfkit";
+import fontkit from "fontkit";
 import { fmtDateTime, fullName, money } from "./format";
 import { paymentBreakdown } from "./pricing";
 import type { Receipt } from "./receipts";
@@ -8,41 +11,63 @@ const PAGE_H = 792;
 const MARGIN = 48;
 const CONTENT_W = PAGE_W - MARGIN * 2;
 const BOTTOM_LIMIT = PAGE_H - 60;
+const FOOTER_TOP = PAGE_H - 28;
 
-const INK = rgb(0.11, 0.15, 0.125);
-const MUTED = rgb(0.4, 0.45, 0.42);
-const LINE = rgb(0.87, 0.87, 0.83);
-const GREEN = rgb(0.1, 0.42, 0.23);
-const SOFT = rgb(0.965, 0.965, 0.95);
-const BADGE = rgb(0.933, 0.953, 0.933);
+const INK = "#1c2620";
+const MUTED = "#66736b";
+const LINE = "#deded4";
+const GREEN = "#1a6b3b";
+const SOFT = "#f6f6f2";
+const BADGE = "#eef3ee";
 
-// Extra characters that the built-in PDF fonts can draw (Windows-1252 range above Latin-1).
-const WINANSI_EXTRA = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ");
+// Noto Sans SC (SIL Open Font License 1.1) covers Latin, Cyrillic and CJK text.
+// pdfkit embeds only the glyphs used in each PDF, so the file stays small.
+const FONT_DIR = path.join(process.cwd(), "src", "lib", "fonts");
+const FONT_FILES = { regular: "NotoSansSC-Regular.otf", bold: "NotoSansSC-Bold.otf" } as const;
+
+type FontName = keyof typeof FONT_FILES;
+type LoadedFonts = { regular: Buffer; bold: Buffer; supported: Set<number> | null };
+
+let fontCache: LoadedFonts | null = null;
+let activeSupported: Set<number> | null = null;
+
+/** Read the fonts once per server process, plus the set of characters they can draw. */
+function loadFonts(): LoadedFonts {
+  if (fontCache) return fontCache;
+  const regular = readFileSync(path.join(FONT_DIR, FONT_FILES.regular));
+  const bold = readFileSync(path.join(FONT_DIR, FONT_FILES.bold));
+  let supported: Set<number> | null = null;
+  try {
+    const parsed = fontkit.create(regular) as unknown as { characterSet?: number[] };
+    if (Array.isArray(parsed.characterSet)) supported = new Set(parsed.characterSet);
+  } catch {
+    // If the font coverage cannot be read, keep every character.
+    supported = null;
+  }
+  fontCache = { regular, bold, supported };
+  return fontCache;
+}
 
 /**
- * Built-in PDF fonts only cover Latin text. Map a few common symbols and drop
- * characters they cannot draw, so one odd character never breaks the download.
+ * Keep newlines and only the characters the embedded font can draw
+ * (for example, emoji are dropped), so no empty boxes appear on the receipt.
  */
-function pdfSafe(input: string | null | undefined): string {
-  return String(input ?? "")
-    .replace(/\u2212/g, "-")
-    .replace(/[\u00a0\u2007\u202f]/g, " ")
-    .replace(/[\t\r]/g, " ")
-    .split("")
-    .filter((ch) => {
-      if (ch === "\n") return true;
-      const code = ch.charCodeAt(0);
-      if (code >= 0x20 && code <= 0x7e) return true;
-      if (code >= 0xa0 && code <= 0xff) return true;
-      return WINANSI_EXTRA.has(ch);
-    })
-    .join("");
+function cleanText(input: string | null | undefined): string {
+  const text = String(input ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, " ");
+  if (!activeSupported) return text;
+  let out = "";
+  for (const ch of text) {
+    if (ch === "\n" || activeSupported.has(ch.codePointAt(0) as number)) out += ch;
+  }
+  return out;
 }
 
 type TextOpts = {
   size?: number;
   bold?: boolean;
-  color?: RGB;
+  color?: string;
   lineHeight?: number;
   gapAfter?: number;
 };
@@ -51,22 +76,20 @@ type TableRow = { label: string; value: string; bold?: boolean; green?: boolean;
 
 type Cell = { label: string; lines: Array<{ text: string; bold?: boolean }> };
 
-type BoxPart = { text: string; size: number; bold?: boolean; color?: RGB };
+type BoxPart = { text: string; size: number; bold?: boolean; color?: string };
 
 class ReceiptWriter {
-  private page!: PDFPage;
   private y = MARGIN;
 
-  constructor(
-    private readonly doc: PDFDocument,
-    private readonly regular: PDFFont,
-    private readonly bold: PDFFont,
-  ) {
+  constructor(private readonly doc: PDFKit.PDFDocument) {
+    const fonts = loadFonts();
+    this.doc.registerFont("regular", fonts.regular);
+    this.doc.registerFont("bold", fonts.bold);
     this.addPage();
   }
 
   private addPage() {
-    this.page = this.doc.addPage([PAGE_W, PAGE_H]);
+    this.doc.addPage({ size: [PAGE_W, PAGE_H], margin: MARGIN });
     this.y = MARGIN;
   }
 
@@ -74,11 +97,15 @@ class ReceiptWriter {
     if (this.y + height > BOTTOM_LIMIT) this.addPage();
   }
 
+  private widthOf(text: string, size: number, bold: boolean): number {
+    this.doc.font(bold ? "bold" : "regular").fontSize(size);
+    return this.doc.widthOfString(text);
+  }
+
   private wrap(text: string, size: number, maxWidth: number, bold = false): string[] {
-    const font = bold ? this.bold : this.regular;
-    const widthOf = (s: string) => font.widthOfTextAtSize(s, size);
+    const widthOf = (s: string) => this.widthOf(s, size, bold);
     const lines: string[] = [];
-    for (const para of pdfSafe(text).split("\n")) {
+    for (const para of cleanText(text).split("\n")) {
       if (!para.trim()) {
         lines.push("");
         continue;
@@ -91,14 +118,15 @@ class ReceiptWriter {
           continue;
         }
         if (current) lines.push(current);
-        let rest = word;
-        while (widthOf(rest) > maxWidth && rest.length > 1) {
+        // Break a word that is longer than one line, character by character (safe for any script).
+        let rest = Array.from(word);
+        while (rest.length > 0 && widthOf(rest.join("")) > maxWidth) {
           let cut = rest.length - 1;
-          while (cut > 1 && widthOf(rest.slice(0, cut)) > maxWidth) cut -= 1;
-          lines.push(rest.slice(0, cut));
+          while (cut > 1 && widthOf(rest.slice(0, cut).join("")) > maxWidth) cut -= 1;
+          lines.push(rest.slice(0, cut).join(""));
           rest = rest.slice(cut);
         }
-        current = rest;
+        current = rest.join("");
       }
       if (current) lines.push(current);
     }
@@ -110,29 +138,20 @@ class ReceiptWriter {
     x: number,
     top: number,
     size: number,
-    opts: { bold?: boolean; color?: RGB; align?: "right" | "center"; width?: number } = {},
+    opts: { bold?: boolean; color?: string; align?: "right" | "center"; width?: number } = {},
   ) {
     if (!text) return;
-    const font = opts.bold ? this.bold : this.regular;
+    this.doc.font(opts.bold ? "bold" : "regular").fontSize(size).fillColor(opts.color ?? INK);
     let drawX = x;
     if (opts.align && opts.width != null) {
-      const spare = opts.width - font.widthOfTextAtSize(text, size);
+      const spare = opts.width - this.doc.widthOfString(text);
       drawX = x + (opts.align === "right" ? spare : spare / 2);
     }
-    this.page.drawText(text, { x: drawX, y: PAGE_H - top - size * 0.8, size, font, color: opts.color ?? INK });
+    this.doc.text(text, drawX, top, { lineBreak: false });
   }
 
-  private hRule(top: number, thickness = 0.7, color: RGB = LINE) {
-    this.page.drawLine({
-      start: { x: MARGIN, y: PAGE_H - top },
-      end: { x: PAGE_W - MARGIN, y: PAGE_H - top },
-      thickness,
-      color,
-    });
-  }
-
-  private advance(lines: number, lineHeight: number) {
-    return lines * lineHeight;
+  private hRule(top: number, thickness = 0.7, color: string = LINE) {
+    this.doc.moveTo(MARGIN, top).lineTo(PAGE_W - MARGIN, top).lineWidth(thickness).strokeColor(color).stroke();
   }
 
   header(title: string, reference: string, status: string) {
@@ -144,17 +163,17 @@ class ReceiptWriter {
     }
     this.y += 3;
 
-    const refText = pdfSafe(`Reference ${reference} ·`);
+    const refText = cleanText(`Reference ${reference} ·`);
     this.drawLine(refText, MARGIN, this.y, 10, { color: MUTED });
-    const badgeX = MARGIN + this.regular.widthOfTextAtSize(refText, 10) + 6;
-    const badgeText = pdfSafe(status);
+    const badgeX = MARGIN + this.widthOf(refText, 10, false) + 6;
+    const badgeText = cleanText(status);
     const badgeSize = 8;
-    const badgeW = this.bold.widthOfTextAtSize(badgeText, badgeSize) + 14;
-    const badgeH = 15;
-    const badgeTop = this.y - 3;
-    this.page.drawRectangle({ x: badgeX, y: PAGE_H - badgeTop - badgeH, width: badgeW, height: badgeH, color: BADGE });
-    this.drawLine(badgeText, badgeX + 7, badgeTop + (badgeH - badgeSize * 0.8) / 2, badgeSize, { bold: true });
-    this.y += 20;
+    const badgeW = this.widthOf(badgeText, badgeSize, true) + 15;
+    const badgeH = 16;
+    const badgeTop = this.y - 2;
+    this.doc.rect(badgeX, badgeTop, badgeW, badgeH).fill(BADGE);
+    this.drawLine(badgeText, badgeX + 7.5, badgeTop + 2.5, badgeSize, { bold: true });
+    this.y += 22;
   }
 
   grid(cells: Cell[]) {
@@ -171,13 +190,13 @@ class ReceiptWriter {
         })),
       }));
       const height = Math.max(
-        ...parts.map((p) => 13 + p.lines.reduce((sum, l) => sum + this.advance(l.wrapped.length, l.bold ? 14 : lh), 0)),
+        ...parts.map((p) => 14 + p.lines.reduce((sum, l) => sum + l.wrapped.length * (l.bold ? 14 : lh), 0)),
       );
       this.startPageIfNeeded(height + 12);
       const top = this.y;
       parts.forEach((p, idx) => {
         const x = MARGIN + idx * (colW + gap);
-        this.drawLine(pdfSafe(p.cell.label).toUpperCase(), x, top, 7.5, { bold: true, color: MUTED });
+        this.drawLine(p.cell.label.toUpperCase(), x, top, 7.5, { bold: true, color: MUTED });
         let cy = top + 13;
         for (const l of p.lines) {
           const lSize = l.bold ? 10 : size;
@@ -197,22 +216,22 @@ class ReceiptWriter {
     this.y += 12;
     this.hRule(this.y, 0.7, LINE);
     this.y += 12;
-    this.drawLine(pdfSafe(title), MARGIN, this.y, 12, { bold: true });
-    this.y += 18;
+    this.drawLine(title, MARGIN, this.y, 12, { bold: true });
+    this.y += 20;
   }
 
   eyebrow(text: string) {
     this.startPageIfNeeded(15);
     this.y += 2;
-    this.drawLine(pdfSafe(text).toUpperCase(), MARGIN, this.y, 7.5, { bold: true, color: MUTED });
-    this.y += 11;
+    this.drawLine(text.toUpperCase(), MARGIN, this.y, 7.5, { bold: true, color: MUTED });
+    this.y += 12;
   }
 
   text(text: string, opts: TextOpts = {}) {
     const size = opts.size ?? 10;
     const lh = Math.round(size * (opts.lineHeight ?? 1.4) * 10) / 10;
     for (const line of this.wrap(text, size, CONTENT_W, !!opts.bold)) {
-      this.startPageIfNeeded(lh);
+      this.startPageIfNeeded(lh + 3);
       this.drawLine(line, MARGIN, this.y, size, { bold: opts.bold, color: opts.color });
       this.y += lh;
     }
@@ -230,12 +249,12 @@ class ReceiptWriter {
       const left = this.wrap(r.label, size, CONTENT_W * 0.66, !!r.bold);
       const right = this.wrap(r.value, size, CONTENT_W * 0.32, !!r.bold);
       const count = Math.max(left.length, right.length);
-      const rowH = count * lh + 13;
+      const rowH = count * lh + 14;
       this.startPageIfNeeded(rowH + (r.borderTop ? 10 : 0));
       if (r.borderTop) {
         this.y += 5;
         this.hRule(this.y, 1.2, INK);
-        this.y += 5;
+        this.y += 6;
       }
       const top = this.y;
       left.forEach((line, i) => this.drawLine(line, MARGIN, top + i * lh, size, { bold: r.bold }));
@@ -247,7 +266,7 @@ class ReceiptWriter {
           width: CONTENT_W,
         }),
       );
-      this.y = top + count * lh + 5;
+      this.y = top + count * lh + 7;
       // A row that starts with a strong top rule draws its own divider.
       if (!rows[index + 1]?.borderTop) this.hRule(this.y, 0.7, LINE);
       this.y += 2;
@@ -256,17 +275,17 @@ class ReceiptWriter {
 
   box(parts: BoxPart[]) {
     const padX = 11;
-    const padY = 9;
+    const padY = 8;
     const innerW = CONTENT_W - padX * 2;
     const rendered = parts.map((p) => ({
       ...p,
       lh: Math.round(p.size * 1.42 * 10) / 10,
       lines: this.wrap(p.text, p.size, innerW, !!p.bold),
     }));
-    const contentH = rendered.reduce((sum, p) => sum + this.advance(p.lines.length, p.lh), 0);
+    const contentH = rendered.reduce((sum, p) => sum + p.lines.length * p.lh, 0);
     const boxH = contentH + padY * 2;
     this.startPageIfNeeded(boxH + 4);
-    this.page.drawRectangle({ x: MARGIN, y: PAGE_H - this.y - boxH, width: CONTENT_W, height: boxH, color: SOFT });
+    this.doc.rect(MARGIN, this.y, CONTENT_W, boxH).fill(SOFT);
     let top = this.y + padY;
     for (const p of rendered) {
       for (const line of p.lines) {
@@ -278,18 +297,14 @@ class ReceiptWriter {
   }
 
   finish(reference: string) {
-    const pages = this.doc.getPages();
-    pages.forEach((page, idx) => {
-      page.drawText(pdfSafe(`ThirdShot receipt · ${reference}`), { x: MARGIN, y: 26, size: 8, font: this.regular, color: MUTED });
-      const label = `Page ${idx + 1} of ${pages.length}`;
-      page.drawText(label, {
-        x: PAGE_W - MARGIN - this.regular.widthOfTextAtSize(label, 8),
-        y: 26,
-        size: 8,
-        font: this.regular,
-        color: MUTED,
-      });
-    });
+    const range = this.doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+      this.doc.switchToPage(i);
+      this.doc.page.margins.bottom = 0;
+      const label = `Page ${i - range.start + 1} of ${range.count}`;
+      this.drawLine(cleanText(`ThirdShot receipt · ${reference}`), MARGIN, FOOTER_TOP, 8, { color: MUTED });
+      this.drawLine(label, PAGE_W - MARGIN - this.widthOf(label, 8, false), FOOTER_TOP, 8, { color: MUTED });
+    }
   }
 }
 
@@ -323,14 +338,28 @@ export async function renderReceiptPdf(receipt: NonNullable<Receipt>): Promise<U
             ? "Club subscription"
             : "Payment";
 
-  const doc = await PDFDocument.create();
-  doc.setTitle(pdfSafe(`Receipt ${payment.reference} · ${title}`));
-  doc.setAuthor("ThirdShot");
-  doc.setCreator("ThirdShot");
-  doc.setProducer("ThirdShot");
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const w = new ReceiptWriter(doc, regular, bold);
+  activeSupported = loadFonts().supported;
+
+  const doc = new PDFDocument({
+    size: [PAGE_W, PAGE_H],
+    margin: MARGIN,
+    autoFirstPage: false,
+    bufferPages: true,
+    info: {
+      Title: cleanText(`Receipt ${payment.reference} · ${title}`),
+      Author: "ThirdShot",
+      Creator: "ThirdShot",
+      Producer: "ThirdShot",
+    },
+  });
+  const chunks: Buffer[] = [];
+  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+  const finished = new Promise<Buffer>((resolve, reject) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+  });
+
+  const w = new ReceiptWriter(doc);
 
   w.header(title, payment.reference, payment.status);
 
@@ -443,5 +472,6 @@ export async function renderReceiptPdf(receipt: NonNullable<Receipt>): Promise<U
   w.text("This receipt is generated from ThirdShot payment records. Keep it for your records.", { size: 8, color: MUTED });
 
   w.finish(payment.reference);
-  return doc.save();
+  doc.end();
+  return new Uint8Array(await finished);
 }

@@ -12,6 +12,11 @@ const PREVIEW_ORIGINS = [
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: PREVIEW_ORIGINS,
+  // The PDF receipt route reads the fonts and pdfkit data files at run time; keep them in the function bundle.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: {
+    "/api/receipts/[paymentId]/pdf": ["./src/lib/fonts/**", "./node_modules/pdfkit/js/data/**"],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "4mb",
