@@ -54,6 +54,8 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   const [places, setPlaces] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
+  // True while more of the list is hidden below the bottom of the panel, so a fade can show it.
+  const [moreBelow, setMoreBelow] = useState(false);
   const [message, setMessage] = useState("");
   const [pos, setPos] = useState({ top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
 
@@ -127,6 +129,19 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
       controller.abort();
     };
   }, [open, query, coords]);
+
+  // Show a fade at the bottom only while the list has more items to scroll to.
+  useEffect(() => {
+    if (!open) return;
+    const panel = popRef.current;
+    if (!panel) return;
+    const update = () => {
+      setMoreBelow(panel.scrollHeight - panel.scrollTop - panel.clientHeight > 4);
+    };
+    update();
+    panel.addEventListener("scroll", update, { passive: true });
+    return () => panel.removeEventListener("scroll", update);
+  }, [open, clubs, cities, places, pos]);
 
   useEffect(() => {
     if (!open) return;
@@ -351,6 +366,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
                       : "No clubs, cities or places match that text. Press Search to use it as typed."}
                   </p>
                 ) : null}
+                {moreBelow ? <div className="loc-fade" aria-hidden="true" /> : null}
               </div>,
               document.body,
             )
