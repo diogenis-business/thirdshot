@@ -13,6 +13,19 @@ export function paymentMode(): PaymentMode {
     : "demo";
 }
 
+/** True when a payment belongs to a tournament, league or club event entry that was cancelled. */
+export function isCancelledEntryPayment(payment: {
+  tournamentRegistration?: { status: string } | null;
+  leagueRegistration?: { status: string } | null;
+  clubEventRegistration?: { status: string } | null;
+}): boolean {
+  return (
+    payment.tournamentRegistration?.status === "CANCELLED" ||
+    payment.leagueRegistration?.status === "CANCELLED" ||
+    payment.clubEventRegistration?.status === "CANCELLED"
+  );
+}
+
 export function makeReference(prefix = "TS") {
   const stamp = Date.now().toString(36).toUpperCase().slice(-6);
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -259,10 +272,16 @@ export async function createStripeCheckout(paymentId: string, origin?: string | 
   if (paymentMode() !== "stripe") throw new Error("Stripe checkout is not configured.");
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { user: { select: { email: true } } },
+    include: {
+      user: { select: { email: true } },
+      tournamentRegistration: { select: { status: true } },
+      leagueRegistration: { select: { status: true } },
+      clubEventRegistration: { select: { status: true } },
+    },
   });
   if (!payment) throw new Error("Payment not found.");
   if (payment.status !== "PENDING") throw new Error("This payment is not pending.");
+  if (isCancelledEntryPayment(payment)) throw new Error("This entry was cancelled. This payment can no longer be completed.");
   if (payment.amountCents <= 0) throw new Error("Nothing to pay.");
 
   const appUrl = resolveAppUrl(origin);

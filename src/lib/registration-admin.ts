@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 import { generateLeagueSchedule, generateTournamentDraw } from "./draws";
-import { createPendingPayment, closeStripeCheckout, refundPayment } from "./payments";
+import { createPendingPayment, closeStripeCheckout, isCancelledEntryPayment, refundPayment } from "./payments";
 import { releaseDiscountCode } from "./pricing-server";
 import { buildQuote, refundCentsFor } from "./pricing";
 import { rulesAcceptanceText } from "./policies";
@@ -199,6 +199,34 @@ export async function releaseAbandonedStripeCheckout(session: { id: string; meta
   if (!payment || payment.status !== "PENDING" || payment.provider !== "STRIPE") return false;
   if (payment.providerSessionId && payment.providerSessionId !== session.id) return false;
   return (await cancelPendingPaymentAndRelease(payment)).cancelled;
+}
+
+export type CancelledEntryCheckoutOutcome = {
+  /** Stripe showed the card payment was already complete; the payment record is now PAID. */
+  paid: boolean;
+  cancelled: boolean;
+  promoted: boolean;
+};
+
+/**
+ * Close the checkout of a pending payment whose entry was already cancelled, the same way the
+ * "Cancel checkout" button does: expire any open Stripe Checkout page first, then cancel the
+ * payment, give back its discount code use and offer the freed spot to the waitlist.
+ */
+export async function closeCancelledEntryCheckout(payment: {
+  id: string;
+  status: string;
+  discountCodeId: string | null;
+  tournamentRegistrationId: string | null;
+  leagueRegistrationId: string | null;
+  clubEventRegistrationId: string | null;
+  provider: string;
+  providerSessionId: string | null;
+}): Promise<CancelledEntryCheckoutOutcome> {
+  const closed = await closeStripeCheckout(payment);
+  if (closed === "paid") return { paid: true, cancelled: false, promoted: false };
+  const outcome = await cancelPendingPaymentAndRelease(payment);
+  return { paid: false, cancelled: outcome.cancelled, promoted: outcome.promoted };
 }
 
 /**

@@ -4,7 +4,8 @@ import { Check, CreditCard, LockKeyhole, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
-import { paymentMode } from "@/lib/payments";
+import { isCancelledEntryPayment, paymentMode } from "@/lib/payments";
+import { closeCancelledEntryCheckout } from "@/lib/registration-admin";
 import { BackLink, InfoNote, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { SubmitButton } from "@/components/client/SubmitButton";
@@ -38,6 +39,12 @@ export default async function CheckoutPage({
   if (!payment) notFound();
   if (payment.userId !== user.id && user.role !== "PLATFORM_ADMIN") notFound();
   if (payment.status === "PAID") redirect(`/checkout/success?payment=${payment.id}`);
+  // A pending payment on a cancelled entry cannot be paid here. Close it the same way a cancel does.
+  if (payment.status === "PENDING" && isCancelledEntryPayment(payment)) {
+    const outcome = await closeCancelledEntryCheckout(payment);
+    if (outcome.paid) redirect(`/checkout/success?payment=${payment.id}`);
+    redirect(`/checkout/${payment.id}`);
+  }
 
   const mode = paymentMode();
   const isPending = payment.status === "PENDING";
