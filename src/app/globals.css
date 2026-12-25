@@ -841,7 +841,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .pay-lines { min-width: 0; line-height: 1.5; }
 .pay-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) {
-  .pay-alert { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 4px; padding: 11px 12px; }
+  .pay-alert { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 4px; column-gap: 8px; padding: 11px 10px; }
   .pay-alert > svg { margin-top: 3px; }
   .pay-actions { grid-column: 2; justify-content: flex-start; }
 }

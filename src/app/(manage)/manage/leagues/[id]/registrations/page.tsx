@@ -281,7 +281,7 @@ export default async function LeagueRegistrationsPage({
                           {`${pay.method === "DEMO" ? "Demo card" : pay.method === "MANUAL" ? "offline" : pay.method || "Payment"}${pay.paidAt ? ` · ${fmtDateTime(pay.paidAt)}` : ""}`}
                         </span>
                       ) : pay.status === "PENDING" ? (
-                        "Awaiting checkout"
+                        <span className="nowrap">Awaiting checkout</span>
                       ) : (
                         ""
                       )}
