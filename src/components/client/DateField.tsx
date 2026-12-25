@@ -124,13 +124,16 @@ export default function DateField({
     // In a search bar, always open below the cell (like the location picker), even on phones,
     // so the cell stays in view. The panel scrolls inside and stops at the bottom of the screen.
     if (variant === "search") {
-      const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+      // Start at the cell's left edge, and narrow the panel if the screen ends before 354px.
+      const minLeft = viewLeft + 12;
+      const left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
+      const searchWidth = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
       const top = Math.round(rect.bottom + 8);
       const room = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
       setPos((prev) =>
-        !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === room
+        !prev.sheet && prev.top === top && prev.left === left && prev.width === searchWidth && prev.maxHeight === room
           ? prev
-          : { sheet: false, top, left, width, maxHeight: room, skirtTop: 0, skirtHeight: 0 },
+          : { sheet: false, top, left, width: searchWidth, maxHeight: room, skirtTop: 0, skirtHeight: 0 },
       );
       return;
     }

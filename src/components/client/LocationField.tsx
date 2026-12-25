@@ -71,8 +71,10 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     const screenWidth = window.screen?.width ?? 0;
     let viewWidth = viewport?.width ?? window.innerWidth;
     if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
-    const width = Math.min(POP_WIDTH, viewWidth - 24);
-    const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+    // Start at the cell's left edge, and narrow the panel if the screen ends before 360px.
+    const minLeft = viewLeft + 12;
+    const left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
+    const width = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
     const top = Math.round(rect.bottom + 8);
     const maxHeight = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
     setPos((prev) =>
