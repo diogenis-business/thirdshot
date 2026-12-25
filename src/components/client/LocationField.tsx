@@ -59,6 +59,22 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   const [message, setMessage] = useState("");
   const [pos, setPos] = useState({ top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
 
+  // Move the page up so the search cell sits near the top of the visible area. On phones this
+  // runs again when the keyboard opens, so the panel still gets as much height as possible.
+  const scrollForRoom = useCallback(() => {
+    const field = wrapRef.current;
+    if (!field) return;
+    const anchor = (field.closest(".search-cell") as HTMLElement | null) ?? field;
+    const rect = anchor.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const viewTop = viewport?.offsetTop ?? 0;
+    const viewHeight = viewport?.height ?? window.innerHeight;
+    const viewBottom = viewTop + viewHeight;
+    if (viewBottom - rect.bottom < 320 && rect.top > viewTop + 40) {
+      window.scrollBy(0, rect.top - viewTop - 12);
+    }
+  }, []);
+
   // The panel always opens below the field, even with the bottom edge of its search cell,
   // and its height stops at the bottom of the screen.
   const place = useCallback(() => {
@@ -158,22 +174,28 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
       inputRef.current?.focus();
     };
     const onRelayout = () => place();
+    // The visible area changed (for example the keyboard opened): first give the panel more room,
+    // then place it again.
+    const onResize = () => {
+      scrollForRoom();
+      place();
+    };
     const viewport = window.visualViewport;
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", onRelayout);
+    window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onRelayout, true);
-    viewport?.addEventListener("resize", onRelayout);
+    viewport?.addEventListener("resize", onResize);
     viewport?.addEventListener("scroll", onRelayout);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", onRelayout);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onRelayout, true);
-      viewport?.removeEventListener("resize", onRelayout);
+      viewport?.removeEventListener("resize", onResize);
       viewport?.removeEventListener("scroll", onRelayout);
     };
-  }, [open, place, id]);
+  }, [open, place, id, scrollForRoom]);
 
   function openPanel() {
     const current = inputRef.current?.value ?? "";
@@ -181,20 +203,14 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     // With "Near me" in the box, select the text so typing a place replaces it.
     if (nearActive) inputRef.current?.select();
     setMessage("");
-    // If the field sits low on the screen, move the page up so the panel has room below it.
-    const field = wrapRef.current;
-    const anchor = field ? ((field.closest(".search-cell") as HTMLElement | null) ?? field) : null;
-    if (anchor) {
-      const rect = anchor.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      const viewHeight = viewport?.height ?? window.innerHeight;
-      const viewBottom = (viewport?.offsetTop ?? 0) + viewHeight;
-      if (viewBottom - rect.bottom < 320 && rect.top > 90) {
-        window.scrollBy(0, rect.top - 100);
-      }
-    }
+    scrollForRoom();
     place();
     setOpen(true);
+    // On phones the keyboard may still be sliding in. Check again after it settles.
+    window.setTimeout(() => {
+      scrollForRoom();
+      place();
+    }, 350);
   }
 
   /** Fill the cell with the chosen place. The person presses Search when ready. */

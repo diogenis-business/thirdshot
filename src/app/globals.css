@@ -14,6 +14,8 @@
 }
 
 :root {
+  /* The site is light only. This tells phone browsers to draw their own controls (toolbars, pickers, scrollbars) in light mode too. */
+  color-scheme: light;
   --ink: #13251c;
   --ink-2: #33463b;
   --muted: #66766c;
