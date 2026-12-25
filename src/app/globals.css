@@ -1014,8 +1014,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 640px) {
   .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) { padding-inline: 48px; }
   .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden)) .mobile-shell-track { padding-inline: 8px; }
-  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::before { left: 48px; width: 22px; }
-  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::after { right: 48px; width: 22px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::before { left: 48px; width: 40px; }
+  .mobile-shell-nav:has(.mobile-nav-arrow:not(.is-hidden))::after { right: 48px; width: 40px; }
   .mobile-nav-arrow.is-left { left: 2px; }
   .mobile-nav-arrow.is-right { right: 2px; }
 }
