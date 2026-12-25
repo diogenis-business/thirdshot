@@ -830,6 +830,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .side-step svg:last-child { margin-left: auto; flex: none; }
 .action-row { align-items: flex-end; }
 .action-row form { margin: 0; }
+/* Keep a form that is only mounted for its message out of the button row until it has something to show. */
+.action-row form:not(:has(.form-actions, .alert, button, a)) { display: none; }
 .action-row .form-actions { margin-top: 0 !important; }
 .action-row .alert { margin-top: 6px !important; }
 /* Payment line in an entry card: icon, details, then the actions on the right.
@@ -839,7 +841,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .pay-lines { min-width: 0; line-height: 1.5; }
 .pay-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) {
-  .pay-alert { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 4px; }
+  .pay-alert { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 4px; padding: 11px 12px; }
   .pay-alert > svg { margin-top: 3px; }
   .pay-actions { grid-column: 2; justify-content: flex-start; }
 }

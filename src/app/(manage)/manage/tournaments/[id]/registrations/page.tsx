@@ -275,10 +275,8 @@ export default async function TournamentRegistrationsPage({
                       {reg.notes ? ` · Note: ${reg.notes}` : ""}
                       {reg.checkedIn ? " · Checked in" : ""}
                     </div>
-                  </div>
-                </div>
 
-                {pay ? (
+                    {pay ? (
                   <div className="alert pay-alert mt-2" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
                     <CreditCard size={15} />
                     <span className="pay-lines">
@@ -371,6 +369,8 @@ export default async function TournamentRegistrationsPage({
                     >
                       <input type="hidden" name="regId" value={reg.id} />
                     </ActionForm>
+                    </div>
+                  </div>
                 </div>
               </div>
             );

@@ -270,10 +270,8 @@ export default async function LeagueRegistrationsPage({
                       Entered {fmtDateTime(reg.createdAt)}
                       {reg.notes ? ` · Note: ${reg.notes}` : ""}
                     </div>
-                  </div>
-                </div>
 
-                {pay ? (
+                    {pay ? (
                   <div className="alert pay-alert mt-2" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--ink-2)", fontSize: 12.5 }}>
                     <CreditCard size={15} />
                     <span className="pay-lines">
@@ -366,6 +364,8 @@ export default async function LeagueRegistrationsPage({
                     >
                       <input type="hidden" name="regId" value={reg.id} />
                     </ActionForm>
+                    </div>
+                  </div>
                 </div>
               </div>
             );
