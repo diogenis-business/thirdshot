@@ -167,7 +167,7 @@ export default async function LeaguesPage({
             </div>
             <div className="search-cell">
               <label htmlFor="l-location">Location</label>
-              <LocationField id="l-location" name="location" defaultValue={near ? "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
+              <LocationField id="l-location" name="location" defaultValue={near ? location || "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
             </div>
             <div className="search-cell">
               <label htmlFor="l-from">From</label>

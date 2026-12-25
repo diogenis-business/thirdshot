@@ -150,7 +150,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
             </div>
             <div className="search-cell">
               <label htmlFor="t-location">Location</label>
-              <LocationField id="t-location" name="location" defaultValue={near ? "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
+              <LocationField id="t-location" name="location" defaultValue={near ? location || "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
             </div>
             <div className="search-cell">
               <label htmlFor="t-from">From</label>

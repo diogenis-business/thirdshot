@@ -2,32 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Building2, LocateFixed, MapPin } from "lucide-react";
+import { Building2, LocateFixed, Map as MapIcon, MapPin } from "lucide-react";
 import { NEAR_RADIUS_MILES, formatDistance, parseNear } from "@/lib/location-search";
 
 type Suggestion = {
-  kind: "club" | "city";
+  kind: "club" | "city" | "place";
   label: string;
   sublabel: string;
   value: string;
   distanceMiles?: number;
+  latitude?: number;
+  longitude?: number;
 };
 
 type Props = {
   id: string;
   name: string;
   defaultValue?: string;
-  /** `lat,lng` when the page was opened with a "Near me" search. */
+  /** `lat,lng` when the page was opened with a "Near me" or place search. */
   defaultNear?: string;
   placeholder?: string;
 };
 
 const NEAR_TEXT = "Near me";
 const POP_WIDTH = 360;
-const SHEET_MAX_WIDTH = 640;
 
 function displayValue(value: string) {
   return value === NEAR_TEXT ? NEAR_TEXT : value;
+}
+
+function roundCoord(value: number) {
+  return Math.round(value * 100) / 100;
 }
 
 export default function LocationField({ id, name, defaultValue = "", defaultNear = "", placeholder }: Props) {
@@ -42,11 +47,13 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   const [query, setQuery] = useState("");
   const [clubs, setClubs] = useState<Suggestion[]>([]);
   const [cities, setCities] = useState<Suggestion[]>([]);
+  const [places, setPlaces] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState("");
-  const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400, skirtTop: 0, skirtHeight: 0 });
+  const [pos, setPos] = useState({ top: 0, left: 0, width: POP_WIDTH, maxHeight: 400 });
 
+  // The panel always opens below the field, and its height stops at the bottom of the screen.
   const place = useCallback(() => {
     const anchor = wrapRef.current;
     if (!anchor) return;
@@ -59,30 +66,13 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     let viewWidth = viewport?.width ?? window.innerWidth;
     if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
     const width = Math.min(POP_WIDTH, viewWidth - 24);
-    const popHeight = popRef.current?.scrollHeight ?? 340;
-    const maxHeight = Math.max(180, viewHeight - 24);
-    if (viewWidth <= SHEET_MAX_WIDTH) {
-      const skirtTop = Math.round(window.scrollY + window.innerHeight - 24);
-      const docHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      const skirtHeight = Math.max(0, Math.min(72, docHeight - skirtTop));
-      setPos((prev) =>
-        prev.sheet && prev.maxHeight === maxHeight && prev.skirtTop === skirtTop && prev.skirtHeight === skirtHeight
-          ? prev
-          : { sheet: true, top: 0, left: 0, width, maxHeight, skirtTop, skirtHeight },
-      );
-      return;
-    }
     const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
-    const below = rect.bottom + 8;
-    const above = rect.top - 8 - popHeight;
-    let top: number;
-    if (below + popHeight <= viewTop + viewHeight - 12) top = below;
-    else if (above >= viewTop + 12) top = above;
-    else top = Math.max(viewTop + 12, viewTop + viewHeight - 12 - popHeight);
+    const top = Math.round(rect.bottom + 8);
+    const maxHeight = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
     setPos((prev) =>
-      !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
+      prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
         ? prev
-        : { sheet: false, top, left, width, maxHeight, skirtTop: 0, skirtHeight: 0 },
+        : { top, left, width, maxHeight },
     );
   }, []);
 
@@ -90,25 +80,30 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (query) params.set("q", query);
-        if (coords) params.set("near", `${coords.lat},${coords.lng}`);
-        const response = await fetch(`/api/locations?${params.toString()}`, { signal: controller.signal });
-        if (!response.ok) throw new Error("Could not load places");
-        const data = (await response.json()) as { clubs: Suggestion[]; cities: Suggestion[] };
-        setClubs(data.clubs || []);
-        setCities(data.cities || []);
-        setLoading(false);
-      } catch (error) {
-        if ((error as { name?: string })?.name === "AbortError") return;
-        setClubs([]);
-        setCities([]);
-        setLoading(false);
-      }
-    }, query ? 180 : 0);
+    const timer = window.setTimeout(
+      async () => {
+        setLoading(true);
+        try {
+          const params = new URLSearchParams();
+          if (query) params.set("q", query);
+          if (coords) params.set("near", `${coords.lat},${coords.lng}`);
+          const response = await fetch(`/api/locations?${params.toString()}`, { signal: controller.signal });
+          if (!response.ok) throw new Error("Could not load places");
+          const data = (await response.json()) as { clubs?: Suggestion[]; cities?: Suggestion[]; places?: Suggestion[] };
+          setClubs(data.clubs || []);
+          setCities(data.cities || []);
+          setPlaces(data.places || []);
+          setLoading(false);
+        } catch (error) {
+          if ((error as { name?: string })?.name === "AbortError") return;
+          setClubs([]);
+          setCities([]);
+          setPlaces([]);
+          setLoading(false);
+        }
+      },
+      query ? 300 : 0,
+    );
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -121,7 +116,6 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (popRef.current?.contains(target) || wrapRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest(".pop-backdrop")) return;
       if (target instanceof Element && target.closest("label")?.getAttribute("for") === id) return;
       setOpen(false);
     };
@@ -154,21 +148,37 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     // With "Near me" in the box, select the text so typing a place replaces it.
     if (nearActive) inputRef.current?.select();
     setMessage("");
+    // If the field sits low on the screen, move the page up so the panel has room below it.
+    const anchor = wrapRef.current;
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const viewHeight = viewport?.height ?? window.innerHeight;
+      const viewBottom = (viewport?.offsetTop ?? 0) + viewHeight;
+      if (viewBottom - rect.bottom < 320 && rect.top > 90) {
+        window.scrollBy(0, rect.top - 100);
+      }
+    }
     place();
     setOpen(true);
   }
 
-  function submitForm() {
-    setOpen(false);
-    inputRef.current?.form?.requestSubmit();
-  }
-
+  /** Fill the cell with the chosen place. The person presses Search when ready. */
   function choose(item: Suggestion) {
-    if (nearRef.current) nearRef.current.value = "";
-    setNearActive(false);
-    setCoords(null);
-    if (inputRef.current) inputRef.current.value = item.value;
-    submitForm();
+    if (item.kind === "place" && typeof item.latitude === "number" && typeof item.longitude === "number") {
+      const lat = roundCoord(item.latitude);
+      const lng = roundCoord(item.longitude);
+      if (nearRef.current) nearRef.current.value = `${lat},${lng}`;
+      setNearActive(true);
+      setCoords({ lat, lng });
+      if (inputRef.current) inputRef.current.value = item.label;
+    } else {
+      if (nearRef.current) nearRef.current.value = "";
+      setNearActive(false);
+      setCoords(null);
+      if (inputRef.current) inputRef.current.value = item.value;
+    }
+    setOpen(false);
   }
 
   function useMyLocation() {
@@ -182,13 +192,14 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
       (position) => {
         setLocating(false);
         // Two decimal places is close enough for a 50 mile search and keeps the exact spot private.
-        const lat = Math.round(position.coords.latitude * 100) / 100;
-        const lng = Math.round(position.coords.longitude * 100) / 100;
+        const lat = roundCoord(position.coords.latitude);
+        const lng = roundCoord(position.coords.longitude);
         setCoords({ lat, lng });
         setNearActive(true);
         if (nearRef.current) nearRef.current.value = `${lat},${lng}`;
         if (inputRef.current) inputRef.current.value = NEAR_TEXT;
-        submitForm();
+        // Only fill the cell. The person presses Search when ready.
+        setOpen(false);
       },
       () => {
         setLocating(false);
@@ -209,7 +220,7 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     setOpen(true);
   }
 
-  const nothingFound = !loading && clubs.length === 0 && cities.length === 0;
+  const nothingFound = !loading && clubs.length === 0 && cities.length === 0 && places.length === 0;
 
   return (
     <>
@@ -236,95 +247,92 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
         <input ref={nearRef} type="hidden" name="near" defaultValue={initialNear ? defaultNear : ""} />
         {open && typeof document !== "undefined"
           ? createPortal(
-              <>
-                {pos.sheet ? (
-                  <>
-                    <div className="pop-skirt" aria-hidden="true" style={{ top: pos.skirtTop, height: pos.skirtHeight }} />
-                    <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
-                  </>
+              <div
+                ref={popRef}
+                id={`${id}-panel`}
+                className="date-pop loc-pop"
+                role="dialog"
+                aria-label="Choose a location"
+                style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
+              >
+                <button type="button" className="loc-near-btn" onClick={useMyLocation} disabled={locating}>
+                  <LocateFixed size={16} aria-hidden="true" />
+                  {locating ? "Finding your location…" : "Use my current location"}
+                </button>
+                {message ? (
+                  <p className="loc-message" role="alert">
+                    {message}
+                  </p>
                 ) : null}
-                <div
-                  ref={popRef}
-                  id={`${id}-panel`}
-                  className={`date-pop loc-pop${pos.sheet ? " is-sheet" : ""}`}
-                  role="dialog"
-                  aria-modal={pos.sheet || undefined}
-                  aria-label="Choose a location"
-                  style={
-                    pos.sheet
-                      ? { maxHeight: pos.maxHeight }
-                      : { top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }
-                  }
-                >
-                  <button type="button" className="loc-near-btn" onClick={useMyLocation} disabled={locating}>
-                    <LocateFixed size={16} aria-hidden="true" />
-                    {locating ? "Finding your location…" : "Use my current location"}
-                  </button>
-                  {message ? (
-                    <p className="loc-message" role="alert">
-                      {message}
-                    </p>
-                  ) : null}
-                  {nearActive ? (
-                    <p className="loc-hint">Showing clubs and cities within {NEAR_RADIUS_MILES} miles of you.</p>
-                  ) : null}
-                  {loading && nothingFound ? <p className="loc-hint">Looking up places…</p> : null}
-                  {clubs.length > 0 ? (
-                    <div className="loc-group">
-                      <span className="loc-group-title">Clubs</span>
-                      {clubs.map((item) => (
-                        <button
-                          key={`club-${item.label}-${item.sublabel}`}
-                          type="button"
-                          className="loc-item"
-                          onClick={() => choose(item)}
-                        >
-                          <span className="loc-item-icon" aria-hidden="true">
-                            <Building2 size={15} />
-                          </span>
-                          <span className="loc-item-text">
-                            <span className="loc-item-label">{item.label}</span>
-                            {item.sublabel ? <span className="loc-item-sub">{item.sublabel}</span> : null}
-                          </span>
-                          {typeof item.distanceMiles === "number" ? (
-                            <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  {cities.length > 0 ? (
-                    <div className="loc-group">
-                      <span className="loc-group-title">Cities</span>
-                      {cities.map((item) => (
-                        <button
-                          key={`city-${item.label}`}
-                          type="button"
-                          className="loc-item"
-                          onClick={() => choose(item)}
-                        >
-                          <span className="loc-item-icon" aria-hidden="true">
-                            <MapPin size={15} />
-                          </span>
-                          <span className="loc-item-text">
-                            <span className="loc-item-label">{item.label}</span>
-                          </span>
-                          {typeof item.distanceMiles === "number" ? (
-                            <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  {nothingFound ? (
-                    <p className="loc-hint">
-                      {nearActive
-                        ? `No clubs within ${NEAR_RADIUS_MILES} miles of you.`
-                        : "No clubs or cities match that text. Press Search to use it as typed."}
-                    </p>
-                  ) : null}
-                </div>
-              </>,
+                {nearActive ? (
+                  <p className="loc-hint">Showing clubs and cities within {NEAR_RADIUS_MILES} miles.</p>
+                ) : null}
+                {loading && nothingFound ? <p className="loc-hint">Looking up places…</p> : null}
+                {clubs.length > 0 ? (
+                  <div className="loc-group">
+                    <span className="loc-group-title">Clubs</span>
+                    {clubs.map((item) => (
+                      <button
+                        key={`club-${item.label}-${item.sublabel}`}
+                        type="button"
+                        className="loc-item"
+                        onClick={() => choose(item)}
+                      >
+                        <span className="loc-item-icon" aria-hidden="true">
+                          <Building2 size={15} />
+                        </span>
+                        <span className="loc-item-text">
+                          <span className="loc-item-label">{item.label}</span>
+                          {item.sublabel ? <span className="loc-item-sub">{item.sublabel}</span> : null}
+                        </span>
+                        {typeof item.distanceMiles === "number" ? (
+                          <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {cities.length > 0 ? (
+                  <div className="loc-group">
+                    <span className="loc-group-title">Cities</span>
+                    {cities.map((item) => (
+                      <button key={`city-${item.label}`} type="button" className="loc-item" onClick={() => choose(item)}>
+                        <span className="loc-item-icon" aria-hidden="true">
+                          <MapPin size={15} />
+                        </span>
+                        <span className="loc-item-text">
+                          <span className="loc-item-label">{item.label}</span>
+                        </span>
+                        {typeof item.distanceMiles === "number" ? (
+                          <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {places.length > 0 ? (
+                  <div className="loc-group">
+                    <span className="loc-group-title">Places</span>
+                    {places.map((item) => (
+                      <button key={`place-${item.label}`} type="button" className="loc-item" onClick={() => choose(item)}>
+                        <span className="loc-item-icon" aria-hidden="true">
+                          <MapIcon size={15} />
+                        </span>
+                        <span className="loc-item-text">
+                          <span className="loc-item-label">{item.label}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {nothingFound ? (
+                  <p className="loc-hint">
+                    {nearActive
+                      ? `No clubs within ${NEAR_RADIUS_MILES} miles.`
+                      : "No clubs, cities or places match that text. Press Search to use it as typed."}
+                  </p>
+                ) : null}
+              </div>,
               document.body,
             )
           : null}

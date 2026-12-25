@@ -1,15 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
+import { searchPlaces } from "@/lib/geocode";
 import { distanceMiles, NEAR_RADIUS_MILES, nearbyPlaces, parseNear } from "@/lib/location-search";
 
 export const dynamic = "force-dynamic";
 
 export type LocationSuggestion = {
-  kind: "club" | "city";
+  kind: "club" | "city" | "place";
   label: string;
   sublabel: string;
   value: string;
   distanceMiles?: number;
+  latitude?: number;
+  longitude?: number;
 };
 
 type CityRow = {
@@ -121,5 +124,23 @@ export async function GET(request: NextRequest) {
       }));
   }
 
-  return NextResponse.json({ clubs: clubItems, cities: cityItems });
+  // Typed places from OpenStreetMap: cities, towns and landmarks in the United States.
+  // Places that are already listed under Cities are left out.
+  let placeItems: LocationSuggestion[] = [];
+  if (q.length >= 2) {
+    const cityNames = new Set([...cityMap.values()].map((city) => city.label.split(",")[0].trim().toLowerCase()));
+    placeItems = (await searchPlaces(q, 8))
+      .filter((place) => !cityNames.has((place.label.split(",")[0] ?? "").trim().toLowerCase()))
+      .slice(0, 5)
+      .map((place) => ({
+        kind: "place" as const,
+        label: place.label,
+        sublabel: "",
+        value: place.label,
+        latitude: place.latitude,
+        longitude: place.longitude,
+      }));
+  }
+
+  return NextResponse.json({ clubs: clubItems, cities: cityItems, places: placeItems });
 }
