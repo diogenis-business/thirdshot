@@ -17,6 +17,7 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "admin:create": "tsx scripts/create-admin.ts",
+    "db:geocode-clubs": "tsx scripts/geocode-clubs.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

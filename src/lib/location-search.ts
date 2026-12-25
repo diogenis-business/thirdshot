@@ -81,6 +81,62 @@ export function leagueLocationAny(terms: string[]): Prisma.LeagueWhereInput {
   return { OR: terms.map(leagueTerm) };
 }
 
+export type Coordinates = { lat: number; lng: number };
+
+/** How far "Near me" reaches, in miles. */
+export const NEAR_RADIUS_MILES = 50;
+
+/** Read the `near=lat,lng` URL value. Returns null when it is missing or not valid. */
+export function parseNear(raw: string | null | undefined): Coordinates | null {
+  if (!raw) return null;
+  const match = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(raw);
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+/** Great-circle distance between two points, in miles. */
+export function distanceMiles(a: Coordinates, b: Coordinates): number {
+  const earthRadiusMiles = 3958.7613;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * earthRadiusMiles * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Short distance text for cards and lists, for example "4.2 mi". */
+export function formatDistance(miles: number): string {
+  if (miles < 0.1) return "Under 0.1 mi";
+  if (miles < 10) return `${miles.toFixed(1)} mi`;
+  return `${Math.round(miles)} mi`;
+}
+
+/**
+ * Keep only the items within the radius of the origin, each with its distance in miles.
+ * Items without coordinates are left out. Nearest items come first.
+ */
+export function nearbyPlaces<T>(
+  items: T[],
+  origin: Coordinates,
+  coordsOf: (item: T) => { latitude?: number | null; longitude?: number | null } | null | undefined,
+  radiusMiles = NEAR_RADIUS_MILES,
+): Array<T & { distanceMiles: number }> {
+  const found: Array<T & { distanceMiles: number }> = [];
+  for (const item of items) {
+    const coords = coordsOf(item);
+    if (!coords || coords.latitude == null || coords.longitude == null) continue;
+    const miles = distanceMiles(origin, { lat: coords.latitude, lng: coords.longitude });
+    if (miles <= radiusMiles) found.push({ ...item, distanceMiles: miles });
+  }
+  return found.sort((a, b) => a.distanceMiles - b.distanceMiles);
+}
+
 type LocationResult = { total: number };
 
 /**

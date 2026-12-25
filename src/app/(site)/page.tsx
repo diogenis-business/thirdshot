@@ -19,6 +19,7 @@ import { Avatar, Badge, ClubMark, SectionHead } from "@/components/ui";
 import { LeagueCard, PublicEventBadge, TournamentCard, tournamentStartingCents, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import LocationField from "@/components/client/LocationField";
 
 const tournamentInclude = {
   club: { select: { name: true, slug: true } },
@@ -178,7 +179,7 @@ export default async function HomePage() {
             </div>
             <div className="search-cell">
               <label htmlFor="home-location">Location</label>
-              <input id="home-location" name="location" type="text" placeholder="City or state" />
+              <LocationField id="home-location" name="location" placeholder="City or state" />
             </div>
             <div className="search-cell">
               <label htmlFor="home-from">From</label>

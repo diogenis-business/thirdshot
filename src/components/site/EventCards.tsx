@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarDays, MapPin, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { fmtDate, fmtDateRangeCompact, money } from "@/lib/format";
+import { formatDistance } from "@/lib/location-search";
 import { Badge } from "@/components/ui";
 
 export type PublicTournamentCard = Prisma.TournamentGetPayload<{
@@ -33,7 +34,7 @@ export function PublicEventBadge({ status }: { status: string }) {
   return <Badge tone="neutral">Draft</Badge>;
 }
 
-export function TournamentCard({ tournament }: { tournament: PublicTournamentCard }) {
+export function TournamentCard({ tournament, distanceMiles }: { tournament: PublicTournamentCard; distanceMiles?: number }) {
   const start = new Date(tournament.startDate);
   const price = tournamentStartingCents(tournament);
   const teamCount = tournament._count.registrations;
@@ -55,6 +56,11 @@ export function TournamentCard({ tournament }: { tournament: PublicTournamentCar
         </h3>
         <p>{tournament.summary || tournament.description || "A tournament hosted by " + tournament.club.name + "."}</p>
         <div className="event-card-meta">
+          {typeof distanceMiles === "number" ? (
+            <span>
+              <MapPin /> {formatDistance(distanceMiles)} away
+            </span>
+          ) : null}
           <span>
             <CalendarDays /> {fmtDateRangeCompact(tournament.startDate, tournament.endDate)}
           </span>
@@ -73,7 +79,7 @@ export function TournamentCard({ tournament }: { tournament: PublicTournamentCar
   );
 }
 
-export function LeagueCard({ league }: { league: PublicLeagueCard }) {
+export function LeagueCard({ league, distanceMiles }: { league: PublicLeagueCard; distanceMiles?: number }) {
   return (
     <article className="event-card">
       <div className="event-card-top">
@@ -96,6 +102,11 @@ export function LeagueCard({ league }: { league: PublicLeagueCard }) {
         </h3>
         <p>{league.summary || league.description || "A league season hosted by " + league.club.name + "."}</p>
         <div className="event-card-meta">
+          {typeof distanceMiles === "number" ? (
+            <span>
+              <MapPin /> {formatDistance(distanceMiles)} away
+            </span>
+          ) : null}
           <span>
             <CalendarDays /> {fmtDateRangeCompact(league.startDate, league.endDate)}
           </span>

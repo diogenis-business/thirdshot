@@ -6,8 +6,9 @@ import { LEAGUE_FORMATS } from "@/lib/constants";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import LocationField from "@/components/client/LocationField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
-import { findLeaguesByLocation, locationTerms } from "@/lib/location-search";
+import { findLeaguesByLocation, locationTerms, nearbyPlaces, parseNear } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball leagues",
@@ -31,6 +32,8 @@ export default async function LeaguesPage({
   const q = (firstParam(sp.q) || "").trim();
   const format = firstParam(sp.format) || "";
   const location = (firstParam(sp.location) || "").trim();
+  const nearRaw = (firstParam(sp.near) || "").trim();
+  const near = parseNear(nearRaw);
   const fromRaw = firstParam(sp.from) || "";
   const toRaw = firstParam(sp.to) || "";
   const viewParam = firstParam(sp.view);
@@ -61,7 +64,7 @@ export default async function LeaguesPage({
   if (to) and.push({ startDate: { lte: to } });
   if (and.length) where.AND = and;
 
-  const terms = locationTerms(location);
+  const terms = near ? [] : locationTerms(location);
   const run = async (locationClause: Prisma.LeagueWhereInput | null) => {
     const scoped: Prisma.LeagueWhereInput = locationClause ? { ...where, AND: [...and, locationClause] } : where;
     const [total, leagues] = await Promise.all([
@@ -76,7 +79,27 @@ export default async function LeaguesPage({
     ]);
     return { total, leagues };
   };
-  const { total, leagues } = await findLeaguesByLocation(terms, run);
+  type CardRow = PublicLeagueCard & { distanceMiles?: number };
+  let total = 0;
+  let leagues: CardRow[] = [];
+  if (near) {
+    // "Near me": keep leagues within 50 miles of the given point, nearest first.
+    const candidates = await prisma.league.findMany({
+      where,
+      include: {
+        club: { select: { name: true, slug: true, latitude: true, longitude: true } },
+        _count: { select: { registrations: true } },
+      },
+      orderBy: { startDate: view === "past" ? "desc" : "asc" },
+    });
+    const nearby = nearbyPlaces(candidates, near, (league) => league.club);
+    total = nearby.length;
+    leagues = nearby.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  } else {
+    const result = await findLeaguesByLocation(terms, run);
+    total = result.total;
+    leagues = result.leagues;
+  }
   const formatCounts = await prisma.league.groupBy({ by: ["format"], where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] } }, _count: { _all: true } });
 
   const buildHref = (overrides: Record<string, string | undefined>) => {
@@ -84,7 +107,8 @@ export default async function LeaguesPage({
     const merged: Record<string, string | undefined> = {
       q: q || undefined,
       format: format || undefined,
-      location: location || undefined,
+      location: near ? undefined : location || undefined,
+      near: nearRaw || undefined,
       from: fromRaw || undefined,
       to: toRaw || undefined,
       view: view !== "upcoming" ? view : undefined,
@@ -143,7 +167,7 @@ export default async function LeaguesPage({
             </div>
             <div className="search-cell">
               <label htmlFor="l-location">Location</label>
-              <input id="l-location" name="location" type="search" defaultValue={location} placeholder="City or state" />
+              <LocationField id="l-location" name="location" defaultValue={near ? "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
             </div>
             <div className="search-cell">
               <label htmlFor="l-from">From</label>
@@ -173,7 +197,7 @@ export default async function LeaguesPage({
           <span className="eyebrow">
             {view === "past" ? "Past leagues" : view === "all" ? "All leagues" : "Open & live leagues"} · {total}
           </span>
-          {(q || format || location || fromRaw || toRaw || view !== "upcoming") && (
+          {(q || format || location || near || fromRaw || toRaw || view !== "upcoming") && (
             <Link href="/leagues" className="btn btn-ghost btn-sm">
               Clear filters
             </Link>
@@ -183,8 +207,8 @@ export default async function LeaguesPage({
         {leagues.length > 0 ? (
           <>
             <div className="grid grid-3">
-              {(leagues as PublicLeagueCard[]).map((league) => (
-                <LeagueCard key={league.id} league={league} />
+              {leagues.map((league) => (
+                <LeagueCard key={league.id} league={league} distanceMiles={league.distanceMiles} />
               ))}
             </div>
             <Pager page={page} totalPages={totalPages} buildHref={(p) => buildHref({ page: p > 1 ? String(p) : undefined })} />

@@ -5,8 +5,9 @@ import { prisma } from "@/lib/db";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
+import LocationField from "@/components/client/LocationField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
-import { findTournamentsByLocation, locationTerms } from "@/lib/location-search";
+import { findTournamentsByLocation, locationTerms, nearbyPlaces, parseNear } from "@/lib/location-search";
 
 export const metadata = {
   title: "Pickleball tournaments",
@@ -33,6 +34,8 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const q = (firstParam(sp.q) || "").trim();
   const location = (firstParam(sp.location) || "").trim();
+  const nearRaw = (firstParam(sp.near) || "").trim();
+  const near = parseNear(nearRaw);
   const fromRaw = firstParam(sp.from) || "";
   const toRaw = firstParam(sp.to) || "";
   const view = firstParam(sp.view) === "past" ? "past" : firstParam(sp.view) === "all" ? "all" : "upcoming";
@@ -70,7 +73,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
     where.AND = and;
   }
 
-  const terms = locationTerms(location);
+  const terms = near ? [] : locationTerms(location);
   const baseAnd = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
   const run = async (locationClause: Prisma.TournamentWhereInput | null) => {
     const scoped: Prisma.TournamentWhereInput = locationClause ? { ...where, AND: [...baseAnd, locationClause] } : where;
@@ -86,14 +89,36 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
     ]);
     return { total, tournaments };
   };
-  const { total, tournaments } = await findTournamentsByLocation(terms, run);
+  type CardRow = PublicTournamentCard & { distanceMiles?: number };
+  let total = 0;
+  let tournaments: CardRow[] = [];
+  if (near) {
+    // "Near me": keep events within 50 miles of the given point, nearest first.
+    const candidates = await prisma.tournament.findMany({
+      where,
+      include: {
+        club: { select: { name: true, slug: true, latitude: true, longitude: true } },
+        divisions: { select: { entryFeeCents: true } },
+        _count: { select: { registrations: true } },
+      },
+      orderBy: { startDate: view === "past" ? "desc" : "asc" },
+    });
+    const nearby = nearbyPlaces(candidates, near, (tournament) => tournament.club);
+    total = nearby.length;
+    tournaments = nearby.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  } else {
+    const result = await findTournamentsByLocation(terms, run);
+    total = result.total;
+    tournaments = result.tournaments;
+  }
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const buildHref = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
     const merged: Record<string, string | undefined> = {
       q: q || undefined,
-      location: location || undefined,
+      location: near ? undefined : location || undefined,
+      near: nearRaw || undefined,
       from: fromRaw || undefined,
       to: toRaw || undefined,
       view: view !== "upcoming" ? view : undefined,
@@ -125,7 +150,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
             </div>
             <div className="search-cell">
               <label htmlFor="t-location">Location</label>
-              <input id="t-location" name="location" type="search" defaultValue={location} placeholder="City or state" />
+              <LocationField id="t-location" name="location" defaultValue={near ? "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
             </div>
             <div className="search-cell">
               <label htmlFor="t-from">From</label>
@@ -155,7 +180,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
           <span className="eyebrow">
             {view === "past" ? "Past tournaments" : view === "all" ? "All tournaments" : "Upcoming tournaments"} · {total}
           </span>
-          {(q || location || fromRaw || toRaw || view !== "upcoming") && (
+          {(q || location || near || fromRaw || toRaw || view !== "upcoming") && (
             <Link href="/tournaments" className="btn btn-ghost btn-sm">
               Clear filters
             </Link>
@@ -165,8 +190,8 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
         {tournaments.length > 0 ? (
           <>
             <div className="grid grid-3">
-              {(tournaments as PublicTournamentCard[]).map((tournament) => (
-                <TournamentCard key={tournament.id} tournament={tournament} />
+              {tournaments.map((tournament) => (
+                <TournamentCard key={tournament.id} tournament={tournament} distanceMiles={tournament.distanceMiles} />
               ))}
             </div>
             <Pager page={page} totalPages={totalPages} buildHref={(p) => buildHref({ page: p > 1 ? String(p) : undefined })} />

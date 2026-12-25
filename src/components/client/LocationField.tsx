@@ -1,0 +1,336 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Building2, LocateFixed, MapPin } from "lucide-react";
+import { NEAR_RADIUS_MILES, formatDistance, parseNear } from "@/lib/location-search";
+
+type Suggestion = {
+  kind: "club" | "city";
+  label: string;
+  sublabel: string;
+  value: string;
+  distanceMiles?: number;
+};
+
+type Props = {
+  id: string;
+  name: string;
+  defaultValue?: string;
+  /** `lat,lng` when the page was opened with a "Near me" search. */
+  defaultNear?: string;
+  placeholder?: string;
+};
+
+const NEAR_TEXT = "Near me";
+const POP_WIDTH = 360;
+const SHEET_MAX_WIDTH = 640;
+
+function displayValue(value: string) {
+  return value === NEAR_TEXT ? NEAR_TEXT : value;
+}
+
+export default function LocationField({ id, name, defaultValue = "", defaultNear = "", placeholder }: Props) {
+  const initialNear = parseNear(defaultNear);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const nearRef = useRef<HTMLInputElement>(null);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [nearActive, setNearActive] = useState(Boolean(initialNear));
+  const [coords, setCoords] = useState(initialNear);
+  const [query, setQuery] = useState("");
+  const [clubs, setClubs] = useState<Suggestion[]>([]);
+  const [cities, setCities] = useState<Suggestion[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [message, setMessage] = useState("");
+  const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400, skirtTop: 0, skirtHeight: 0 });
+
+  const place = useCallback(() => {
+    const anchor = wrapRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const viewTop = viewport?.offsetTop ?? 0;
+    const viewLeft = viewport?.offsetLeft ?? 0;
+    const viewHeight = viewport?.height ?? window.innerHeight;
+    const screenWidth = window.screen?.width ?? 0;
+    let viewWidth = viewport?.width ?? window.innerWidth;
+    if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
+    const width = Math.min(POP_WIDTH, viewWidth - 24);
+    const popHeight = popRef.current?.scrollHeight ?? 340;
+    const maxHeight = Math.max(180, viewHeight - 24);
+    if (viewWidth <= SHEET_MAX_WIDTH) {
+      const skirtTop = Math.round(window.scrollY + window.innerHeight - 24);
+      const docHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      const skirtHeight = Math.max(0, Math.min(72, docHeight - skirtTop));
+      setPos((prev) =>
+        prev.sheet && prev.maxHeight === maxHeight && prev.skirtTop === skirtTop && prev.skirtHeight === skirtHeight
+          ? prev
+          : { sheet: true, top: 0, left: 0, width, maxHeight, skirtTop, skirtHeight },
+      );
+      return;
+    }
+    const left = Math.min(Math.max(viewLeft + 12, rect.left), Math.max(viewLeft + 12, viewLeft + viewWidth - width - 12));
+    const below = rect.bottom + 8;
+    const above = rect.top - 8 - popHeight;
+    let top: number;
+    if (below + popHeight <= viewTop + viewHeight - 12) top = below;
+    else if (above >= viewTop + 12) top = above;
+    else top = Math.max(viewTop + 12, viewTop + viewHeight - 12 - popHeight);
+    setPos((prev) =>
+      !prev.sheet && prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
+        ? prev
+        : { sheet: false, top, left, width, maxHeight, skirtTop: 0, skirtHeight: 0 },
+    );
+  }, []);
+
+  // Load suggestions while the panel is open. Typing waits a moment so each key does not send a request.
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (query) params.set("q", query);
+        if (coords) params.set("near", `${coords.lat},${coords.lng}`);
+        const response = await fetch(`/api/locations?${params.toString()}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Could not load places");
+        const data = (await response.json()) as { clubs: Suggestion[]; cities: Suggestion[] };
+        setClubs(data.clubs || []);
+        setCities(data.cities || []);
+        setLoading(false);
+      } catch (error) {
+        if ((error as { name?: string })?.name === "AbortError") return;
+        setClubs([]);
+        setCities([]);
+        setLoading(false);
+      }
+    }, query ? 180 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query, coords]);
+
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (popRef.current?.contains(target) || wrapRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest(".pop-backdrop")) return;
+      if (target instanceof Element && target.closest("label")?.getAttribute("for") === id) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      inputRef.current?.focus();
+    };
+    const onRelayout = () => place();
+    const viewport = window.visualViewport;
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onRelayout);
+    window.addEventListener("scroll", onRelayout, true);
+    viewport?.addEventListener("resize", onRelayout);
+    viewport?.addEventListener("scroll", onRelayout);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onRelayout);
+      window.removeEventListener("scroll", onRelayout, true);
+      viewport?.removeEventListener("resize", onRelayout);
+      viewport?.removeEventListener("scroll", onRelayout);
+    };
+  }, [open, place, id]);
+
+  function openPanel() {
+    const current = inputRef.current?.value ?? "";
+    setQuery(current === NEAR_TEXT || nearActive ? "" : current);
+    setMessage("");
+    place();
+    setOpen(true);
+  }
+
+  function submitForm() {
+    setOpen(false);
+    inputRef.current?.form?.requestSubmit();
+  }
+
+  function choose(item: Suggestion) {
+    if (nearRef.current) nearRef.current.value = "";
+    setNearActive(false);
+    setCoords(null);
+    if (inputRef.current) inputRef.current.value = item.value;
+    submitForm();
+  }
+
+  function useMyLocation() {
+    setMessage("");
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setMessage("This browser cannot share your location. Type a city or club instead.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false);
+        // Two decimal places is close enough for a 50 mile search and keeps the exact spot private.
+        const lat = Math.round(position.coords.latitude * 100) / 100;
+        const lng = Math.round(position.coords.longitude * 100) / 100;
+        setCoords({ lat, lng });
+        setNearActive(true);
+        if (nearRef.current) nearRef.current.value = `${lat},${lng}`;
+        if (inputRef.current) inputRef.current.value = NEAR_TEXT;
+        submitForm();
+      },
+      () => {
+        setLocating(false);
+        setMessage("We could not get your location. Allow location access, or type a city or club instead.");
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+    );
+  }
+
+  function onInputChange() {
+    const next = inputRef.current?.value ?? "";
+    if (nearRef.current && nearRef.current.value) nearRef.current.value = "";
+    if (nearActive || coords) {
+      setNearActive(false);
+      setCoords(null);
+    }
+    setQuery(next);
+    setOpen(true);
+  }
+
+  const nothingFound = !loading && clubs.length === 0 && cities.length === 0;
+
+  return (
+    <>
+      <span className="loc-field" ref={wrapRef}>
+        <input
+          ref={inputRef}
+          id={id}
+          name={name}
+          type="text"
+          className="loc-input"
+          autoComplete="off"
+          defaultValue={displayValue(defaultValue)}
+          placeholder={placeholder}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-panel`}
+          aria-autocomplete="list"
+          onFocus={openPanel}
+          onClick={() => {
+            if (!open) openPanel();
+          }}
+          onChange={onInputChange}
+        />
+        <input ref={nearRef} type="hidden" name="near" defaultValue={initialNear ? defaultNear : ""} />
+        {open && typeof document !== "undefined"
+          ? createPortal(
+              <>
+                {pos.sheet ? (
+                  <>
+                    <div className="pop-skirt" aria-hidden="true" style={{ top: pos.skirtTop, height: pos.skirtHeight }} />
+                    <div className="pop-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+                  </>
+                ) : null}
+                <div
+                  ref={popRef}
+                  id={`${id}-panel`}
+                  className={`date-pop loc-pop${pos.sheet ? " is-sheet" : ""}`}
+                  role="listbox"
+                  aria-label="Choose a location"
+                  style={
+                    pos.sheet
+                      ? { maxHeight: pos.maxHeight }
+                      : { top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }
+                  }
+                >
+                  <button type="button" className="loc-near-btn" onClick={useMyLocation} disabled={locating}>
+                    <LocateFixed size={16} aria-hidden="true" />
+                    {locating ? "Finding your location…" : "Use my current location"}
+                  </button>
+                  {message ? (
+                    <p className="loc-message" role="alert">
+                      {message}
+                    </p>
+                  ) : null}
+                  {nearActive ? (
+                    <p className="loc-hint">Showing clubs and cities within {NEAR_RADIUS_MILES} miles of you.</p>
+                  ) : null}
+                  {loading && nothingFound ? <p className="loc-hint">Looking up places…</p> : null}
+                  {clubs.length > 0 ? (
+                    <div className="loc-group">
+                      <span className="loc-group-title">Clubs</span>
+                      {clubs.map((item) => (
+                        <button
+                          key={`club-${item.label}-${item.sublabel}`}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          className="loc-item"
+                          onClick={() => choose(item)}
+                        >
+                          <span className="loc-item-icon" aria-hidden="true">
+                            <Building2 size={15} />
+                          </span>
+                          <span className="loc-item-text">
+                            <span className="loc-item-label">{item.label}</span>
+                            <span className="loc-item-sub">{item.sublabel}</span>
+                          </span>
+                          {typeof item.distanceMiles === "number" ? (
+                            <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {cities.length > 0 ? (
+                    <div className="loc-group">
+                      <span className="loc-group-title">Cities</span>
+                      {cities.map((item) => (
+                        <button
+                          key={`city-${item.label}`}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          className="loc-item"
+                          onClick={() => choose(item)}
+                        >
+                          <span className="loc-item-icon" aria-hidden="true">
+                            <MapPin size={15} />
+                          </span>
+                          <span className="loc-item-text">
+                            <span className="loc-item-label">{item.label}</span>
+                            <span className="loc-item-sub">{item.sublabel}</span>
+                          </span>
+                          {typeof item.distanceMiles === "number" ? (
+                            <span className="loc-item-dist">{formatDistance(item.distanceMiles)}</span>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {nothingFound ? (
+                    <p className="loc-hint">
+                      {nearActive
+                        ? `No clubs within ${NEAR_RADIUS_MILES} miles of you.`
+                        : "No clubs or cities match that text. Press Search to use it as typed."}
+                    </p>
+                  ) : null}
+                </div>
+              </>,
+              document.body,
+            )
+          : null}
+      </span>
+    </>
+  );
+}

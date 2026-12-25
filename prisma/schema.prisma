@@ -94,6 +94,8 @@ model Club {
   city         String
   state        String
   zip          String
+  latitude     Float?
+  longitude    Float?
   foundedYear  Int?
   isPublished  Boolean  @default(true)
   ownerId      String

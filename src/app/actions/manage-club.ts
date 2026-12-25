@@ -11,6 +11,7 @@ import { CLUB_PLANS, PLAN_ORDER, type PlanKey } from "@/lib/constants";
 import { parseDateTime, slugify } from "@/lib/format";
 import { createPendingPayment } from "@/lib/payments";
 import { AppError, assertClubArea, getManagedClubs } from "@/lib/rbac";
+import { geocodeAddress } from "@/lib/geocode";
 import { fail, ok, zodErrors, type ActionState } from "@/lib/action-state";
 
 function isRedirectError(error: unknown) {
@@ -71,6 +72,8 @@ export async function createClubAction(_prev: ActionState, formData: FormData): 
   let newSlug = "";
   try {
     newSlug = await uniqueClubSlug(d.name);
+    // Map coordinates for the "near me" search. If the lookup fails, the club is still created.
+    const coords = await geocodeAddress({ address: d.address, city: d.city, state: d.state.toUpperCase(), zip: d.zip });
     const club = await prisma.club.create({
       data: {
         slug: newSlug,
@@ -84,6 +87,8 @@ export async function createClubAction(_prev: ActionState, formData: FormData): 
         city: d.city,
         state: d.state.toUpperCase(),
         zip: d.zip,
+        latitude: coords?.lat ?? null,
+        longitude: coords?.lng ?? null,
         foundedYear,
         isPublished: true,
         ownerId: user.id,
@@ -139,6 +144,8 @@ export async function updateClubAction(_prev: ActionState, formData: FormData): 
       if (y >= 1900 && y <= new Date().getFullYear()) foundedYear = y;
     }
     const website = d.website ? (/^https?:\/\//i.test(d.website) ? d.website : `https://${d.website}`) : null;
+    // Refresh the map coordinates. If the lookup fails, the old coordinates stay.
+    const coords = await geocodeAddress({ address: d.address, city: d.city, state: d.state.toUpperCase(), zip: d.zip });
     const club = await prisma.club.update({
       where: { id: clubId },
       data: {
@@ -152,6 +159,7 @@ export async function updateClubAction(_prev: ActionState, formData: FormData): 
         city: d.city,
         state: d.state.toUpperCase(),
         zip: d.zip,
+        ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
         foundedYear,
       },
     });
