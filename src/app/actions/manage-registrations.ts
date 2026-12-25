@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { closeStripeCheckout, fulfillPayment } from "@/lib/payments";
+import { closeStripeCheckout, fulfillPayment, refundPayment } from "@/lib/payments";
 import {
   planTeamRemoval,
   promoteNextLeagueWaitlist,
@@ -16,7 +16,8 @@ import {
 } from "@/lib/registration-admin";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
-import { refundRuleAt } from "@/lib/pricing";
+import { money } from "@/lib/format";
+import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -119,6 +120,52 @@ export async function cancelTournamentRegAction(_prev: ActionState, formData: Fo
     if (error instanceof AppError) return fail(error.message);
     console.error("cancelTournamentRegAction", error);
     return fail("Could not cancel that entry. If it was paid through Stripe, check that refunds are configured.");
+  }
+}
+
+/**
+ * Refund the paid entry of a cancelled tournament team whose earlier refund failed (the payment went
+ * back to paid), or a payment the organizer chose to keep. Uses the refund share saved when the
+ * entry was cancelled, or else the current price tier rule.
+ */
+export async function refundCancelledTournamentRegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const regId = String(formData.get("regId") || "");
+  try {
+    const reg = await prisma.tournamentRegistration.findUnique({
+      where: { id: regId },
+      include: { tournament: { include: { priceTiers: true } }, division: true, payment: true, user: true },
+    });
+    if (!reg) return fail("Registration not found.");
+    await assertCanManageTournament(user, reg.tournament);
+    if (reg.status !== "CANCELLED") return fail("This entry is not cancelled. Cancel the entry to refund its payment.");
+    const payment = reg.payment;
+    if (!payment) return fail("This entry has no payment to refund.");
+    if (payment.status !== "PAID") return fail("This payment is not waiting for a refund.");
+
+    const rule = refundRuleAt(reg.tournament.priceTiers, new Date());
+    const percent = payment.refundPercent ?? rule.percent;
+    const refundCents = refundCentsFor(payment.amountCents, percent);
+    if (refundCents <= 0) return fail(`No refund is due: the ${rule.tierLabel ?? "current"} refund rule gives ${percent}% back.`);
+
+    const done = await refundPayment(payment.id, refundCents, percent);
+    const full = done >= payment.amountCents;
+    await prisma.notification.create({
+      data: {
+        userId: reg.userId,
+        type: "REGISTRATION",
+        title: "Refund sent",
+        body: `${reg.tournament.name} · ${reg.division.name}: ${full ? `your payment of ${money(done)} was refunded in full` : `${money(done)} of ${money(payment.amountCents)} was refunded to you`}.`,
+        link: "/my-tournaments",
+      },
+    });
+    bust();
+    return ok(full ? `Refund complete. ${money(done)} went back to the payer.` : `Part refund complete. ${money(done)} (${percent}% of ${money(payment.amountCents)}) went back to the payer.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("refundCancelledTournamentRegAction", error);
+    return fail("Could not refund that payment. Check the Stripe connection and try again.");
   }
 }
 
@@ -308,6 +355,48 @@ export async function cancelLeagueRegAction(_prev: ActionState, formData: FormDa
     if (error instanceof AppError) return fail(error.message);
     console.error("cancelLeagueRegAction", error);
     return fail("Could not cancel that league entry.");
+  }
+}
+
+/** Refund the paid entry of a cancelled league team whose earlier refund failed, or a kept payment. */
+export async function refundCancelledLeagueRegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const regId = String(formData.get("regId") || "");
+  try {
+    const reg = await prisma.leagueRegistration.findUnique({
+      where: { id: regId },
+      include: { league: { include: { priceTiers: true } }, division: true, payment: true, user: true },
+    });
+    if (!reg) return fail("Registration not found.");
+    await assertCanManageLeague(user, reg.league);
+    if (reg.status !== "CANCELLED") return fail("This entry is not cancelled. Cancel the entry to refund its payment.");
+    const payment = reg.payment;
+    if (!payment) return fail("This entry has no payment to refund.");
+    if (payment.status !== "PAID") return fail("This payment is not waiting for a refund.");
+
+    const rule = refundRuleAt(reg.league.priceTiers, new Date());
+    const percent = payment.refundPercent ?? rule.percent;
+    const refundCents = refundCentsFor(payment.amountCents, percent);
+    if (refundCents <= 0) return fail(`No refund is due: the ${rule.tierLabel ?? "current"} refund rule gives ${percent}% back.`);
+
+    const done = await refundPayment(payment.id, refundCents, percent);
+    const full = done >= payment.amountCents;
+    await prisma.notification.create({
+      data: {
+        userId: reg.userId,
+        type: "REGISTRATION",
+        title: "Refund sent",
+        body: `${reg.league.name} · ${reg.division.name}: ${full ? `your payment of ${money(done)} was refunded in full` : `${money(done)} of ${money(payment.amountCents)} was refunded to you`}.`,
+        link: "/my-leagues",
+      },
+    });
+    bust();
+    return ok(full ? `Refund complete. ${money(done)} went back to the payer.` : `Part refund complete. ${money(done)} (${percent}% of ${money(payment.amountCents)}) went back to the payer.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("refundCancelledLeagueRegAction", error);
+    return fail("Could not refund that payment. Check the Stripe connection and try again.");
   }
 }
 

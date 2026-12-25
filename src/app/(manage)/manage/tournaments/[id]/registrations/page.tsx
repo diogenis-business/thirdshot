@@ -16,6 +16,7 @@ import {
   cancelTournamentRegAction,
   confirmTournamentRegAction,
   promoteTournamentWaitlistAction,
+  refundCancelledTournamentRegAction,
 } from "@/app/actions/manage-registrations";
 
 export const metadata = { title: "Tournament registrations" };
@@ -246,6 +247,20 @@ export default async function TournamentRegistrationsPage({
         <div className="stack">
           {regs.map((reg) => {
             const pay = reg.payment;
+            // A cancelled entry whose refund failed is back to paid: offer the refund again.
+            const cancelledPaid = reg.status === "CANCELLED" && pay?.status === "PAID";
+            const refundRule = refundRuleAt(tournament.priceTiers, ruleNow);
+            const retryPercent = pay?.refundPercent ?? refundRule.percent;
+            const retryCents = cancelledPaid && pay ? refundCentsFor(pay.amountCents, retryPercent) : 0;
+            const canRetryRefund = cancelledPaid && retryCents > 0;
+            const refundNote =
+              pay?.refundPercent != null
+                ? `${retryPercent}% refund chosen when the entry was cancelled`
+                : refundRule.percent === 100
+                  ? "full refund"
+                  : refundRule.tierLabel
+                    ? `${retryPercent}% under the ${refundRule.tierLabel} tier rule`
+                    : `${retryPercent}% refund`;
             const pendingSigners = waiver && waiverSignedIds ? reg.team.members.filter((m) => !waiverSignedIds.has(m.userId)).map((m) => fullName(m.user)) : [];
             return (
               <div className="card card-pad" key={reg.id}>
@@ -384,10 +399,31 @@ export default async function TournamentRegistrationsPage({
                       showWhenIdle={
                         reg.status === "CANCELLED" ? (
                           <p className="tiny muted" style={{ margin: 0 }}>
-                            Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? "Payment was kept (not refunded)." : ""}
+                            Entry cancelled. {pay?.status === "REFUNDED" ? (pay.refundedCents > 0 && pay.refundedCents < pay.amountCents ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).` : "Payment refunded.") : pay?.status === "PAID" ? (pay.refundPercent != null ? "The refund did not go through." : "Payment was kept (not refunded).") : ""}
                           </p>
                         ) : undefined
                       }
+                    >
+                      <input type="hidden" name="regId" value={reg.id} />
+                    </ActionForm>
+                    {/* Keep mounted so its result message stays visible after the refund. */}
+                    <ActionForm
+                      action={refundCancelledTournamentRegAction}
+                      submitLabel={
+                        !canRetryRefund
+                          ? undefined
+                          : pay?.refundPercent != null
+                            ? `Retry refund · ${money(retryCents)}`
+                            : `Refund ${money(retryCents)} to the payer`
+                      }
+                      submitClassName="btn btn-outline btn-sm"
+                      pendingText="Refunding…"
+                      actionsClassName=""
+                      confirmTitle={`Refund ${money(retryCents)} to ${fullName(reg.user)}?`}
+                      confirmMessage={`This sends ${money(retryCents)} to the payer (${refundNote}).${
+                        pay?.method === "CARD" ? " Stripe refunds the card payment" : " The payment record is marked refunded"
+                      }. The entry stays cancelled.`}
+                      confirmLabel="Refund"
                     >
                       <input type="hidden" name="regId" value={reg.id} />
                     </ActionForm>

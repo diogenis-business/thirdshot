@@ -449,7 +449,8 @@ export async function refundPayment(paymentId: string, refundCents?: number, ref
 /**
  * Bring a payment record in line with the refunds Stripe holds for its charge. Used by the webhook
  * (charge.refunded, refund.failed, refund.updated): a partial refund made in the Stripe dashboard
- * shows as a part refund, and a failed refund puts the payment back to paid.
+ * shows as a part refund, and a failed refund puts the payment back to paid. The refund percent is
+ * kept on a failed refund, so the registrations page can retry the same refund.
  */
 export async function syncStripeRefundState(paymentIntentId: string): Promise<void> {
   if (paymentMode() !== "stripe") return;
@@ -462,7 +463,8 @@ export async function syncStripeRefundState(paymentIntentId: string): Promise<vo
   );
   if (refunded <= 0) {
     if (payment.status === "REFUNDED") {
-      await prisma.payment.update({ where: { id: payment.id }, data: { status: "PAID", refundedCents: 0, refundPercent: null } });
+      // Keep refundPercent: it records the refund share to retry when the refund failed.
+      await prisma.payment.update({ where: { id: payment.id }, data: { status: "PAID", refundedCents: 0 } });
     }
     return;
   }

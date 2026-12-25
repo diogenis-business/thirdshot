@@ -237,14 +237,14 @@ describe("syncStripeRefundState", () => {
     expect(payment.refundPercent).toBe(40);
   });
 
-  it("puts a payment back to paid when no successful or pending refund is left", async () => {
+  it("puts a payment back to paid when no successful or pending refund is left, and keeps the percent", async () => {
     seedPaidCardPayment({ status: "REFUNDED", refundedCents: 5500, refundPercent: 100 });
     fakeStripe.addRefund("pi_test_1", 5500, "failed");
     await syncStripeRefundState("pi_test_1");
     const payment = paymentAfter();
     expect(payment.status).toBe("PAID");
     expect(payment.refundedCents).toBe(0);
-    expect(payment.refundPercent).toBeNull();
+    expect(payment.refundPercent).toBe(100);
   });
 
   it("counts a pending refund as refunded", async () => {

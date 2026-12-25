@@ -224,7 +224,7 @@ describe("Stripe webhook: refunds", () => {
     expect(payment.refundedCents).toBe(2000);
   });
 
-  it("puts the payment back to paid when a refund fails", async () => {
+  it("puts the payment back to paid when a refund fails and keeps the refund percent for a retry", async () => {
     seedPaidCardPayment({ status: "REFUNDED", refundedCents: 5500, refundPercent: 100 });
     fakeStripe.addRefund("pi_test_1", 5500, "failed");
     const res = await postEvent(
@@ -234,7 +234,7 @@ describe("Stripe webhook: refunds", () => {
     const payment = tableRow("payment", "pay_1")!;
     expect(payment.status).toBe("PAID");
     expect(payment.refundedCents).toBe(0);
-    expect(payment.refundPercent).toBeNull();
+    expect(payment.refundPercent).toBe(100);
   });
 
   it("handles a refund.updated event that reports a failure", async () => {
@@ -246,6 +246,7 @@ describe("Stripe webhook: refunds", () => {
     const payment = tableRow("payment", "pay_1")!;
     expect(payment.status).toBe("PAID");
     expect(payment.refundedCents).toBe(0);
+    expect(payment.refundPercent).toBe(40);
   });
 
   it("keeps a stored tier percent when our own refund is confirmed by charge.refunded", async () => {
