@@ -52,17 +52,24 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   }
   if (q) {
     where.OR = [
-      { name: { contains: q } },
-      { summary: { contains: q } },
-      { city: { contains: q } },
-      { state: { contains: q } },
-      { club: { name: { contains: q } } },
+      { name: { contains: q, mode: "insensitive" } },
+      { summary: { contains: q, mode: "insensitive" } },
+      { city: { contains: q, mode: "insensitive" } },
+      { state: { contains: q, mode: "insensitive" } },
+      { club: { name: { contains: q, mode: "insensitive" } } },
     ];
   }
   if (location) {
     where.AND = [
       ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
-      { OR: [{ city: { contains: location } }, { state: { contains: location } }] },
+      {
+        OR: [
+          { city: { contains: location, mode: "insensitive" } },
+          { state: { contains: location, mode: "insensitive" } },
+          { venueName: { contains: location, mode: "insensitive" } },
+          { club: { name: { contains: location, mode: "insensitive" } } },
+        ],
+      },
     ];
   }
   if (from || to) {

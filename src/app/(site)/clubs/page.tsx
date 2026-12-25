@@ -26,10 +26,10 @@ export default async function ClubsPage({
   const where: Prisma.ClubWhereInput = { isPublished: true };
   if (q) {
     where.OR = [
-      { name: { contains: q } },
-      { city: { contains: q } },
-      { state: { contains: q } },
-      { description: { contains: q } },
+      { name: { contains: q, mode: "insensitive" } },
+      { city: { contains: q, mode: "insensitive" } },
+      { state: { contains: q, mode: "insensitive" } },
+      { description: { contains: q, mode: "insensitive" } },
     ];
   }
   if (state) where.state = state;
