@@ -113,6 +113,18 @@ export default async function LeagueDetailPage({
     : null;
   const closedByDate = league.regClosesAt ? now > league.regClosesAt : false;
   const registrationOpen = league.status === "PUBLISHED" && !closedByDate;
+  // Inter-club leagues: applications waiting for review, per division.
+  const appliedCounts = new Map(
+    interClub
+      ? (
+          await prisma.leagueRegistration.groupBy({
+            by: ["divisionId"],
+            where: { leagueId: league.id, status: "APPLIED" },
+            _count: { _all: true },
+          })
+        ).map((row) => [row.divisionId, row._count._all] as const)
+      : [],
+  );
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
   const completedMatches = league.matches.filter((m) => m.status === "COMPLETED").length;
   // Regular-season table from round-robin matches only. Playoff matches decide the finals.
@@ -305,27 +317,49 @@ export default async function LeagueDetailPage({
               <div>
                 <span className="eyebrow">Divisions</span>
                 <div className="mt-2 stack-sm">
-                  {league.divisions.map((d) => (
-                    <div className="division-card" key={d.id}>
-                      <div>
-                        <h3>{d.name}</h3>
-                        <div className="division-meta">
-                          <span>
-                            <Users /> {d.teamSize === 1 ? "Singles" : `${d.teamSize} players per team`}
-                          </span>
-                          <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
-                          {isTieDivision(d) ? <span>{tieFormatLabel(d)}</span> : null}
-                          {ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) ? <span>{ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize))}</span> : null}
-                          {d.description ? <span>{d.description}</span> : null}
+                  {league.divisions.map((d) => {
+                    const appliedCount = appliedCounts.get(d.id) ?? 0;
+                    const full = interClub && d.teams.length >= d.maxTeams;
+                    return (
+                      <div className="division-card" key={d.id}>
+                        <div>
+                          <h3>{d.name}</h3>
+                          <div className="division-meta">
+                            <span>
+                              <Users /> {d.teamSize === 1 ? "Singles" : `${d.teamSize} players per team`}
+                            </span>
+                            <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
+                            {full ? <Badge tone="amber">Full</Badge> : null}
+                            {isTieDivision(d) ? <span>{tieFormatLabel(d)}</span> : null}
+                            {ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) ? <span>{ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize))}</span> : null}
+                            {d.description ? <span>{d.description}</span> : null}
+                          </div>
+                          {full && registrationOpen ? (
+                            <div className="alert alert-info" role="status" style={{ marginTop: 10, fontSize: 12.5 }}>
+                              <Users size={16} />
+                              <span>
+                                <strong>
+                                  This division is full ({d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}).
+                                </strong>{" "}
+                                You can still apply.{" "}
+                                {appliedCount === 0
+                                  ? "No applications are waiting for review."
+                                  : appliedCount === 1
+                                    ? "1 application is waiting for review."
+                                    : `${appliedCount} applications are waiting for review.`}{" "}
+                                The commissioner can approve a team only when a spot opens. Approval is not guaranteed.
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="division-side">
+                          <Link href={tabHref("standings")} className="btn btn-outline btn-sm">
+                            View table
+                          </Link>
                         </div>
                       </div>
-                      <div className="division-side">
-                        <Link href={tabHref("standings")} className="btn btn-outline btn-sm">
-                          View table
-                        </Link>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
               <div className="card card-pad">
