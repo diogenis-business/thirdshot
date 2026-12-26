@@ -240,9 +240,9 @@ export default async function LeagueDetailPage({
                         <h3>{d.name}</h3>
                         <div className="division-meta">
                           <span>
-                            <Users /> {d.teamSize} player{d.teamSize > 1 ? "s" : ""} per team
+                            <Users /> {d.teamSize === 1 ? "Singles" : `${d.teamSize} players per team`}
                           </span>
-                          <span>{d.teams.length} / {d.maxTeams} teams</span>
+                          <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
                           {d.description ? <span>{d.description}</span> : null}
                         </div>
                       </div>
@@ -541,7 +541,7 @@ export default async function LeagueDetailPage({
                 <div key={division.id}>
                   <div className="row-between mb-2">
                     <h2 style={{ fontSize: 24 }}>{division.name}</h2>
-                    <span className="small muted">{division.teams.length} of {division.maxTeams} teams</span>
+                    <span className="small muted">{division.teams.length} of {division.maxTeams} {division.teamSize === 1 ? "players" : "teams"}</span>
                   </div>
                   {division.teams.length === 0 ? (
                     <div className="card card-pad small muted">No teams in this division yet.</div>
