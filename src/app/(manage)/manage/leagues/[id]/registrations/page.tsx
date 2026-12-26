@@ -146,8 +146,8 @@ export default async function LeagueRegistrationsPage({
                       submitClassName="btn btn-danger btn-sm"
                       pendingText="Declining…"
                       actionsClassName=""
-                      confirmTitle={`Decline ${teamName(reg.team)}'s application?`}
-                      confirmMessage={`This declines the team's application for ${reg.division.name} and tells the captain. No payment is involved.`}
+                      confirmTitle={`Decline the application from ${teamName(reg.team)}?`}
+                      confirmMessage={`The team's application for ${reg.division.name} is declined and the captain is told. No payment is involved.`}
                       confirmLabel="Decline application"
                     >
                       <input type="hidden" name="regId" value={reg.id} />

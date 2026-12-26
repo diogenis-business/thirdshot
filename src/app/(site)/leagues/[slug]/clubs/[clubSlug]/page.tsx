@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, MapPin, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { fmtDate, fmtDateTime, fullName } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtTime, fullName } from "@/lib/format";
 import { computeStandings } from "@/lib/standings";
 import { isPlayoffMatch } from "@/lib/league-finals";
 import { isTieDivision } from "@/lib/team-ties";
@@ -97,6 +97,13 @@ export default async function InterClubDashboardPage({
         divisionName: league.divisions.find((d) => d.id === m.leagueDivisionId)?.name || "",
         roundName: m.roundName || (m.bracketType === "ROUND_ROBIN" ? `Round ${m.round}` : "Final"),
         scheduledAt: m.scheduledAt ?? m.session?.date ?? null,
+        timeLabel: m.scheduledAt
+          ? m.session?.startTime
+            ? `${fmtDate(m.scheduledAt, "monthDay")} · ${fmtTime(m.session.date, m.session.startTime)}`
+            : fmtDateTime(m.scheduledAt)
+          : m.session
+            ? `${fmtDate(m.session.date, "monthDay")} · ${fmtTime(m.session.date, m.session.startTime)}`
+            : "time TBA",
         court: m.court?.name || null,
         status: m.status,
         played,
@@ -329,7 +336,7 @@ export default async function InterClubDashboardPage({
                           </strong>
                           <span>
                             {f.divisionName} · {f.roundName}
-                            {f.scheduledAt ? ` · ${fmtDateTime(f.scheduledAt)}` : " · time TBA"}
+                            {` · ${f.timeLabel}`}
                             {f.court ? ` · ${f.court}` : ""}
                           </span>
                         </div>
