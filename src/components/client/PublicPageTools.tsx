@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import QRCode from "react-qr-code";
-import { Check, Copy, Share2, X } from "lucide-react";
+import { Share2 } from "lucide-react";
 import { cn } from "@/lib/format";
+import { SharePanel } from "@/components/client/SharePanel";
 
 const LIVE_INTERVAL_MS = 10_000;
 const IDLE_INTERVAL_MS = 60_000;
@@ -13,18 +12,15 @@ const IDLE_INTERVAL_MS = 60_000;
 const MIN_REFRESH_GAP_MS = 2_000;
 
 /**
- * Public event pages: keep scores fresh without a reload and offer a QR share
- * panel for the current page. Refreshes every 10 seconds while the event is
- * live and every 60 seconds otherwise. Pauses while the tab is hidden and
- * refreshes when the tab becomes visible or gets focus.
+ * Public event pages: keep scores fresh without a reload and offer a share panel for the
+ * current page. On phones and tablets the Share button opens the device share sheet first.
+ * Refreshes every 10 seconds while the event is live and every 60 seconds otherwise. Pauses
+ * while the tab is hidden and refreshes when the tab becomes visible or gets focus.
  */
 export function PublicPageTools({ live }: { live: boolean }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [url, setUrl] = useState("");
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [url, setUrl] = useState<string | null>(null);
   const lastRefresh = useRef(0);
-  const copyTimer = useRef<number | null>(null);
 
   const refresh = useCallback(() => {
     if (typeof document === "undefined" || document.visibilityState !== "visible") return;
@@ -68,116 +64,19 @@ export function PublicPageTools({ live }: { live: boolean }) {
     };
   }, [live, refresh]);
 
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  function openShare() {
-    setUrl(window.location.href);
-    setCopied("idle");
-    setOpen(true);
-  }
-
-  function close() {
-    setOpen(false);
-    setCopied("idle");
-  }
-
-  async function copyLink() {
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-        ok = true;
-      }
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
+  async function openShare() {
+    const href = window.location.href;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
-        const field = document.createElement("textarea");
-        field.value = url;
-        field.setAttribute("readonly", "");
-        field.style.position = "fixed";
-        field.style.left = "-9999px";
-        field.style.opacity = "0";
-        document.body.appendChild(field);
-        field.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(field);
-      } catch {
-        ok = false;
+        await navigator.share({ title: document.title, url: href });
+        return;
+      } catch (error) {
+        // The user closed the share sheet: nothing more to do.
+        if ((error as { name?: string } | null)?.name === "AbortError") return;
       }
     }
-    setCopied(ok ? "copied" : "failed");
-    if (ok) {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied("idle"), 2500);
-    }
+    setUrl(href);
   }
-
-  const panel = (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Share this page"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <div className="modal share-modal">
-        <button type="button" className="share-close" aria-label="Close share panel" onClick={close}>
-          <X size={16} />
-        </button>
-        <div className="empty-icon">
-          <Share2 size={20} />
-        </div>
-        <h3>Share this page</h3>
-        <p className="share-lead">Scan the code with a phone camera, or copy the link and send it.</p>
-
-        {url ? (
-          <div className="share-qr">
-            <QRCode value={url} size={196} level="M" title={`QR code for ${url}`} />
-          </div>
-        ) : null}
-
-        <div className="share-link-row">
-          <input className="input" readOnly value={url} aria-label="Page link" onFocus={(event) => event.currentTarget.select()} />
-          <button type="button" className="btn btn-primary" onClick={() => void copyLink()} aria-live="polite">
-            {copied === "copied" ? <Check size={15} /> : <Copy size={15} />}
-            {copied === "copied" ? "Copied" : "Copy link"}
-          </button>
-        </div>
-        {copied === "failed" ? (
-          <p role="alert" className="share-error">
-            Could not copy. Touch and hold the link and copy it by hand.
-          </p>
-        ) : null}
-
-        <p className="tiny muted share-note">
-          This page updates by itself: {live ? "every 10 seconds while the event is live" : "every 60 seconds"}. It pauses while the tab is hidden. Keep the
-          page open on your phone to follow scores.
-        </p>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-outline" onClick={close}>
-            Done
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 
   return (
     <>
@@ -186,12 +85,18 @@ export function PublicPageTools({ live }: { live: boolean }) {
           <span className="public-tools-dot" aria-hidden="true" />
           {live ? "Live · updates every 10 seconds" : "Updates every 60 seconds"}
         </span>
-        <button type="button" className="btn btn-outline btn-sm" onClick={openShare}>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => void openShare()}>
           <Share2 size={14} /> Share
         </button>
       </div>
 
-      {open ? createPortal(panel, document.body) : null}
+      {url ? (
+        <SharePanel
+          url={url}
+          note={`This page updates by itself: ${live ? "every 10 seconds while the event is live" : "every 60 seconds"}. It pauses while the tab is hidden. Keep the page open on your phone to follow scores.`}
+          onClose={() => setUrl(null)}
+        />
+      ) : null}
     </>
   );
 }

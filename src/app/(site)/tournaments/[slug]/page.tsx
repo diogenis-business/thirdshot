@@ -21,6 +21,7 @@ import { activePriceTier } from "@/lib/pricing";
 import { Badge, ClubMark, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
+import { ShareButton } from "@/components/client/ShareButton";
 
 export default async function TournamentDetailPage({
   params,
@@ -72,10 +73,13 @@ export default async function TournamentDetailPage({
     <>
       <section className="page-hero">
         <div className="wrap">
-          <div className="breadcrumb breadcrumb-light">
-            <Link href="/tournaments">Tournaments</Link>
-            <span>/</span>
-            <span className="current">{tournament.name}</span>
+          <div className="hero-top">
+            <div className="breadcrumb breadcrumb-light">
+              <Link href="/tournaments">Tournaments</Link>
+              <span>/</span>
+              <span className="current">{tournament.name}</span>
+            </div>
+            <ShareButton title={tournament.name} />
           </div>
           <div className="pill-row mb-2">
             <PublicEventBadge status={tournament.status} />

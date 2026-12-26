@@ -14,6 +14,8 @@ import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRangeCompact, fmtTime, fullName, label as pretty, money } from "@/lib/format";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
+import { ShareButton } from "@/components/client/ShareButton";
+import { CalendarSubscribe } from "@/components/client/CalendarSubscribe";
 
 export const metadata = { title: "Club profile" };
 
@@ -143,10 +145,13 @@ export default async function ClubDetailPage({
     <>
       <section className="page-hero">
         <div className="wrap">
-          <div className="breadcrumb breadcrumb-light">
-            <Link href="/clubs">Clubs</Link>
-            <span>/</span>
-            <span className="current">{club.name}</span>
+          <div className="hero-top">
+            <div className="breadcrumb breadcrumb-light">
+              <Link href="/clubs">Clubs</Link>
+              <span>/</span>
+              <span className="current">{club.name}</span>
+            </div>
+            <ShareButton title={club.name} />
           </div>
           <div className="row" style={{ alignItems: "flex-start", gap: 18 }}>
             <ClubMark club={club} size="lg" />
@@ -319,6 +324,11 @@ export default async function ClubDetailPage({
                     <Clock size={15} className="muted" /> <span>{club.courts.length} courts · {club.courts.filter((c) => c.indoor).length} indoor</span>
                   </div>
                 </div>
+                <div className="divider" />
+                <CalendarSubscribe slug={club.slug} />
+                <p className="tiny muted mt-1">
+                  Adds this club&apos;s upcoming events, tournaments and leagues to your calendar app.
+                </p>
                 <div className="divider" />
                 <p className="small muted" style={{ lineHeight: 1.55 }}>
                   Looking for a game at {club.name}? Browse the club&apos;s open tournaments and events, or contact the front desk about court times.

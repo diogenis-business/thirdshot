@@ -5,6 +5,7 @@ import { EmptyState, Pager, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { ShareButton } from "@/components/client/ShareButton";
 
 export const metadata = {
   title: "Results archive",
@@ -90,7 +91,10 @@ export default async function ResultsPage({
     <>
       <section className="page-hero">
         <div className="wrap">
-          <span className="eyebrow">Results archive</span>
+          <div className="hero-top">
+            <span className="eyebrow">Results archive</span>
+            <ShareButton title="Results archive · ThirdShot" />
+          </div>
           <h1>Every final. Every table.</h1>
           <p>Completed tournament brackets, round-robin tables and league seasons stay online, so players and organizers can always find the record.</p>
         </div>

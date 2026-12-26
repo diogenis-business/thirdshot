@@ -10,6 +10,7 @@ import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { cancelEventRegistrationAction, registerEventAction } from "@/app/actions/events";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 import { eventWaiverState, isMinorUser, waiverSignHref } from "@/lib/waivers";
+import { ShareButton } from "@/components/client/ShareButton";
 
 export const metadata = { title: "Club event" };
 
@@ -60,12 +61,15 @@ export default async function EventDetailPage({
     <>
       <section className="page-hero">
         <div className="wrap">
-          <div className="breadcrumb breadcrumb-light">
-            <Link href="/clubs">Clubs</Link>
-            <span>/</span>
-            <Link href={`/clubs/${event.club.slug}?tab=events`}>{event.club.name}</Link>
-            <span>/</span>
-            <span className="current">{event.title}</span>
+          <div className="hero-top">
+            <div className="breadcrumb breadcrumb-light">
+              <Link href="/clubs">Clubs</Link>
+              <span>/</span>
+              <Link href={`/clubs/${event.club.slug}?tab=events`}>{event.club.name}</Link>
+              <span>/</span>
+              <span className="current">{event.title}</span>
+            </div>
+            <ShareButton title={event.title} />
           </div>
           <div className="pill-row mb-2">
             <Badge tone="lime">{pretty(event.type)}</Badge>
