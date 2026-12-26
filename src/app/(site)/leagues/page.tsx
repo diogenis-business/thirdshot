@@ -1,13 +1,12 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { CalendarDays, Search, Users } from "lucide-react";
+import { CalendarDays, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { LEAGUE_FORMATS, LEGACY_LEAGUE_FORMATS } from "@/lib/constants";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
-import DateField from "@/components/client/DateField";
-import LocationField from "@/components/client/LocationField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { FilterBar } from "@/components/FilterBar";
 import { findLeaguesByLocation, locationTerms, nearbyPlaces, parseNear } from "@/lib/location-search";
 
 export const metadata = {
@@ -169,44 +168,30 @@ export default async function LeaguesPage({
       </section>
 
       <div className="wrap overlap-top">
-        <div className="filter-panel">
-          <SearchCellClicks />
-          <form method="get" action="/leagues" className="search-bar six" role="search">
-            {view !== "upcoming" ? <input type="hidden" name="view" value={view} /> : null}
-            <div className="search-cell">
-              <label htmlFor="l-q">Keyword</label>
-              <input id="l-q" name="q" type="search" defaultValue={q} placeholder="League or club" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="l-format">Format</label>
-              <select id="l-format" name="format" defaultValue={format}>
-                <option value="">All formats</option>
-                {LEAGUE_FORMATS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="search-cell">
-              <label htmlFor="l-location">Location</label>
-              <LocationField id="l-location" name="location" defaultValue={near ? location || "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="l-from">From</label>
-              <DateField id="l-from" name="from" defaultValue={fromRaw} />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="l-to">To</label>
-              <DateField id="l-to" name="to" defaultValue={toRaw} />
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
-              </button>
-            </div>
-          </form>
-        </div>
+        <SearchCellClicks />
+        <FilterBar
+          action="/leagues"
+          layout="six"
+          submitLabel="Search"
+          hidden={view !== "upcoming" ? { view } : undefined}
+          active={!!(q || format || location || near || fromRaw || toRaw)}
+          clearHref="/leagues"
+          count={{ shown: total, one: "league", many: "leagues" }}
+          fields={[
+            { type: "search", id: "l-q", name: "q", label: "Keyword", defaultValue: q, placeholder: "League or club" },
+            {
+              type: "select",
+              id: "l-format",
+              name: "format",
+              label: "Format",
+              defaultValue: format,
+              options: [{ value: "", label: "All formats" }, ...LEAGUE_FORMATS.map((f) => ({ value: f.value, label: f.label }))],
+            },
+            { type: "location", id: "l-location", name: "location", label: "Location", defaultValue: near ? location || "Near me" : location, defaultNear: nearRaw, placeholder: "City or state" },
+            { type: "date", id: "l-from", name: "from", label: "From", defaultValue: fromRaw },
+            { type: "date", id: "l-to", name: "to", label: "To", defaultValue: toRaw },
+          ]}
+        />
 
         <Tabs
           tabs={[
@@ -220,11 +205,6 @@ export default async function LeaguesPage({
           <span className="eyebrow">
             {view === "past" ? "Past leagues" : view === "all" ? "All leagues" : "Open & live leagues"} · {total}
           </span>
-          {(q || format || location || near || fromRaw || toRaw || view !== "upcoming") && (
-            <Link href="/leagues" className="btn btn-ghost btn-sm">
-              Clear filters
-            </Link>
-          )}
         </div>
 
         {leagues.length > 0 ? (

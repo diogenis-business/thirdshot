@@ -106,6 +106,7 @@ export default async function AdminSubscriptionsPage({
             ],
           },
         ]}
+        count={{ shown: subscriptions.length, total: allSubs.length, one: "subscription", many: "subscriptions" }}
       />
 
       {subscriptions.length === 0 ? (

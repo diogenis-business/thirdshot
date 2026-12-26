@@ -75,6 +75,7 @@ export default async function AdminClubsPage({
             ],
           },
         ]}
+        count={{ shown: clubs.length, total: totalCount, one: "club", many: "clubs" }}
       />
 
       {clubs.length === 0 ? (

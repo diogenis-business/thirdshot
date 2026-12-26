@@ -67,6 +67,7 @@ export default async function AdminTournamentsPage({
             ],
           },
         ]}
+        count={{ shown: tournaments.length, total, one: "tournament", many: "tournaments" }}
       />
 
       {tournaments.length === 0 ? (

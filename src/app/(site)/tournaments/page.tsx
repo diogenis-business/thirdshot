@@ -1,12 +1,11 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { Search, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { TournamentCard, type PublicTournamentCard } from "@/components/site/EventCards";
-import DateField from "@/components/client/DateField";
-import LocationField from "@/components/client/LocationField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { FilterBar } from "@/components/FilterBar";
 import { findTournamentsByLocation, locationTerms, nearbyPlaces, parseNear } from "@/lib/location-search";
 
 export const metadata = {
@@ -140,33 +139,21 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
       </section>
 
       <div className="wrap overlap-top">
-        <div className="filter-panel">
-          <SearchCellClicks />
-          <form method="get" action="/tournaments" className="search-bar" role="search">
-            {view !== "upcoming" ? <input type="hidden" name="view" value={view} /> : null}
-            <div className="search-cell">
-              <label htmlFor="t-q">Keyword</label>
-              <input id="t-q" name="q" type="search" defaultValue={q} placeholder="Event, club or city" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="t-location">Location</label>
-              <LocationField id="t-location" name="location" defaultValue={near ? location || "Near me" : location} defaultNear={nearRaw} placeholder="City or state" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="t-from">From</label>
-              <DateField id="t-from" name="from" defaultValue={fromRaw} />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="t-to">To</label>
-              <DateField id="t-to" name="to" defaultValue={toRaw} />
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
-              </button>
-            </div>
-          </form>
-        </div>
+        <SearchCellClicks />
+        <FilterBar
+          action="/tournaments"
+          submitLabel="Search"
+          hidden={view !== "upcoming" ? { view } : undefined}
+          active={!!(q || location || near || fromRaw || toRaw)}
+          clearHref="/tournaments"
+          count={{ shown: total, one: "tournament", many: "tournaments" }}
+          fields={[
+            { type: "search", id: "t-q", name: "q", label: "Keyword", defaultValue: q, placeholder: "Event, club or city" },
+            { type: "location", id: "t-location", name: "location", label: "Location", defaultValue: near ? location || "Near me" : location, defaultNear: nearRaw, placeholder: "City or state" },
+            { type: "date", id: "t-from", name: "from", label: "From", defaultValue: fromRaw },
+            { type: "date", id: "t-to", name: "to", label: "To", defaultValue: toRaw },
+          ]}
+        />
 
         <Tabs
           tabs={[
@@ -180,11 +167,6 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
           <span className="eyebrow">
             {view === "past" ? "Past tournaments" : view === "all" ? "All tournaments" : "Upcoming tournaments"} · {total}
           </span>
-          {(q || location || near || fromRaw || toRaw || view !== "upcoming") && (
-            <Link href="/tournaments" className="btn btn-ghost btn-sm">
-              Clear filters
-            </Link>
-          )}
         </div>
 
         {tournaments.length > 0 ? (

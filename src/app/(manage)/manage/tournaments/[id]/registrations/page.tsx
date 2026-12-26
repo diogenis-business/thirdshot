@@ -223,6 +223,7 @@ export default async function TournamentRegistrationsPage({
             options: [{ value: "", label: "All divisions" }, ...tournament.divisions.map((d) => ({ value: d.id, label: d.name }))],
           },
         ]}
+        count={{ shown: regs.length, total: rawRegs.length, one: "entry", many: "entries" }}
       />
 
       {regs.length === 0 ? (

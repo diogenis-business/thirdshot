@@ -86,6 +86,7 @@ export default async function ManageTournamentsPage({
             ],
           },
         ]}
+        count={{ shown: tournaments.length, total: totalCount, one: "tournament", many: "tournaments" }}
       />
 
       {tournaments.length === 0 ? (

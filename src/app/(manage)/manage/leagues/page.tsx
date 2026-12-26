@@ -80,6 +80,7 @@ export default async function ManageLeaguesPage({
             ],
           },
         ]}
+        count={{ shown: leagues.length, total: totalCount, one: "league", many: "leagues" }}
       />
 
       {leagues.length === 0 ? (

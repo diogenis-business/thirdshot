@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Award, Search, Trophy } from "lucide-react";
+import { Award, Trophy } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { fmtDate, fullName } from "@/lib/format";
 import { Avatar, Badge, EmptyState, Tabs, firstParam } from "@/components/ui";
+import { FilterBar } from "@/components/FilterBar";
 
 export const metadata = {
   title: "Player rankings",
@@ -131,37 +132,35 @@ export default async function RankingsPage({
       </section>
 
       <div className="wrap overlap-top">
-        <div className="filter-panel">
-          <form method="get" action="/rankings" className="search-bar four" role="search">
-            <div className="search-cell">
-              <label htmlFor="rk-club">Club</label>
-              <select id="rk-club" name="club" defaultValue={clubSlug}>
-                <option value="">All clubs</option>
-                {clubs.map((club) => (
-                  <option key={club.slug} value={club.slug}>
-                    {club.name} · {club.state}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="search-cell">
-              <label htmlFor="rk-category">Discipline</label>
-              <select id="rk-category" name="category" defaultValue={category}>
-                <option value="doubles">Doubles</option>
-                <option value="singles">Singles</option>
-              </select>
-            </div>
-            <div className="search-cell">
-              <label>Ranking basis</label>
-              <div style={{ fontSize: 14, fontWeight: 600, padding: "2px 0" }}>Profile rating, then wins</div>
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Apply
-              </button>
-            </div>
-          </form>
-        </div>
+        <FilterBar
+          action="/rankings"
+          submitLabel="Apply"
+          active={!!(clubSlug || category !== "doubles")}
+          clearHref="/rankings"
+          count={{ shown: rows.length, one: "rated player", many: "rated players" }}
+          fields={[
+            {
+              type: "select",
+              id: "rk-club",
+              name: "club",
+              label: "Club",
+              defaultValue: clubSlug,
+              options: [{ value: "", label: "All clubs" }, ...clubs.map((club) => ({ value: club.slug, label: `${club.name} · ${club.state}` }))],
+            },
+            {
+              type: "select",
+              id: "rk-category",
+              name: "category",
+              label: "Discipline",
+              defaultValue: category,
+              options: [
+                { value: "doubles", label: "Doubles" },
+                { value: "singles", label: "Singles" },
+              ],
+            },
+            { type: "static", label: "Ranking basis", text: "Profile rating, then wins" },
+          ]}
+        />
 
         <div className="row-between mb-3" style={{ flexWrap: "wrap" }}>
           <Tabs

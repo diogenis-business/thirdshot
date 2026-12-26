@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Search, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { EmptyState, Pager, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
-import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
+import { FilterBar } from "@/components/FilterBar";
 import { ShareButton } from "@/components/client/ShareButton";
 
 export const metadata = {
@@ -101,38 +101,24 @@ export default async function ResultsPage({
       </section>
 
       <div className="wrap overlap-top">
-        <div className="filter-panel">
-          <SearchCellClicks />
-          <form method="get" action="/results" className="search-bar four" role="search">
-            <div className="search-cell">
-              <label htmlFor="r-q">Keyword</label>
-              <input id="r-q" name="q" type="search" defaultValue={firstParam(sp.q) || ""} placeholder="Event, club or city" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="r-from">From date</label>
-              <DateField id="r-from" name="from" defaultValue={fromRaw} />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="r-to">To date</label>
-              <DateField id="r-to" name="to" defaultValue={toRaw} />
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
-              </button>
-            </div>
-          </form>
-        </div>
+        <SearchCellClicks />
+        <FilterBar
+          action="/results"
+          submitLabel="Search"
+          active={!!(q || fromRaw || toRaw)}
+          clearHref="/results"
+          count={{ shown: total, one: "result", many: "results" }}
+          fields={[
+            { type: "search", id: "r-q", name: "q", label: "Keyword", defaultValue: firstParam(sp.q) || "", placeholder: "Event, club or city" },
+            { type: "date", id: "r-from", name: "from", label: "From date", defaultValue: fromRaw },
+            { type: "date", id: "r-to", name: "to", label: "To date", defaultValue: toRaw },
+          ]}
+        />
 
         <div className="row-between mb-3">
           <span className="eyebrow">Past tournaments and leagues · {total}</span>
           <div className="row-wrap">
             <span className="small muted">Most recent first</span>
-            {(q || fromRaw || toRaw) && (
-              <Link href="/results" className="btn btn-ghost btn-sm">
-                Clear all
-              </Link>
-            )}
           </div>
         </div>
 

@@ -67,6 +67,7 @@ export default async function AdminLeaguesPage({
             ],
           },
         ]}
+        count={{ shown: leagues.length, total, one: "league", many: "leagues" }}
       />
 
       {leagues.length === 0 ? (

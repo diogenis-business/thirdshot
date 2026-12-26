@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { ArrowRight, Building2, MapPin, Plus, Search } from "lucide-react";
+import { ArrowRight, Building2, MapPin, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { EmptyState, Pager, firstParam } from "@/components/ui";
 import { ClubMark } from "@/components/ui";
+import { FilterBar } from "@/components/FilterBar";
 
 export const metadata = {
   title: "Pickleball clubs",
@@ -97,47 +98,40 @@ export default async function ClubsPage({
       </section>
 
       <div className="wrap overlap-top">
-        <div className="filter-panel">
-          <form method="get" action="/clubs" className="search-bar four" role="search">
-            <div className="search-cell">
-              <label htmlFor="c-q">Search</label>
-              <input id="c-q" name="q" type="search" defaultValue={q} placeholder="Club, city or state" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="c-state">State</label>
-              <select id="c-state" name="state" defaultValue={state}>
-                <option value="">All states</option>
-                {stateRows.map((row) => (
-                  <option key={row.state} value={row.state}>
-                    {row.state} ({row._count._all})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="search-cell">
-              <label htmlFor="c-sort">Sort by</label>
-              <select id="c-sort" name="sort" defaultValue={sort}>
-                <option value="members">Most members</option>
-                <option value="name">Name (A–Z)</option>
-                <option value="newest">Newest first</option>
-              </select>
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
-              </button>
-            </div>
-          </form>
-        </div>
+        <FilterBar
+          action="/clubs"
+          submitLabel="Search"
+          active={!!(q || state || sort !== "members")}
+          clearHref="/clubs"
+          count={{ shown: total, one: "club", many: "clubs" }}
+          fields={[
+            { type: "search", id: "c-q", name: "q", label: "Search", defaultValue: q, placeholder: "Club, city or state" },
+            {
+              type: "select",
+              id: "c-state",
+              name: "state",
+              label: "State",
+              defaultValue: state,
+              options: [{ value: "", label: "All states" }, ...stateRows.map((row) => ({ value: row.state, label: `${row.state} (${row._count._all})` }))],
+            },
+            {
+              type: "select",
+              id: "c-sort",
+              name: "sort",
+              label: "Sort by",
+              defaultValue: sort,
+              options: [
+                { value: "members", label: "Most members" },
+                { value: "name", label: "Name (A–Z)" },
+                { value: "newest", label: "Newest first" },
+              ],
+            },
+          ]}
+        />
 
         <div className="row-between mb-3">
           <span className="eyebrow">Discover clubs · {total}</span>
           <div className="row-wrap">
-            {(q || state || sort !== "members") && (
-              <Link href="/clubs" className="btn btn-ghost btn-sm">
-                Clear filters
-              </Link>
-            )}
             <Link href="/manage/clubs/new" className="btn btn-outline btn-sm">
               <Plus size={14} /> Create a club
             </Link>

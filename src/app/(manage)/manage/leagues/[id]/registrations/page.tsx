@@ -285,6 +285,7 @@ export default async function LeagueRegistrationsPage({
             options: [{ value: "", label: "All divisions" }, ...league.divisions.map((d) => ({ value: d.id, label: d.name }))],
           },
         ]}
+        count={{ shown: regs.length, total: rawRegs.length, one: "entry", many: "entries" }}
       />
 
       {regs.length === 0 ? (

@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CheckCircle2,
   MapPin,
-  Search,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -17,9 +16,8 @@ import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRange, money } from "@/lib/format";
 import { Avatar, Badge, ClubMark, SectionHead } from "@/components/ui";
 import { LeagueCard, PublicEventBadge, TournamentCard, tournamentStartingCents, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
-import DateField from "@/components/client/DateField";
 import { SearchCellClicks } from "@/components/client/SearchCellClicks";
-import LocationField from "@/components/client/LocationField";
+import { FilterBar } from "@/components/FilterBar";
 
 const tournamentInclude = {
   club: { select: { name: true, slug: true } },
@@ -173,29 +171,16 @@ export default async function HomePage() {
 
         <div className="wrap hero-search-wrap">
           <SearchCellClicks />
-          <form action="/tournaments" method="get" className="search-bar" role="search">
-            <div className="search-cell">
-              <label htmlFor="home-q">Keyword</label>
-              <input id="home-q" name="q" type="search" placeholder="Event, club or city" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="home-location">Location</label>
-              <LocationField id="home-location" name="location" placeholder="City or state" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="home-from">From</label>
-              <DateField id="home-from" name="from" />
-            </div>
-            <div className="search-cell">
-              <label htmlFor="home-to">To</label>
-              <DateField id="home-to" name="to" />
-            </div>
-            <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
-              </button>
-            </div>
-          </form>
+          <FilterBar
+            action="/tournaments"
+            submitLabel="Search"
+            fields={[
+              { type: "search", id: "home-q", name: "q", label: "Keyword", placeholder: "Event, club or city" },
+              { type: "location", id: "home-location", name: "location", label: "Location", placeholder: "City or state" },
+              { type: "date", id: "home-from", name: "from", label: "From" },
+              { type: "date", id: "home-to", name: "to", label: "To" },
+            ]}
+          />
           <div className="hero-search-note">
             <span>Every listing comes straight from organizer records and updates live.</span>
             <Link href="/leagues">Looking for a league instead? Browse leagues →</Link>
