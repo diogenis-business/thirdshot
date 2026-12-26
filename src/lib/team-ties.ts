@@ -297,6 +297,7 @@ export async function saveTieResult(
       if (!check.valid) throw new Error(`DreamBreaker: ${check.reason}`);
       decidedByDreamBreaker = true;
       dreamWinner = check.winner!;
+      scored.set(dreamTemplate.gameNumber, { teamAScore: a, teamBScore: b, winner: check.winner! });
       completedGames.push({ gameNumber: dreamTemplate.gameNumber, teamAScore: a, teamBScore: b });
     } else if (a != null || b != null) {
       throw new Error("The DreamBreaker is only played when the four doubles games split 2–2. Leave it blank.");
