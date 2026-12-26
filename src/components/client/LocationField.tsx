@@ -75,12 +75,13 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     }
   }, []);
 
-  // The panel always opens below the field, even with the bottom edge of its search cell,
-  // and its height stops at the bottom of the screen.
+  // The panel is placed in page coordinates, right below its search cell. It belongs to the same
+  // page as the cell, so when the phone browser scrolls the page (for example when the keyboard
+  // opens) the panel moves with the cell and can never cover it.
   const place = useCallback(() => {
     const field = wrapRef.current;
     if (!field) return;
-    // Line up with the search cell itself so the panel is flush with its left edge and sits
+    // Line up with the search cell itself so the panel is flush with its edges and sits
     // below the whole cell, not on top of its bottom edge.
     const anchor = (field.closest(".search-cell") as HTMLElement | null) ?? field;
     const rect = anchor.getBoundingClientRect();
@@ -91,8 +92,8 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     const screenWidth = window.screen?.width ?? 0;
     let viewWidth = viewport?.width ?? window.innerWidth;
     if (screenWidth >= 320) viewWidth = Math.min(viewWidth, screenWidth);
-    const top = Math.round(rect.bottom + 8);
-    const maxHeight = Math.max(140, Math.floor(viewTop + viewHeight - top - 12));
+    // Height stops 12px above the bottom of the visible area (above the keyboard on phones).
+    const maxHeight = Math.max(140, Math.floor(viewTop + viewHeight - (rect.bottom + 8) - 12));
     let left: number;
     let width: number;
     if (viewWidth <= PHONE_MAX_WIDTH) {
@@ -105,12 +106,17 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
       left = Math.min(Math.max(minLeft, rect.left), Math.max(minLeft, viewLeft + viewWidth - 12 - 200));
       width = Math.min(POP_WIDTH, Math.max(180, viewLeft + viewWidth - left - 12));
     }
+    const top = Math.round(rect.bottom + window.scrollY + 8);
+    const pageLeft = Math.round(left + window.scrollX);
     setPos((prev) =>
-      prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight
+      prev.top === top && prev.left === pageLeft && prev.width === width && prev.maxHeight === maxHeight
         ? prev
-        : { top, left, width, maxHeight },
+        : { top, left: pageLeft, width, maxHeight },
     );
   }, []);
+
+  // The panel is in page coordinates. Drop its position on scroll: the panel scrolls with the page
+  // by itself, and only its height limit may change when the visible area changes.
 
   // Load suggestions while the panel is open. Typing waits a moment so each key does not send a request.
   useEffect(() => {
