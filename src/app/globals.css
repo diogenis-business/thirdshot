@@ -300,8 +300,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-bar.six { grid-template-columns: 1fr 1fr; border-radius: 28px; }
   .search-bar.six .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-bar.six .search-cell:first-child { padding-left: 18px; }
-  .search-bar.six .search-cell:nth-child(even)::after { display: none; }
-  .search-bar.six .search-cell:nth-child(odd)::after { display: block; }
+  .search-bar.six .search-cell:nth-of-type(even)::after { display: none; }
+  .search-bar.six .search-cell:nth-of-type(odd)::after { display: block; }
   .search-bar.six .search-submit { grid-column: 1 / -1; padding: 10px 12px 12px; justify-content: flex-end; }
 }
 @media (max-width: 640px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr; } }
@@ -1120,8 +1120,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-bar { grid-template-columns: 1fr 1fr; border-radius: 28px; }
   .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-cell:first-child { padding-left: 18px; }
-  .search-bar .search-cell:nth-child(even)::after { display: none; }
-  .search-bar .search-cell:nth-child(odd)::after { display: block; }
+  .search-bar .search-cell:nth-of-type(even)::after { display: none; }
+  .search-bar .search-cell:nth-of-type(odd)::after { display: block; }
   .search-submit { grid-column: 1 / -1; padding: 10px 12px 12px; justify-content: flex-end; }
   .detail-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
@@ -1180,7 +1180,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .hero-feature-meta { grid-template-columns: repeat(3, 1fr); }
   .search-bar { grid-template-columns: 1fr; }
   .search-cell { border-bottom: 1px solid var(--line); }
-  .search-bar .search-cell:nth-child(n)::after { display: none; }
+  .search-bar .search-cell:nth-of-type(n)::after { display: none; }
   .page-hero { padding: 36px 0 66px; }
   .overlap-top { margin-top: -30px; }
   .overlap-top > .tabs { flex-wrap: wrap; overflow-x: visible; }
