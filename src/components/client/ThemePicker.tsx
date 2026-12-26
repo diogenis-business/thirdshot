@@ -8,7 +8,7 @@ export const THEMES = [
   { value: "clay", label: "Clay" },
   { value: "berry", label: "Berry" },
   { value: "gold", label: "Gold" },
-  { value: "red", label: "Red" },
+  { value: "ember", label: "Ember" },
   { value: "espresso", label: "Espresso" },
 ] as const;
 
