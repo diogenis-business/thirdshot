@@ -96,7 +96,7 @@ export default async function LeagueOverviewPage({
             </div>
             <p className="small muted" style={{ lineHeight: 1.55 }}>{STATUS_HELP[league.status]}</p>
             <div className="divider" />
-            <ActionForm action={setLeagueStatusAction} submitLabel="Update status" pendingText="Updating…" submitClassName="btn btn-dark">
+            <ActionForm action={setLeagueStatusAction} submitLabel="Update status" pendingText="Updating…" submitClassName="btn btn-primary">
               <input type="hidden" name="leagueId" value={league.id} />
               <div className="form-grid">
                 <div className="field">

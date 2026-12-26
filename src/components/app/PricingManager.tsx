@@ -120,7 +120,7 @@ export function PricingManager({
           action={savePriceTierAction}
           submitLabel="Add tier"
           pendingText="Saving…"
-          submitClassName="btn btn-dark btn-sm"
+          submitClassName="btn btn-primary btn-sm"
         >
           <input type="hidden" name="kind" value={kind} />
           <input type="hidden" name="eventId" value={eventId} />
@@ -200,7 +200,7 @@ export function PricingManager({
           action={saveDiscountCodeAction}
           submitLabel="Add code"
           pendingText="Saving…"
-          submitClassName="btn btn-dark btn-sm"
+          submitClassName="btn btn-primary btn-sm"
         >
           <input type="hidden" name="kind" value={kind} />
           <input type="hidden" name="eventId" value={eventId} />

@@ -106,7 +106,7 @@ export default async function TournamentOverviewPage({
             </div>
             <p className="small muted" style={{ lineHeight: 1.55 }}>{STATUS_HELP[tournament.status]}</p>
             <div className="divider" />
-            <ActionForm action={setTournamentStatusAction} submitLabel="Update status" pendingText="Updating…" submitClassName="btn btn-dark">
+            <ActionForm action={setTournamentStatusAction} submitLabel="Update status" pendingText="Updating…" submitClassName="btn btn-primary">
               <input type="hidden" name="tournamentId" value={tournament.id} />
               <div className="form-grid">
                 <div className="field">
