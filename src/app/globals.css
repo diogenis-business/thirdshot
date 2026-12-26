@@ -1286,10 +1286,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .prize-editor { display: grid; gap: 14px; }
 .prize-editor-div { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface-2); }
 .prize-editor-div > strong { display: block; margin-bottom: 10px; font-size: 14px; }
-.prize-editor-rows { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prize-editor-rows { display: grid; gap: 10px; grid-template-columns: 1fr; }
 .prize-editor-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .prize-editor-row label { flex: 0 0 auto; min-width: 28px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .prize-editor-row .input { min-width: 0; }
-@media (max-width: 900px) {
-  .prize-editor-rows { grid-template-columns: 1fr; }
-}
