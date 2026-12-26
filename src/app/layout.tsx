@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 // Theme switch: the ThemePicker stores the choice in localStorage.paletteMode.
 // /palettes.css is generated from globals.css on every dev start and build.
 // Load it only when a palette is active, so other visitors do not download it.
-const paletteSwitch = `(function(){try{var v=localStorage.getItem("paletteMode");if(v&&/^(ocean|clay|berry|gold|grape|espresso)$/.test(v)){var c="palette-"+v;if(!document.documentElement.classList.contains(c)){document.documentElement.classList.add(c);var l=document.createElement("link");l.rel="stylesheet";l.href="/palettes.css";document.head.appendChild(l);}}}catch(e){}})();`;
+const paletteSwitch = `(function(){try{var v=localStorage.getItem("paletteMode");if(v&&/^(ocean|clay|berry|gold|red|espresso)$/.test(v)){var c="palette-"+v;if(!document.documentElement.classList.contains(c)){document.documentElement.classList.add(c);var l=document.createElement("link");l.rel="stylesheet";l.href="/palettes.css";document.head.appendChild(l);}}}catch(e){}})();`;
 
 // Shows a banner on every page when DEMO_DATA="true". Vercel bakes this in at build time.
 const showDemoBanner = process.env.DEMO_DATA === "true";
