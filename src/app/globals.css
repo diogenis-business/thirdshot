@@ -292,7 +292,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .filter-panel { margin-bottom: 22px; }
 .search-bar.six { grid-template-columns: 1.15fr 0.85fr 0.9fr 0.72fr 0.72fr auto; }
 .search-bar.four { grid-template-columns: 1.5fr 1fr 1fr auto; }
-@media (max-width: 900px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr 1fr; } }
+.search-bar.two { grid-template-columns: 1.6fr 1fr auto; }
+@media (max-width: 900px) {
+  .search-bar.six, .search-bar.four, .search-bar.two { grid-template-columns: 1fr 1fr; }
+  .search-bar.two .search-submit { grid-column: 1 / -1; }
+}
 /* The six-field bar needs more room than the others: below this width its date cells wrap, so stack it early. */
 @media (min-width: 901px) and (max-width: 1100px) {
   .search-bar.six { grid-template-columns: 1fr 1fr; }
@@ -302,7 +306,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-bar.six .search-submit { grid-column: 1 / -1; padding: 10px; }
   .search-bar.six .search-submit .btn { width: 100%; }
 }
-@media (max-width: 640px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .search-bar.six, .search-bar.four, .search-bar.two { grid-template-columns: 1fr; } }
 
 /* ---------- Cards, badges, alerts ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }

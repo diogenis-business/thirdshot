@@ -36,7 +36,7 @@ export default async function ManageLeaguesPage({
   const q = (firstParam(sp.q) || "").trim();
   const [leagues, stats] = await Promise.all([
     prisma.league.findMany({
-      where: { clubId: active.club.id, ...(status ? { status } : {}), ...(q ? { name: { contains: q } } : {}) },
+      where: { clubId: active.club.id, ...(status ? { status } : {}), ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
       orderBy: [{ startDate: "desc" }],
       include: {
         divisions: { select: { id: true } },
@@ -46,6 +46,7 @@ export default async function ManageLeaguesPage({
     prisma.league.groupBy({ by: ["status"], where: { clubId: active.club.id }, _count: { _all: true } }),
   ]);
   const countBy = new Map(stats.map((s) => [s.status, s._count._all]));
+  const totalCount = stats.reduce((sum, s) => sum + s._count._all, 0);
   const statuses = ["DRAFT", "PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
 
   return (
@@ -63,7 +64,7 @@ export default async function ManageLeaguesPage({
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="filter-panel">
-        <form method="get" action="/manage/leagues" className="search-bar">
+        <form method="get" action="/manage/leagues" className="search-bar two">
           <div className="search-cell">
             <label htmlFor="ml-q">Search by name</label>
             <input id="ml-q" name="q" type="search" defaultValue={q} placeholder="League name…" />
@@ -71,7 +72,7 @@ export default async function ManageLeaguesPage({
           <div className="search-cell">
             <label htmlFor="ml-status">Status</label>
             <select id="ml-status" name="status" defaultValue={status}>
-              <option value="">All statuses ({countBy.get("DRAFT") ?? 0} draft, {countBy.get("IN_PROGRESS") ?? 0} live, {countBy.get("COMPLETED") ?? 0} completed)</option>
+              <option value="">All statuses ({totalCount})</option>
               {statuses.map((s) => (
                 <option key={s} value={s}>{pretty(s)} ({countBy.get(s) ?? 0})</option>
               ))}

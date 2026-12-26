@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus, Search, Trophy } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getClubWorkspace } from "@/lib/club-context";
@@ -34,10 +35,10 @@ export default async function ManageTournamentsPage({
 
   const status = firstParam(sp.status) || "";
   const q = (firstParam(sp.q) || "").trim();
-  const where = {
+  const where: Prisma.TournamentWhereInput = {
     clubId: active.club.id,
     ...(status ? { status } : {}),
-    ...(q ? { name: { contains: q } } : {}),
+    ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
   };
   const [tournaments, stats] = await Promise.all([
     prisma.tournament.findMany({
@@ -51,6 +52,7 @@ export default async function ManageTournamentsPage({
     prisma.tournament.groupBy({ by: ["status"], where: { clubId: active.club.id }, _count: { _all: true } }),
   ]);
   const countBy = new Map(stats.map((s) => [s.status, s._count._all]));
+  const totalCount = stats.reduce((sum, s) => sum + s._count._all, 0);
   const statuses = ["DRAFT", "PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
 
   return (
@@ -68,7 +70,7 @@ export default async function ManageTournamentsPage({
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="filter-panel">
-        <form method="get" action="/manage/tournaments" className="search-bar">
+        <form method="get" action="/manage/tournaments" className="search-bar two">
           <div className="search-cell">
             <label htmlFor="mt-q">Search by name</label>
             <input id="mt-q" name="q" type="search" defaultValue={q} placeholder="Tournament name…" />
@@ -76,7 +78,7 @@ export default async function ManageTournamentsPage({
           <div className="search-cell">
             <label htmlFor="mt-status">Status</label>
             <select id="mt-status" name="status" defaultValue={status}>
-              <option value="">All statuses ({countBy.get("DRAFT") ?? 0} draft, {countBy.get("IN_PROGRESS") ?? 0} live, {countBy.get("COMPLETED") ?? 0} completed)</option>
+              <option value="">All statuses ({totalCount})</option>
               {statuses.map((s) => (
                 <option key={s} value={s}>{pretty(s)} ({countBy.get(s) ?? 0})</option>
               ))}

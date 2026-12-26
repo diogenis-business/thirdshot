@@ -258,7 +258,7 @@ export default async function LeagueRegistrationsPage({
       </div>
 
       <div className="filter-panel">
-        <form method="get" action={`/manage/leagues/${league.id}/registrations`} className="search-bar">
+        <form method="get" action={`/manage/leagues/${league.id}/registrations`} className="search-bar two">
           <div className="search-cell">
             <label htmlFor="lreg-status">Entry status</label>
             <select id="lreg-status" name="status" defaultValue={statusFilter}>

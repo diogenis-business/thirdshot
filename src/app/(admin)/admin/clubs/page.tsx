@@ -23,7 +23,12 @@ export default async function AdminClubsPage({
 
   const where: Prisma.ClubWhereInput = {};
   if (q) {
-    where.OR = [{ name: { contains: q } }, { city: { contains: q } }, { state: { contains: q } }, { slug: { contains: q } }];
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { city: { contains: q, mode: "insensitive" } },
+      { state: { contains: q, mode: "insensitive" } },
+      { slug: { contains: q, mode: "insensitive" } },
+    ];
   }
   if (visibility === "published") where.isPublished = true;
   if (visibility === "hidden") where.isPublished = false;
@@ -53,7 +58,7 @@ export default async function AdminClubsPage({
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="filter-panel">
-        <form method="get" action="/admin/clubs" className="search-bar" role="search">
+        <form method="get" action="/admin/clubs" className="search-bar two" role="search">
           <div className="search-cell">
             <label htmlFor="ac-q">Search clubs</label>
             <input id="ac-q" name="q" type="search" defaultValue={q} placeholder="Name, city, state or slug…" />

@@ -23,7 +23,7 @@ export default async function AdminLeaguesPage({
   const status = firstParam(sp.status) || "";
 
   const where: Prisma.LeagueWhereInput = {};
-  if (q) where.OR = [{ name: { contains: q } }, { city: { contains: q } }, { slug: { contains: q } }];
+  if (q) where.OR = [{ name: { contains: q, mode: "insensitive" } }, { city: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }];
   if (STATUSES.includes(status)) where.status = status;
 
   const [leagues, total, featuredCount, liveCount] = await Promise.all([
@@ -51,7 +51,7 @@ export default async function AdminLeaguesPage({
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="filter-panel">
-        <form method="get" action="/admin/leagues" className="search-bar" role="search">
+        <form method="get" action="/admin/leagues" className="search-bar two" role="search">
           <div className="search-cell">
             <label htmlFor="al-q">Search leagues</label>
             <input id="al-q" name="q" type="search" defaultValue={q} placeholder="Name, city or slug…" />

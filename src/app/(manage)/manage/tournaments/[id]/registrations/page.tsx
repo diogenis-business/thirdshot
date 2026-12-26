@@ -197,7 +197,7 @@ export default async function TournamentRegistrationsPage({
       </div>
 
       <div className="filter-panel">
-        <form method="get" action={`/manage/tournaments/${tournament.id}/registrations`} className="search-bar">
+        <form method="get" action={`/manage/tournaments/${tournament.id}/registrations`} className="search-bar two">
           <div className="search-cell">
             <label htmlFor="reg-status">Entry status</label>
             <select id="reg-status" name="status" defaultValue={statusFilter}>

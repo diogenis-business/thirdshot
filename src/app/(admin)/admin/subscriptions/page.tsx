@@ -83,7 +83,7 @@ export default async function AdminSubscriptionsPage({
       </div>
 
       <div className="filter-panel">
-        <form method="get" action="/admin/subscriptions" className="search-bar" role="search">
+        <form method="get" action="/admin/subscriptions" className="search-bar two" role="search">
           <div className="search-cell">
             <label htmlFor="as-status">Status</label>
             <select id="as-status" name="status" defaultValue={status}>

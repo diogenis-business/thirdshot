@@ -27,10 +27,10 @@ export default async function AdminUsersPage({
   const where: Prisma.UserWhereInput = {};
   if (q) {
     where.OR = [
-      { firstName: { contains: q } },
-      { lastName: { contains: q } },
-      { email: { contains: q } },
-      { username: { contains: q } },
+      { firstName: { contains: q, mode: "insensitive" } },
+      { lastName: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
+      { username: { contains: q, mode: "insensitive" } },
     ];
   }
   if (role === "USER" || role === "PLATFORM_ADMIN") where.role = role;

@@ -23,7 +23,7 @@ export default async function AdminTournamentsPage({
   const status = firstParam(sp.status) || "";
 
   const where: Prisma.TournamentWhereInput = {};
-  if (q) where.OR = [{ name: { contains: q } }, { city: { contains: q } }, { slug: { contains: q } }];
+  if (q) where.OR = [{ name: { contains: q, mode: "insensitive" } }, { city: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }];
   if (STATUSES.includes(status)) where.status = status;
 
   const [tournaments, total, featuredCount, liveCount] = await Promise.all([
@@ -51,7 +51,7 @@ export default async function AdminTournamentsPage({
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="filter-panel">
-        <form method="get" action="/admin/tournaments" className="search-bar" role="search">
+        <form method="get" action="/admin/tournaments" className="search-bar two" role="search">
           <div className="search-cell">
             <label htmlFor="at-q">Search tournaments</label>
             <input id="at-q" name="q" type="search" defaultValue={q} placeholder="Name, city or slug…" />
