@@ -263,7 +263,9 @@ export default async function LeagueDetailPage({
                   ) : null}
                   {league.divisions.some(hasRatingRange) ? (
                     <p>
-                      Divisions with a team rating range check the average rating of the full roster. This league uses the {ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they add it to their profile. Solo entries and short rosters are checked when the roster is full.
+                      {singlesLeague
+                        ? `Divisions with a rating range check the player's own ${ratingDisciplineText} rating, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they add it to their profile.`
+                        : `Divisions with a rating range check the average rating of the full roster. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they add it to their profile. Solo entries and short rosters are checked when the roster is full.`}
                     </p>
                   ) : null}
                 </div>
