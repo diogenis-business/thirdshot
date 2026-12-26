@@ -11,6 +11,7 @@ import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { TournamentForm } from "@/components/app/TournamentForm";
 import { PricingManager } from "@/components/app/PricingManager";
+import { PrizeEditor } from "@/components/app/PrizeEditor";
 import { setTournamentStatusAction, deleteTournamentAction } from "@/app/actions/manage-tournaments";
 
 export const metadata = { title: "Tournament overview" };
@@ -53,6 +54,7 @@ export default async function TournamentOverviewPage({
       },
       priceTiers: { orderBy: { endsAt: "asc" } },
       discountCodes: { orderBy: { createdAt: "desc" } },
+      prizes: { select: { divisionId: true, place: true, description: true }, orderBy: { place: "asc" } },
       _count: { select: { registrations: true, matches: true, brackets: true } },
     },
   });
@@ -183,6 +185,12 @@ export default async function TournamentOverviewPage({
             </div>
             <TournamentForm club={tournament.club} directors={directors} isAdmin={user.role === "PLATFORM_ADMIN"} tournament={tournament} />
           </div>
+
+          <PrizeEditor
+            tournamentId={tournament.id}
+            divisions={tournament.divisions.map((d) => ({ id: d.id, name: d.name }))}
+            prizes={tournament.prizes}
+          />
 
           <PricingManager
             kind="tournament"

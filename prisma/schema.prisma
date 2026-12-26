@@ -233,6 +233,7 @@ model Tournament {
   matches      Match[]
   priceTiers   PriceTier[]
   discountCodes DiscountCode[]
+  prizes       TournamentPrize[]
 
   @@index([clubId])
   @@index([status, startDate])
@@ -266,7 +267,24 @@ model Division {
   teams        Team[]                 @relation("DivisionTeams")
   brackets     Bracket[]
   matches      Match[]                @relation("TournamentDivisionMatches")
+  prizes       TournamentPrize[]
 
+  @@index([tournamentId])
+}
+
+model TournamentPrize {
+  id           String   @id @default(cuid())
+  tournamentId String
+  divisionId   String
+  place        Int
+  description  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  division   Division   @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@unique([divisionId, place])
   @@index([tournamentId])
 }
 

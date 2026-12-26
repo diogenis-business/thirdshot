@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { DIVISION_CATEGORIES, GENDERS } from "@/lib/constants";
 import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageTournament, assertClubArea } from "@/lib/rbac";
+import { PRIZE_PLACES, prizeFieldName } from "@/lib/prizes";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 
 function isRedirectError(error: unknown) {
@@ -130,6 +131,43 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
     if (error instanceof AppError) return fail(error.message);
     console.error("saveTournamentAction", error);
     return fail("Could not save the tournament.");
+  }
+}
+
+/* --------------------------------- Prizes --------------------------------- */
+
+export async function savePrizesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const tournamentId = String(formData.get("tournamentId") || "");
+  try {
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      include: { divisions: { select: { id: true } } },
+    });
+    if (!tournament) return fail("Tournament not found.");
+    await assertCanManageTournament(user, tournament);
+    if (tournament.divisions.length === 0) return fail("Add at least one division before you set prizes.");
+
+    const rows: { tournamentId: string; divisionId: string; place: number; description: string }[] = [];
+    for (const division of tournament.divisions) {
+      for (const place of PRIZE_PLACES) {
+        const description = String(formData.get(prizeFieldName(division.id, place)) || "").trim().slice(0, 160);
+        if (description) rows.push({ tournamentId, divisionId: division.id, place, description });
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.tournamentPrize.deleteMany({ where: { tournamentId } });
+      if (rows.length > 0) await tx.tournamentPrize.createMany({ data: rows });
+    });
+    bust();
+    revalidatePath(`/tournaments/${tournament.slug}`);
+    return ok(rows.length > 0 ? "Prize list saved." : "Prize list cleared.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("savePrizesAction", error);
+    return fail("Could not save the prize list.");
   }
 }
 

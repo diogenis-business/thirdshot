@@ -18,6 +18,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
 import { fmtDate, fmtDateRange, fmtDateTime, label as pretty, money } from "@/lib/format";
 import { activePriceTier } from "@/lib/pricing";
+import { groupPrizesByDivision, placeLabel } from "@/lib/prizes";
 import { Badge, ClubMark, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
@@ -44,6 +45,7 @@ export default async function TournamentDetailPage({
         orderBy: { sortOrder: "asc" },
         include: { _count: { select: { registrations: { where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } } }, brackets: true } } },
       },
+      prizes: { select: { id: true, divisionId: true, place: true, description: true }, orderBy: { place: "asc" } },
       _count: { select: { registrations: { where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } } }, brackets: true, matches: true } },
     },
   });
@@ -67,6 +69,8 @@ export default async function TournamentDetailPage({
       })
     : null;
   const hasDraw = tournament._count.matches > 0;
+  const prizeGroups = groupPrizesByDivision(tournament.divisions, tournament.prizes);
+  const hasPrizes = prizeGroups.length > 0 || Boolean(tournament.prizeInfo);
   const paragraphs = tournament.description.split(/\n{2,}/).filter(Boolean);
 
   return (
@@ -158,10 +162,27 @@ export default async function TournamentDetailPage({
                 {paragraphs.map((p, i) => (
                   <p key={i}>{p}</p>
                 ))}
-                {tournament.prizeInfo ? (
+                {hasPrizes ? (
                   <>
-                    <h3>Prizes & awards</h3>
-                    <p>{tournament.prizeInfo}</p>
+                    <h3>Prizes &amp; awards</h3>
+                    {prizeGroups.length > 0 ? (
+                      <div className="prize-list">
+                        {prizeGroups.map(({ division, prizes }) => (
+                          <div className="prize-division" key={division.id}>
+                            <h4>{division.name}</h4>
+                            <ul>
+                              {prizes.map((prize) => (
+                                <li className="prize-row" key={prize.id}>
+                                  <span className="prize-place">{placeLabel(prize.place)}</span>
+                                  <span>{prize.description}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {tournament.prizeInfo ? <p>{tournament.prizeInfo}</p> : null}
                   </>
                 ) : null}
                 {tournament.rulesInfo ? (
@@ -374,7 +395,7 @@ export default async function TournamentDetailPage({
                   </div>
                 ) : null}
                 <div className="row">
-                  <CircleDollarSign size={15} className="muted" /> <span>Prizes: {tournament.prizeInfo ? "see above" : "none listed"}</span>
+                  <CircleDollarSign size={15} className="muted" /> <span>Prizes: {hasPrizes ? "see above" : "none listed"}</span>
                 </div>
                 <div className="row">
                   <Clock size={15} className="muted" /> <span>Schedule is posted with the draw{hasDraw ? " — open brackets to view" : ""}.</span>
