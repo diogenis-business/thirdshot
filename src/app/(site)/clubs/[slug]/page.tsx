@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import {
   ArrowRight,
   CalendarDays,
+  Car,
   Clock,
   Mail,
   MapPin,
+  Navigation,
   Phone,
   Trophy,
   Users,
@@ -198,12 +200,56 @@ export default async function ClubDetailPage({
               <div className="card card-pad-lg">
                 <span className="eyebrow">About the club</span>
                 <h2 style={{ fontSize: 26, margin: "5px 0 13px" }}>{club.name}</h2>
+                {club.photos.length > 0 ? (
+                  <div className="club-gallery">
+                    {club.photos.map((url, index) => (
+                      <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${club.name} photo ${index + 1}`}>
+                        <img src={url} alt={`${club.name} photo ${index + 1}`} loading={index === 0 ? "eager" : "lazy"} />
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="prose">
                   {(club.about || club.description).split(/\n{2,}/).filter(Boolean).map((p, i) => (
                     <p key={i}>{p}</p>
                   ))}
                 </div>
               </div>
+
+              {club.hours || club.parkingInfo || club.directionsInfo ? (
+                <div className="card card-pad-lg">
+                  <span className="eyebrow">Plan your visit</span>
+                  <h2 style={{ fontSize: 24, margin: "5px 0 13px" }}>Hours, parking &amp; directions</h2>
+                  <div className="visit-grid">
+                    {club.hours ? (
+                      <div className="visit-block">
+                        <div className="visit-head"><Clock size={15} /> Opening hours</div>
+                        <p className="visit-text">{club.hours}</p>
+                      </div>
+                    ) : null}
+                    {club.parkingInfo ? (
+                      <div className="visit-block">
+                        <div className="visit-head"><Car size={15} /> Parking</div>
+                        <p className="visit-text">{club.parkingInfo}</p>
+                      </div>
+                    ) : null}
+                    {club.directionsInfo ? (
+                      <div className="visit-block visit-wide">
+                        <div className="visit-head"><Navigation size={15} /> Directions</div>
+                        <p className="visit-text">{club.directionsInfo}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                  <a
+                    className="btn btn-outline btn-sm mt-3"
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${club.address}, ${club.city}, ${club.state} ${club.zip}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MapPin size={14} /> Open in Maps
+                  </a>
+                </div>
+              ) : null}
 
               <div className="grid grid-2">
                 <div className="card card-pad">

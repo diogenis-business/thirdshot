@@ -12,6 +12,7 @@ import { parseDateTime, slugify } from "@/lib/format";
 import { createPendingPayment } from "@/lib/payments";
 import { AppError, assertClubArea, getManagedClubs } from "@/lib/rbac";
 import { geocodeAddress } from "@/lib/geocode";
+import { AVATAR_NOT_CONFIGURED_MESSAGE, clubPhotoUploadsAvailable, deleteClubPhoto, saveClubPhoto } from "@/lib/storage";
 import { fail, ok, zodErrors, type ActionState } from "@/lib/action-state";
 
 function isRedirectError(error: unknown) {
@@ -53,6 +54,9 @@ const clubSchema = z.object({
   city: z.string().trim().min(2, "City is required").max(60),
   state: z.string().trim().min(2, "State is required").max(30),
   zip: z.string().trim().min(3, "ZIP or postal code is required").max(12),
+  hours: z.string().trim().max(600).optional(),
+  parkingInfo: z.string().trim().max(600).optional(),
+  directionsInfo: z.string().trim().max(1000).optional(),
   foundedYear: z.string().optional(),
 });
 
@@ -87,6 +91,9 @@ export async function createClubAction(_prev: ActionState, formData: FormData): 
         city: d.city,
         state: d.state.toUpperCase(),
         zip: d.zip,
+        hours: d.hours || null,
+        parkingInfo: d.parkingInfo || null,
+        directionsInfo: d.directionsInfo || null,
         latitude: coords?.lat ?? null,
         longitude: coords?.lng ?? null,
         foundedYear,
@@ -159,6 +166,9 @@ export async function updateClubAction(_prev: ActionState, formData: FormData): 
         city: d.city,
         state: d.state.toUpperCase(),
         zip: d.zip,
+        hours: d.hours || null,
+        parkingInfo: d.parkingInfo || null,
+        directionsInfo: d.directionsInfo || null,
         ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
         foundedYear,
       },
@@ -172,6 +182,71 @@ export async function updateClubAction(_prev: ActionState, formData: FormData): 
     if (error instanceof AppError) return fail(error.message);
     console.error("updateClubAction", error);
     return fail("Could not save the club profile.");
+  }
+}
+
+/* ------------------------------ Club photos ------------------------------ */
+
+const CLUB_PHOTO_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const CLUB_PHOTO_LIMIT = 8;
+
+export async function uploadClubPhotoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const clubId = String(formData.get("clubId") || "");
+  try {
+    await assertClubArea(user, clubId, "club");
+    if (!clubPhotoUploadsAvailable()) return fail(AVATAR_NOT_CONFIGURED_MESSAGE);
+    const file = formData.get("photo");
+    if (!(file instanceof File) || file.size === 0) return fail("Choose an image file to upload.");
+    const ext = CLUB_PHOTO_TYPES[file.type];
+    if (!ext) return fail("Use a JPG, PNG or WebP image.");
+    if (file.size > 4 * 1024 * 1024) return fail("That image is larger than 4 MB. Choose a smaller file.");
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { id: true, slug: true, photos: true } });
+    if (!club) return fail("Club not found.");
+    if (club.photos.length >= CLUB_PHOTO_LIMIT) return fail(`A club can have up to ${CLUB_PHOTO_LIMIT} photos. Remove one before you add another.`);
+    const url = await saveClubPhoto({
+      clubId,
+      ext,
+      contentType: file.type,
+      data: Buffer.from(await file.arrayBuffer()),
+    });
+    await prisma.club.update({ where: { id: clubId }, data: { photos: { push: url } } });
+    revalidatePath("/manage/club/settings");
+    revalidatePath(`/clubs/${club.slug}`);
+    revalidatePath("/clubs");
+    return ok("Club photo added.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("uploadClubPhotoAction", error);
+    return fail("Could not upload that photo. Please try again.");
+  }
+}
+
+export async function removeClubPhotoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const clubId = String(formData.get("clubId") || "");
+  const url = String(formData.get("url") || "");
+  try {
+    await assertClubArea(user, clubId, "club");
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { id: true, slug: true, photos: true } });
+    if (!club) return fail("Club not found.");
+    if (!club.photos.includes(url)) return fail("That photo is not in this club's gallery.");
+    await prisma.club.update({ where: { id: clubId }, data: { photos: club.photos.filter((p) => p !== url) } });
+    await deleteClubPhoto(url);
+    revalidatePath("/manage/club/settings");
+    revalidatePath(`/clubs/${club.slug}`);
+    revalidatePath("/clubs");
+    return ok("Club photo removed.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("removeClubPhotoAction", error);
+    return fail("Could not remove that photo. Please try again.");
   }
 }
 

@@ -96,6 +96,10 @@ model Club {
   zip          String
   latitude     Float?
   longitude    Float?
+  hours          String?
+  parkingInfo    String?
+  directionsInfo String?
+  photos         String[] @default([])
   foundedYear  Int?
   isPublished  Boolean  @default(true)
   ownerId      String

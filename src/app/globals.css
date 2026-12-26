@@ -1247,3 +1247,31 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .receipt-page .card { box-shadow: none !important; border: 1px solid #d9d9d2 !important; break-inside: avoid; }
   body { background: #fff !important; }
 }
+
+/* Club About page: public photo gallery and visiting info. */
+.club-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.club-gallery a { display: block; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 12px; border: 1px solid var(--line); background: var(--paper-2); }
+.club-gallery a:first-child { grid-column: 1 / -1; aspect-ratio: 16 / 7; }
+.club-gallery a:only-child { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+.club-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.club-gallery a:hover img { filter: brightness(0.96); }
+.visit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.visit-block { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.visit-block.visit-wide { grid-column: 1 / -1; }
+.visit-block:only-child { grid-column: 1 / -1; }
+.visit-head { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.visit-text { font-size: 14px; line-height: 1.65; color: var(--ink-2); white-space: pre-line; }
+
+/* Manage: club photo gallery editor. */
+.photo-manage-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.photo-manage-item { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-2); min-width: 0; }
+.photo-manage-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.photo-manage-item > form { padding: 8px; }
+.photo-manage-item > form .form-actions { margin-top: 0 !important; }
+
+@media (max-width: 640px) {
+  .club-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .club-gallery a:first-child { aspect-ratio: 16 / 9; }
+  .visit-grid { grid-template-columns: 1fr; }
+  .photo-manage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

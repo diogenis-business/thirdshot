@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Check, CreditCard, ExternalLink, ShieldCheck } from "lucide-react";
+import { Camera, Check, CreditCard, ExternalLink, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getClubWorkspace } from "@/lib/club-context";
@@ -8,8 +8,9 @@ import { CLUB_PLANS, PLAN_ORDER, US_STATES, type PlanKey } from "@/lib/constants
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { SubmitButton } from "@/components/client/SubmitButton";
 import { ClubTabs } from "@/components/app/ManageNav";
-import { changePlanAction, saveWaiverAction, updateClubAction } from "@/app/actions/manage-club";
+import { changePlanAction, removeClubPhotoAction, saveWaiverAction, updateClubAction, uploadClubPhotoAction } from "@/app/actions/manage-club";
 
 export const metadata = { title: "Club settings & plan" };
 
@@ -141,6 +142,70 @@ export default async function ClubSettingsPage({
                     </label>
                     <textarea className="textarea" id="s-about" name="about" rows={5} maxLength={3000} defaultValue={club.about || ""} placeholder="Courts, programs, history, who the club is for…" />
                   </div>
+                  <div className="field span-2">
+                    <label className="label" htmlFor="s-hours">
+                      <span>Opening hours</span>
+                      <span className="opt">Optional · shown on the public page</span>
+                    </label>
+                    <textarea className="textarea" id="s-hours" name="hours" rows={3} maxLength={600} defaultValue={club.hours || ""} placeholder={"Mon–Fri 6:00 am – 10:00 pm\nSat–Sun 7:00 am – 9:00 pm"} />
+                    <span className="hint">One line per row. Line breaks are kept on the public page. Leave empty to hide opening hours.</span>
+                  </div>
+                  <div className="field span-2">
+                    <label className="label" htmlFor="s-parking">
+                      <span>Parking</span>
+                      <span className="opt">Optional · shown on the public page</span>
+                    </label>
+                    <textarea className="textarea" id="s-parking" name="parkingInfo" rows={3} maxLength={600} defaultValue={club.parkingInfo || ""} placeholder="Free lot behind the building. Street parking after 6 pm. Do not park in the gym lot." />
+                  </div>
+                  <div className="field span-2">
+                    <label className="label" htmlFor="s-directions">
+                      <span>Directions</span>
+                      <span className="opt">Optional · shown on the public page</span>
+                    </label>
+                    <textarea className="textarea" id="s-directions" name="directionsInfo" rows={3} maxLength={1000} defaultValue={club.directionsInfo || ""} placeholder="Take exit 12 off the highway, turn right after the bank. Entrance is on the west side." />
+                  </div>
+                </div>
+              </ActionForm>
+            </div>
+
+            <div className="card card-pad-lg">
+              <div className="card-head">
+                <div>
+                  <span className="eyebrow">Club photos</span>
+                  <h2 style={{ fontSize: 24, marginTop: 3 }}>Photo gallery</h2>
+                  <p className="small muted mt-1">Photos appear at the top of the About section on the public club page. {club.photos.length} of 8 photos used.</p>
+                </div>
+              </div>
+              {club.photos.length > 0 ? (
+                <div className="photo-manage-grid mt-2">
+                  {club.photos.map((url, index) => (
+                    <div className="photo-manage-item" key={url}>
+                      <img src={url} alt={`${club.name} photo ${index + 1}`} />
+                      <ActionForm action={removeClubPhotoAction} submitLabel="Remove" pendingText="Removing…" submitClassName="btn btn-ghost btn-sm">
+                        <input type="hidden" name="clubId" value={club.id} />
+                        <input type="hidden" name="url" value={url} />
+                      </ActionForm>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="small muted mt-2">No photos yet. Upload a photo to show the club to players before they visit.</p>
+              )}
+              <div className="divider" />
+              <ActionForm action={uploadClubPhotoAction} encType="multipart/form-data">
+                <input type="hidden" name="clubId" value={club.id} />
+                <div className="field">
+                  <label className="label" htmlFor="club-photo">
+                    <span>Upload a photo</span>
+                    <span className="opt">JPG, PNG or WebP · max 4 MB</span>
+                  </label>
+                  <input className="input" id="club-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required />
+                  <span className="hint">Wide photos look best. The first photo is the large one in the gallery on the public page.</span>
+                </div>
+                <div className="form-actions" style={{ marginTop: 12 }}>
+                  <SubmitButton className="btn btn-primary btn-sm" pendingText="Uploading…">
+                    <Camera size={15} /> Upload photo
+                  </SubmitButton>
                 </div>
               </ActionForm>
             </div>
