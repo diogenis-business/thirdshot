@@ -70,8 +70,12 @@ export default function LocationField({ id, name, defaultValue = "", defaultNear
     const viewTop = viewport?.offsetTop ?? 0;
     const viewHeight = viewport?.height ?? window.innerHeight;
     const viewBottom = viewTop + viewHeight;
-    if (viewBottom - rect.bottom < 320 && rect.top > viewTop + 40) {
-      window.scrollBy(0, rect.top - viewTop - 12);
+    // Keep the cell below the sticky site header so the field stays readable while typing.
+    const header = document.querySelector(".site-header");
+    const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+    const safeTop = Math.max(viewTop, headerBottom) + 8;
+    if (viewBottom - rect.bottom < 320 && rect.top > safeTop + 8) {
+      window.scrollBy(0, rect.top - safeTop);
     }
   }, []);
 
