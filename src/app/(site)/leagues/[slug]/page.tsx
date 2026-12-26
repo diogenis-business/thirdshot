@@ -14,10 +14,11 @@ import {
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
-import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, leagueFormatLabel, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, leagueFormatLabel, money, teamName } from "@/lib/format";
 import { activePriceTier } from "@/lib/pricing";
-import { computeStandings } from "@/lib/standings";
-import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
+import { computeEliminationResult, computeStandings } from "@/lib/standings";
+import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
+import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
@@ -37,6 +38,14 @@ const teamInclude = {
 } as const;
 
 type TabKey = "overview" | "schedule" | "standings" | "teams" | "stats";
+
+/** Games won by each side, for list rows. */
+function playMatchScore(match: { games: Array<{ teamAScore: number; teamBScore: number }> }) {
+  return {
+    a: match.games.filter((g) => g.teamAScore > g.teamBScore).length,
+    b: match.games.filter((g) => g.teamBScore > g.teamAScore).length,
+  };
+}
 
 export default async function LeagueDetailPage({
   params,
@@ -98,6 +107,21 @@ export default async function LeagueDetailPage({
   const registrationOpen = league.status === "PUBLISHED" && !closedByDate;
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
   const completedMatches = league.matches.filter((m) => m.status === "COMPLETED").length;
+  // Regular-season table from round-robin matches only. Playoff matches decide the finals.
+  const divisionSummaries = league.divisions.map((division) => {
+    const allMatches = league.matches.filter((m) => m.leagueDivisionId === division.id);
+    const regularMatches = allMatches.filter((m) => !isPlayoffMatch(m));
+    const playoffMatches = allMatches
+      .filter(isPlayoffMatch)
+      .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
+    const standings = computeStandings(division.teams, regularMatches, { headToHead: true });
+    const finals = computeEliminationResult(playoffMatches);
+    const bronze = playoffMatches.find((m) => m.bracketType === "BRONZE");
+    return { division, regularMatches, playoffMatches, standings, finals, bronze };
+  });
+  const unscheduledMatches = league.matches.filter((m) => !m.leagueSessionId && !isPlayoffMatch(m));
+  const playoffDivisions = divisionSummaries.filter((s) => s.playoffMatches.length > 0);
+  const divisionSummariesWithFinals = divisionSummaries.filter((s) => s.playoffMatches.length > 0 || s.division.finalsTeams > 0);
   // A session's stored status can lag behind its matches; show what the matches say.
   const sessionStatus = (session: (typeof league.sessions)[number]) => {
     const scheduled = league.matches.filter((m) => m.leagueSessionId === session.id && m.status !== "CANCELLED");
@@ -284,6 +308,43 @@ export default async function LeagueDetailPage({
                   </div>
                 )}
               </div>
+              {divisionSummariesWithFinals.length > 0 ? (
+                <div className="card card-pad">
+                  <div className="card-head">
+                    <div>
+                      <span className="eyebrow">Finals</span>
+                      <h3 style={{ marginTop: 3 }}>Playoffs &amp; champions</h3>
+                    </div>
+                    <Trophy size={18} className="muted" />
+                  </div>
+                  <div className="stack-sm">
+                    {divisionSummariesWithFinals.map(({ division, finals, bronze, playoffMatches }) => (
+                      <div key={division.id} className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 8 }}>
+                        <div>
+                          <strong>{division.name}</strong>
+                          <div className="tiny muted">
+                            {finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}
+                            {playoffMatches.length === 0 ? " · not generated yet" : finals.champion ? "" : " · in progress"}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: "right" }}>
+                          {finals.champion ? (
+                            <>
+                              <Badge tone="green">Champion: {teamName(finals.champion)}</Badge>
+                              <div className="tiny muted" style={{ marginTop: 4 }}>
+                                {finals.runnerUp ? `Runner-up: ${teamName(finals.runnerUp)}` : ""}
+                                {bronze?.winnerTeamId ? `${finals.runnerUp ? " · " : ""}Bronze: ${teamName(bronze.winnerTeamId === bronze.teamAId ? bronze.teamA : bronze.teamB)}` : ""}
+                              </div>
+                            </>
+                          ) : (
+                            <Badge tone="neutral">{playoffMatches.length === 0 ? "Finals not generated" : "Finals in progress"}</Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
             <aside className="detail-side">
               <div className="side-box reg-box">
@@ -390,7 +451,7 @@ export default async function LeagueDetailPage({
                 </div>
               </div>
               {league.sessions.map((session) => {
-                const matches = league.matches.filter((m) => m.leagueSessionId === session.id);
+                const matches = league.matches.filter((m) => m.leagueSessionId === session.id && !isPlayoffMatch(m));
                 if (matches.length === 0) return null;
                 return (
                   <div className="session-block" key={session.id}>
@@ -439,25 +500,69 @@ export default async function LeagueDetailPage({
                   </div>
                 );
               })}
-              {league.matches.some((m) => !m.leagueSessionId) ? (
+              {unscheduledMatches.length > 0 ? (
                 <div className="session-block">
                   <div className="session-head">
                     <h3>Unscheduled matches</h3>
                   </div>
                   <div className="match-list">
-                    {league.matches
-                      .filter((m) => !m.leagueSessionId)
-                      .map((match) => (
-                        <div className="match-item" key={match.id}>
-                          <div className="match-time">TBD<span>Court TBD</span></div>
-                          <div className="match-teams">
-                            <div className="match-team-line"><span>{match.teamA?.name || "TBD"}</span></div>
-                            <div className="match-team-line"><span>{match.teamB?.name || "TBD"}</span></div>
-                          </div>
-                          <div className="match-meta"><StatusBadge status={match.status} /></div>
+                    {unscheduledMatches.map((match) => (
+                      <div className="match-item" key={match.id}>
+                        <div className="match-time">TBD<span>{match.court?.name || "Court TBD"}</span></div>
+                        <div className="match-teams">
+                          <div className={`match-team-line${match.winnerTeamId === match.teamAId ? " winner" : ""}`}><span>{match.teamA?.name || match.teamA?.members.map((m) => m.user.lastName).join(" / ") || "TBD"}</span><span className="score">{playMatchScore(match).a}</span></div>
+                          <div className={`match-team-line${match.winnerTeamId === match.teamBId ? " winner" : ""}`}><span>{match.teamB?.name || match.teamB?.members.map((m) => m.user.lastName).join(" / ") || "TBD"}</span><span className="score">{playMatchScore(match).b}</span></div>
                         </div>
-                      ))}
+                        <div className="match-meta"><StatusBadge status={match.status} /></div>
+                      </div>
+                    ))}
                   </div>
+                </div>
+              ) : null}
+              {playoffDivisions.length > 0 ? (
+                <div className="stack-lg mt-3">
+                  {playoffDivisions.map(({ division, playoffMatches, finals, bronze }) => (
+                    <div className="session-block" key={division.id}>
+                      <div className="session-head">
+                        <div>
+                          <h3>Finals · {division.name}</h3>
+                          <span>{finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}</span>
+                        </div>
+                        <div className="pill-row">
+                          {finals.champion ? <Badge tone="green">Champion: {teamName(finals.champion)}</Badge> : <Badge tone="neutral">Finals in progress</Badge>}
+                          {bronze?.winnerTeamId ? <Badge tone="outline">Bronze: {teamName(bronze.winnerTeamId === bronze.teamAId ? bronze.teamA : bronze.teamB)}</Badge> : null}
+                        </div>
+                      </div>
+                      <div className="match-list">
+                        {playoffMatches.map((match) => {
+                          const score = playMatchScore(match);
+                          const played = match.status === "COMPLETED" && match.games.length > 0;
+                          return (
+                            <div className="match-item" key={match.id}>
+                              <div className="match-time">
+                                {match.scheduledAt ? fmtDateTime(match.scheduledAt) : "Time TBA"}
+                                <span>{match.court?.name || "Court TBD"}</span>
+                              </div>
+                              <div className="match-teams">
+                                <div className={`match-team-line${match.winnerTeamId === match.teamAId ? " winner" : played ? " lost" : ""}`}>
+                                  <span>{match.teamA?.name || match.teamA?.members.map((m) => m.user.lastName).join(" / ") || "TBD"}</span>
+                                  <span className="score">{played ? score.a : ""}</span>
+                                </div>
+                                <div className={`match-team-line${match.winnerTeamId === match.teamBId ? " winner" : played ? " lost" : ""}`}>
+                                  <span>{match.teamB?.name || match.teamB?.members.map((m) => m.user.lastName).join(" / ") || "TBD"}</span>
+                                  <span className="score">{played ? score.b : ""}</span>
+                                </div>
+                              </div>
+                              <div className="match-meta">
+                                <Badge tone="neutral">{match.roundName || playoffMatchLabel(match, division.finalsTeams)}</Badge>
+                                <StatusBadge status={match.status} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : null}
             </div>
@@ -466,9 +571,7 @@ export default async function LeagueDetailPage({
 
         {tab === "standings" ? (
           <div className="stack-lg">
-            {league.divisions.map((division) => {
-              const divisionMatches = league.matches.filter((m) => m.leagueDivisionId === division.id);
-              const standings = computeStandings(division.teams, divisionMatches, { headToHead: true });
+            {divisionSummaries.map(({ division, standings, finals, bronze, playoffMatches }) => {
               return (
                 <div key={division.id}>
                   <div className="row-between mb-2" style={{ flexWrap: "wrap" }}>
@@ -481,6 +584,29 @@ export default async function LeagueDetailPage({
                       {standings.filter((s) => s.played > 0).length} teams with results
                     </span>
                   </div>
+                  {finals.champion ? (
+                    <div className="mb-3">
+                      <InfoNote tone="success">
+                        <strong>Champion: {teamName(finals.champion)}</strong>
+                        {finals.runnerUp ? ` · Runner-up: ${teamName(finals.runnerUp)}` : ""}
+                        {bronze?.winnerTeamId ? ` · Bronze: ${teamName(bronze.winnerTeamId === bronze.teamAId ? bronze.teamA : bronze.teamB)}` : ""}
+                        {" · "}Finals: {finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}.{" "}
+                        <Link href={tabHref("schedule")} className="link">See the finals on the schedule</Link>.
+                      </InfoNote>
+                    </div>
+                  ) : playoffMatches.length > 0 ? (
+                    <div className="mb-3">
+                      <InfoNote>
+                        Finals in progress ({finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}):{" "}
+                        {playoffMatches.filter((m) => m.status === "COMPLETED").length} of {playoffMatches.filter((m) => m.status !== "CANCELLED").length} playoff matches complete.{" "}
+                        <Link href={tabHref("schedule")} className="link">See the finals on the schedule</Link>.
+                      </InfoNote>
+                    </div>
+                  ) : division.finalsTeams > 0 ? (
+                    <div className="mb-3">
+                      <InfoNote>Finals: {finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}. The bracket is made after the round robin ends.</InfoNote>
+                    </div>
+                  ) : null}
                   <div className="table-wrap">
                     <table className="table">
                       <thead>
@@ -526,7 +652,7 @@ export default async function LeagueDetailPage({
                 </div>
               );
             })}
-            <p className="small muted">Table order: match wins, head-to-head, point differential, points scored.</p>
+            <p className="small muted">Table order: match wins, head-to-head, point differential, points scored. Playoff matches do not count in the table.</p>
           </div>
         ) : null}
 

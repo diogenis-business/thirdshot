@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fullName, label as pretty, teamName } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
-import { computeStandings } from "@/lib/standings";
+import { computeEliminationResult, computeStandings } from "@/lib/standings";
+import { finalsSettingLabel, isPlayoffMatch } from "@/lib/league-finals";
 import { Badge, EmptyState, Flash, InfoNote, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { LeagueTabs } from "@/components/app/ManageNav";
@@ -84,9 +85,24 @@ export default async function LeagueStandingsPage({
   const playerStats = [...statMap.values()].sort((a, b) => b.wins - a.wins || b.played - a.played || b.ptsFor - b.ptsAgainst - (a.ptsFor - a.ptsAgainst) || a.name.localeCompare(b.name)).slice(0, 60);
 
   const divisions = league.divisions.map((division) => {
-    const divisionMatches = matches.filter((m) => m.leagueDivisionId === division.id);
+    const allMatches = matches.filter((m) => m.leagueDivisionId === division.id);
+    // Standings use round-robin matches only. Playoff results decide the finals.
+    const divisionMatches = allMatches.filter((m) => !isPlayoffMatch(m));
+    const playoffMatches = allMatches
+      .filter(isPlayoffMatch)
+      .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
     const rows = computeStandings(division.teams, divisionMatches, { headToHead: true });
-    return { division, rows, matches: divisionMatches, completed: divisionMatches.filter((m) => m.status === "COMPLETED").length };
+    const finals = computeEliminationResult(playoffMatches);
+    const bronze = playoffMatches.find((m) => m.bracketType === "BRONZE");
+    return {
+      division,
+      rows,
+      matches: divisionMatches,
+      playoffMatches,
+      finals,
+      bronze,
+      completed: divisionMatches.filter((m) => m.status === "COMPLETED").length,
+    };
   });
 
   return (
@@ -164,14 +180,18 @@ export default async function LeagueStandingsPage({
         </div>
       ) : (
         <div className="stack-lg">
-          {divisions.map(({ division, rows, matches: divisionMatches, completed: done }) => (
+          {divisions.map(({ division, rows, matches: divisionMatches, playoffMatches, finals, bronze, completed: done }) => (
             <section className="card card-pad" key={division.id}>
               <div className="row-between mb-2" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
                 <div>
                   <div className="row-wrap" style={{ gap: 7 }}>
                     <h2 style={{ fontSize: 23 }}>{division.name}</h2>
                     <Badge tone="outline">{division.teamSize === 1 ? "Singles" : `${division.teamSize}-player teams`}</Badge>
-                    {rows.length > 0 && done > 0 ? <Badge tone="lime">Leader: {rows[0].teamName}</Badge> : null}
+                    {finals.champion ? (
+                      <Badge tone="lime">Champion: {teamName(finals.champion)}</Badge>
+                    ) : rows.length > 0 && done > 0 ? (
+                      <Badge tone="lime">Leader: {rows[0].teamName}</Badge>
+                    ) : null}
                   </div>
                   <p className="small muted mt-1">
                     {rows.length} team{rows.length === 1 ? "" : "s"} · {done} of {divisionMatches.filter((m) => m.status !== "CANCELLED").length} active matches completed
@@ -242,7 +262,34 @@ export default async function LeagueStandingsPage({
                       </tbody>
                     </table>
                   </div>
-                  <p className="tiny muted mt-2">Tiebreakers: wins, head-to-head among tied teams, point differential, points scored, seed, team name.</p>
+                  <p className="tiny muted mt-2">Tiebreakers: wins, head-to-head among tied teams, point differential, points scored, seed, team name. Playoff matches do not count in the table.</p>
+                  {finals.champion ? (
+                    <div className="mt-3">
+                      <InfoNote tone="success">
+                        <strong>Champion: {teamName(finals.champion)}</strong>
+                        {finals.runnerUp ? ` · Runner-up: ${teamName(finals.runnerUp)}` : ""}
+                        {bronze?.winnerTeamId
+                          ? ` · Bronze: ${teamName(bronze.winnerTeamId === bronze.teamAId ? bronze.teamA : bronze.teamB)}`
+                          : ""}
+                      </InfoNote>
+                    </div>
+                  ) : playoffMatches.length > 0 ? (
+                    <div className="mt-3">
+                      <InfoNote>
+                        Finals in progress ({finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}):{" "}
+                        {playoffMatches.filter((m) => m.status === "COMPLETED").length} of {playoffMatches.filter((m) => m.status !== "CANCELLED").length} playoff matches complete.{" "}
+                        <Link href={`/manage/leagues/${league.id}/schedule?division=${division.id}`} className="link">Open the finals on the schedule</Link>.
+                      </InfoNote>
+                    </div>
+                  ) : division.finalsTeams > 0 ? (
+                    <div className="mt-3">
+                      <InfoNote>
+                        Finals: {finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}.{" "}
+                        <Link href={`/manage/leagues/${league.id}/schedule?division=${division.id}`} className="link">Generate the finals on the schedule</Link>{" "}
+                        once every round-robin match has a final score.
+                      </InfoNote>
+                    </div>
+                  ) : null}
                 </>
               )}
             </section>

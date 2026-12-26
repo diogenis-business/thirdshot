@@ -222,9 +222,13 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
   const description = String(formData.get("description") || "").trim().slice(0, 400) || null;
   const teamSize = Number(formData.get("teamSize") || 2);
   const maxTeams = Number(formData.get("maxTeams") || 12);
+  const finalsTeams = Number(formData.get("finalsTeams") || 0);
+  const bronzeMatch = finalsTeams === 4 && formData.get("bronzeMatch") === "on";
   if (name.length < 2) return fail("Division name must be at least 2 characters.");
   if (![1, 2, 3, 4].includes(teamSize)) return fail("Team size must be between 1 and 4 players.");
   if (!Number.isInteger(maxTeams) || maxTeams < 2 || maxTeams > 64) return fail("Maximum teams must be between 2 and 64.");
+  if (![0, 2, 4].includes(finalsTeams)) return fail("Finals must be off, top 2 or top 4.");
+  if (finalsTeams > maxTeams) return fail("Maximum teams must be at least the number of finals teams.");
 
   try {
     const league = await prisma.league.findUnique({ where: { id: leagueId } });
@@ -241,12 +245,16 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
       if (maxTeams < division._count.registrations) return fail(`There are already ${division._count.registrations} active entries, so max teams cannot go lower.`);
       if (division._count.matches > 0 && teamSize !== division.teamSize) return fail("A schedule already exists; reset it before changing team size.");
       if (division._count.teams > 0 && teamSize !== division.teamSize) return fail("Teams already exist in this division, so team size cannot change.");
-      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams } });
+      const playoffBracket = await prisma.bracket.count({ where: { leagueDivisionId: divisionId, stage: "PLAYOFF" } });
+      if (playoffBracket > 0 && (finalsTeams !== division.finalsTeams || bronzeMatch !== division.bronzeMatch)) {
+        return fail("Playoff matches already exist. Reset the playoffs before changing finals settings.");
+      }
+      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams, finalsTeams, bronzeMatch } });
       bust();
       return ok("Division saved.");
     }
     const maxSort = await prisma.leagueDivision.aggregate({ where: { leagueId }, _max: { sortOrder: true } });
-    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
+    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
     bust();
     return ok("Division added.");
   } catch (error) {

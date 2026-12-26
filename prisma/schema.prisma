@@ -351,23 +351,29 @@ model TournamentRegistration {
 }
 
 model Bracket {
-  id           String   @id @default(cuid())
-  tournamentId String
-  divisionId   String
-  name         String
-  format       String   // SINGLE_ELIMINATION | DOUBLE_ELIMINATION | ROUND_ROBIN | POOL_PLAY | PLAYOFF
-  stage        String   @default("MAIN") // MAIN | POOL | PLAYOFF
-  poolName     String?
-  size         Int?
-  status       String   @default("ACTIVE") // ACTIVE | COMPLETED
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
+  id               String   @id @default(cuid())
+  tournamentId     String?
+  divisionId       String?
+  leagueId         String?
+  leagueDivisionId String?
+  name             String
+  format           String   // SINGLE_ELIMINATION | DOUBLE_ELIMINATION | ROUND_ROBIN | POOL_PLAY | PLAYOFF
+  stage            String   @default("MAIN") // MAIN | POOL | PLAYOFF
+  poolName         String?
+  size             Int?
+  status           String   @default("ACTIVE") // ACTIVE | COMPLETED
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
 
-  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  division   Division   @relation(fields: [divisionId], references: [id], onDelete: Cascade)
-  matches    Match[]
+  tournament     Tournament?     @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  division       Division?       @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  league         League?         @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  leagueDivision LeagueDivision? @relation("LeagueDivisionBrackets", fields: [leagueDivisionId], references: [id], onDelete: Cascade)
+  matches        Match[]
 
   @@index([divisionId])
+  @@index([leagueId])
+  @@index([leagueDivisionId])
 }
 
 model League {
@@ -403,6 +409,7 @@ model League {
   registrations LeagueRegistration[]
   sessions      LeagueSession[]
   matches       Match[]
+  brackets      Bracket[]
   priceTiers    PriceTier[]
   discountCodes DiscountCode[]
 
@@ -463,6 +470,8 @@ model LeagueDivision {
   description String?
   teamSize    Int      @default(2)
   maxTeams    Int      @default(12)
+  finalsTeams Int      @default(0) // 0 = no finals | 2 = top 2 final | 4 = top 4 semifinals and final
+  bronzeMatch Boolean  @default(false) // Top 4 only: losers of the semifinals play a bronze match
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
 
@@ -470,6 +479,7 @@ model LeagueDivision {
   teams         Team[]               @relation("LeagueDivisionTeams")
   registrations LeagueRegistration[]
   matches       Match[]              @relation("LeagueDivisionMatches")
+  brackets      Bracket[]            @relation("LeagueDivisionBrackets")
 
   @@index([leagueId])
 }

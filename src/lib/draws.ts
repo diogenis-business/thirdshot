@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import {
   buildDoubleEliminationPlan,
+  buildLeaguePlayoffPlan,
   buildPoolPlayPlans,
   buildRoundRobinNodes,
   buildRoundRobinPlan,
@@ -258,12 +259,16 @@ export async function generateLeagueSchedule(
   if (eligible.length < 2) throw new Error("Add at least two complete teams before generating a schedule.");
 
   const played = await prisma.match.count({
-    where: { leagueDivisionId: divisionId, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+    where: { leagueDivisionId: divisionId, bracketId: null, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
   });
-  const existing = await prisma.match.count({ where: { leagueDivisionId: divisionId } });
+  const existing = await prisma.match.count({ where: { leagueDivisionId: divisionId, bracketId: null } });
   if (played > 0) throw new Error("This schedule already has played matches. Reset is blocked to protect results.");
   if (existing > 0 && !opts.reset) throw new Error("A schedule already exists for this division.");
-  if (existing > 0 && opts.reset) await prisma.match.deleteMany({ where: { leagueDivisionId: divisionId } });
+  if (opts.reset) {
+    const playoffBracket = await prisma.bracket.count({ where: { leagueDivisionId: divisionId } });
+    if (playoffBracket > 0) throw new Error("Playoff matches exist for this division. Reset the playoffs first.");
+  }
+  if (existing > 0 && opts.reset) await prisma.match.deleteMany({ where: { leagueDivisionId: divisionId, bracketId: null } });
 
   const nodes = buildRoundRobinNodes(eligible.map((_, i) => i), { keyPrefix: "league" });
   if (nodes.length === 0) throw new Error("Not enough teams to build a schedule.");
@@ -318,4 +323,125 @@ export async function generateLeagueSchedule(
   await prisma.league.update({ where: { id: leagueId }, data: { updatedAt: new Date() } });
 
   return { matches: nodes.length, createdSessions, rounds };
+}
+
+/**
+ * Generate the league finals from the final round-robin table.
+ * Top 2: one final. Top 4: semifinals, final and an optional bronze match.
+ * Refuses to run until every round-robin match has a final score.
+ */
+export async function generateLeaguePlayoffs(
+  leagueId: string,
+  divisionId: string,
+): Promise<{ matches: number; seeds: number; bronze: boolean }> {
+  const division = await prisma.leagueDivision.findUnique({
+    where: { id: divisionId },
+    include: {
+      league: true,
+      teams: {
+        where: { status: "ACTIVE" },
+        orderBy: [{ seed: "asc" }, { name: "asc" }],
+        include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      },
+    },
+  });
+  if (!division || division.leagueId !== leagueId) throw new Error("Division not found.");
+  const finalsTeams = division.finalsTeams;
+  if (finalsTeams !== 2 && finalsTeams !== 4) throw new Error("Turn on a top 2 or top 4 final for this division first.");
+
+  const unfinished = await prisma.match.count({
+    where: { leagueDivisionId: divisionId, bracketType: "ROUND_ROBIN", status: { in: ["SCHEDULED", "IN_PROGRESS"] } },
+  });
+  const regularCount = await prisma.match.count({ where: { leagueDivisionId: divisionId, bracketType: "ROUND_ROBIN" } });
+  if (regularCount === 0) throw new Error("Generate and play the round-robin schedule first.");
+  if (unfinished > 0) throw new Error(`Finish the round robin first. ${unfinished} match${unfinished === 1 ? " is" : "es are"} still without a final score.`);
+  const existing = await prisma.bracket.count({ where: { leagueDivisionId: divisionId, stage: "PLAYOFF" } });
+  if (existing > 0) throw new Error("The playoff bracket already exists.");
+
+  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  const regularMatches = await prisma.match.findMany({
+    where: { leagueDivisionId: divisionId, bracketType: "ROUND_ROBIN" },
+    include: { games: true },
+  });
+  const standings = computeStandings(eligible, regularMatches, { headToHead: true });
+  const top = standings.slice(0, finalsTeams);
+  if (top.length < finalsTeams) {
+    throw new Error(`At least ${finalsTeams} complete teams are needed for these finals. This division has ${top.length}.`);
+  }
+  const indexByTeam = new Map(eligible.map((team, i) => [team.id, i]));
+  const seeds = top.map((row) => indexByTeam.get(row.teamId)).filter((v): v is number => v != null);
+  if (seeds.length < finalsTeams) throw new Error("Could not seed the finals from the standings.");
+
+  const bronze = finalsTeams === 4 && division.bronzeMatch;
+  const plan = buildLeaguePlayoffPlan(seeds, { bronze, name: "Playoffs", sortOrder: 100 });
+  const teamIds = eligible.map((t) => t.id);
+
+  const matchesCreated = await prisma.$transaction(async (tx) => {
+    const bracket = await tx.bracket.create({
+      data: {
+        leagueId,
+        leagueDivisionId: divisionId,
+        name: plan.name,
+        format: plan.format,
+        stage: plan.stage,
+        size: plan.size ?? null,
+        sortOrder: plan.sortOrder,
+      },
+    });
+    const idByKey = new Map<string, string>();
+    for (const node of plan.nodes) {
+      const match = await tx.match.create({
+        data: {
+          leagueId,
+          leagueDivisionId: divisionId,
+          bracketId: bracket.id,
+          bracketType: node.bracketType,
+          round: node.round,
+          matchNumber: node.matchNumber,
+          roundName: node.bracketType === "BRONZE" ? "Bronze match" : finalsTeams === 4 && node.round === 1 ? "Semifinal" : "Final",
+          bestOf: division.league.bestOf,
+          status: "SCHEDULED",
+          teamAId: node.teamAIndex != null ? teamIds[node.teamAIndex] ?? null : null,
+          teamBId: node.teamBIndex != null ? teamIds[node.teamBIndex] ?? null : null,
+        },
+      });
+      idByKey.set(node.key, match.id);
+    }
+    for (const node of plan.nodes) {
+      const matchId = idByKey.get(node.key);
+      if (!matchId) continue;
+      const data: Prisma.MatchUncheckedUpdateInput = {};
+      if (node.next) {
+        const nextId = idByKey.get(node.next.key);
+        if (!nextId) throw new Error(`Playoff plan error: missing target ${node.next.key}`);
+        data.nextMatchId = nextId;
+        data.nextMatchSlot = node.next.slot;
+      }
+      if (node.loserNext) {
+        const nextId = idByKey.get(node.loserNext.key);
+        if (!nextId) throw new Error(`Playoff plan error: missing loser target ${node.loserNext.key}`);
+        data.loserNextMatchId = nextId;
+        data.loserNextMatchSlot = node.loserNext.slot;
+      }
+      if (Object.keys(data).length > 0) await tx.match.update({ where: { id: matchId }, data });
+    }
+    await tx.league.update({ where: { id: leagueId }, data: { updatedAt: new Date() } });
+    return plan.nodes.length;
+  });
+
+  return { matches: matchesCreated, seeds: finalsTeams, bronze };
+}
+
+/** Delete a league playoff bracket and its matches. Blocked once a playoff match has started or finished. */
+export async function resetLeaguePlayoffs(leagueId: string, divisionId: string): Promise<{ removed: number }> {
+  const bracket = await prisma.bracket.findFirst({
+    where: { leagueId, leagueDivisionId: divisionId, stage: "PLAYOFF" },
+    include: { matches: { select: { id: true, status: true } } },
+  });
+  if (!bracket) throw new Error("This division has no playoff bracket to reset.");
+  const started = bracket.matches.filter((m) => m.status === "IN_PROGRESS" || m.status === "COMPLETED").length;
+  if (started > 0) throw new Error("A playoff match has already started or finished. Reopen those results first, then reset the playoffs.");
+  await prisma.bracket.delete({ where: { id: bracket.id } });
+  await prisma.league.update({ where: { id: leagueId }, data: { updatedAt: new Date() } });
+  return { removed: bracket.matches.length };
 }

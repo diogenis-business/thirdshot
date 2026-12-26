@@ -12,7 +12,8 @@ import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { ScheduleMatchRow } from "@/components/app/ScheduleMatchRow";
 import { createLeagueMatchAction } from "@/app/actions/manage-matches";
-import { generateLeagueScheduleAction, resetLeagueScheduleAction } from "@/app/actions/manage-draws";
+import { generateLeaguePlayoffsAction, generateLeagueScheduleAction, resetLeaguePlayoffsAction, resetLeagueScheduleAction } from "@/app/actions/manage-draws";
+import { finalsSettingLabel, isPlayoffMatch } from "@/lib/league-finals";
 
 export const metadata = { title: "League schedule" };
 
@@ -125,8 +126,14 @@ export default async function LeagueSchedulePage({
         <div className="stack-lg">
           {grouped.map(({ division, matches: divisionMatches }) => {
             const eligibleTeams = division.teams.filter((t) => t.members.length >= division.teamSize);
-            const playedCount = divisionMatches.filter((m) => ["IN_PROGRESS", "COMPLETED"].includes(m.status)).length;
-            const doneCount = divisionMatches.filter((m) => m.status === "COMPLETED").length;
+            const playoffMatches = divisionMatches
+              .filter(isPlayoffMatch)
+              .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
+            const regularMatches = divisionMatches.filter((m) => !isPlayoffMatch(m));
+            const playedCount = regularMatches.filter((m) => ["IN_PROGRESS", "COMPLETED"].includes(m.status)).length;
+            const doneCount = regularMatches.filter((m) => m.status === "COMPLETED").length;
+            const unfinishedRegular = regularMatches.filter((m) => ["SCHEDULED", "IN_PROGRESS"].includes(m.status)).length;
+            const playoffStarted = playoffMatches.some((m) => ["IN_PROGRESS", "COMPLETED"].includes(m.status));
             const incompleteCount = division.teams.length - eligibleTeams.length;
             return (
               <section key={division.id}>
@@ -135,7 +142,7 @@ export default async function LeagueSchedulePage({
                     <span className="eyebrow">Division schedule</span>
                     <h2 style={{ fontSize: 24, marginTop: 3 }}>{division.name}</h2>
                     <p className="small muted mt-1">
-                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {divisionMatches.length} match{divisionMatches.length === 1 ? "" : "es"} · {doneCount} completed · {leagueFormatLabel(league.format, division.teamSize)} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
+                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {regularMatches.length} match{regularMatches.length === 1 ? "" : "es"} · {doneCount} completed{playoffMatches.length > 0 ? ` · ${playoffMatches.length} finals match${playoffMatches.length === 1 ? "" : "es"}` : ""} · {leagueFormatLabel(league.format, division.teamSize)} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
                       {incompleteCount > 0 ? ` · ${incompleteCount} incomplete team${incompleteCount === 1 ? "" : "s"} will be left out` : ""}
                     </p>
                   </div>
@@ -144,7 +151,7 @@ export default async function LeagueSchedulePage({
                   </Link>
                 </div>
 
-                {divisionMatches.length === 0 ? (
+                {regularMatches.length === 0 ? (
                   <div className="card card-pad">
                     {eligibleTeams.length < 2 ? (
                       <InfoNote tone="warning">
@@ -174,9 +181,9 @@ export default async function LeagueSchedulePage({
                   <>
                     <div className="row-wrap mb-2" style={{ justifyContent: "space-between", alignItems: "center" }}>
                       <span className="small muted">
-                        {divisionMatches.length} match{divisionMatches.length === 1 ? "" : "es"} · {playedCount} played or live
+                        {regularMatches.length} match{regularMatches.length === 1 ? "" : "es"} · {playedCount} played or live
                       </span>
-                      {playedCount === 0 ? (
+                      {playedCount === 0 && playoffMatches.length === 0 ? (
                         <form action={resetLeagueScheduleAction}>
                           <input type="hidden" name="leagueId" value={league.id} />
                           <input type="hidden" name="divisionId" value={division.id} />
@@ -190,16 +197,92 @@ export default async function LeagueSchedulePage({
                           </ConfirmSubmit>
                         </form>
                       ) : (
-                        <span className="tiny muted">Reset is locked because at least one match has started or finished.</span>
+                        <span className="tiny muted">{playoffMatches.length > 0 ? "Reset the playoffs before resetting the round-robin schedule." : "Reset is locked because at least one match has started or finished."}</span>
                       )}
                     </div>
                     <div className="stack-sm">
-                      {divisionMatches.map((m) => (
+                      {regularMatches.map((m) => (
                         <ScheduleMatchRow key={m.id} match={m} courts={courts} sessions={sessions} showSession nextHref={`/manage/leagues/${league.id}/schedule`} />
                       ))}
                     </div>
                   </>
                 )}
+
+                {division.finalsTeams > 0 || playoffMatches.length > 0 ? (
+                  <div className="card card-pad mt-3">
+                    <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
+                      <div>
+                        <span className="eyebrow">Finals</span>
+                        <h3 style={{ marginTop: 3 }}>{finalsSettingLabel(division.finalsTeams, division.bronzeMatch)}</h3>
+                        <p className="small muted mt-1">
+                          {division.finalsTeams === 4
+                            ? "1st plays 4th and 2nd plays 3rd in the semifinals. Winners meet in the final."
+                            : "1st plays 2nd in one final."}{" "}
+                          Seeds come from the final round-robin table.
+                        </p>
+                      </div>
+                      {playoffMatches.length > 0 ? (
+                        !playoffStarted ? (
+                          <form action={resetLeaguePlayoffsAction}>
+                            <input type="hidden" name="leagueId" value={league.id} />
+                            <input type="hidden" name="divisionId" value={division.id} />
+                            <ConfirmSubmit
+                              confirmTitle={`Reset the playoffs for ${division.name}?`}
+                              confirmMessage="The playoff bracket and its matches will be deleted. The round-robin schedule and results stay."
+                              confirmLabel="Reset playoffs"
+                              className="btn btn-ghost btn-sm"
+                            >
+                              <RotateCcw size={14} /> Reset playoffs
+                            </ConfirmSubmit>
+                          </form>
+                        ) : (
+                          <span className="tiny muted">Reset is locked because a playoff match has started or finished.</span>
+                        )
+                      ) : null}
+                    </div>
+                    {playoffMatches.length === 0 ? (
+                      regularMatches.length === 0 ? (
+                        <div className="mt-3">
+                          <InfoNote>Generate the round-robin schedule first. The finals unlock when every round-robin match has a final score.</InfoNote>
+                        </div>
+                      ) : unfinishedRegular > 0 ? (
+                        <div className="mt-3">
+                          <InfoNote tone="warning">
+                            The finals unlock when every round-robin match has a final score. {unfinishedRegular} match{unfinishedRegular === 1 ? " is" : "es are"} still open.
+                          </InfoNote>
+                        </div>
+                      ) : (
+                        <div className="mt-3">
+                          <ActionForm
+                            action={generateLeaguePlayoffsAction}
+                            submitLabel={division.finalsTeams === 4 ? "Generate semifinals & final" : "Generate the final"}
+                            pendingText="Seeding the finals…"
+                            submitClassName="btn btn-primary"
+                            confirmTitle={`Generate the finals for ${division.name}?`}
+                            confirmMessage={`The top ${division.finalsTeams} teams in the final table qualify. ${division.finalsTeams === 4 ? `1st plays 4th and 2nd plays 3rd. Winners meet in the final${division.bronzeMatch ? "; semifinal losers meet in the bronze match" : ""}.` : "1st plays 2nd in one final."} Seeds are locked once generated.`}
+                            confirmLabel="Generate finals"
+                          >
+                            <input type="hidden" name="leagueId" value={league.id} />
+                            <input type="hidden" name="divisionId" value={division.id} />
+                            <p className="small muted" style={{ lineHeight: 1.5 }}>
+                              The top {division.finalsTeams} teams in the table qualify:{" "}
+                              {division.finalsTeams === 4
+                                ? `1st plays 4th and 2nd plays 3rd in the semifinals. Winners meet in the final${division.bronzeMatch ? "; the semifinal losers meet in the bronze match" : ""}.`
+                                : "1st plays 2nd in one final."}{" "}
+                              Set times and courts after the bracket is made, then enter scores.
+                            </p>
+                          </ActionForm>
+                        </div>
+                      )
+                    ) : (
+                      <div className="stack-sm mt-3">
+                        {playoffMatches.map((m) => (
+                          <ScheduleMatchRow key={m.id} match={m} courts={courts} showSession={false} nextHref={`/manage/leagues/${league.id}/schedule`} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
 
                 <details className="faq-item mt-3" style={{ background: "var(--surface-2)" }}>
                   <summary style={{ fontSize: 14 }}>

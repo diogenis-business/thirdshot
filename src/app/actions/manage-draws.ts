@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { generateLeagueSchedule, generatePoolPlayoffs, generateTournamentDraw } from "@/lib/draws";
+import { generateLeaguePlayoffs, generateLeagueSchedule, generatePoolPlayoffs, generateTournamentDraw, resetLeaguePlayoffs } from "@/lib/draws";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 
@@ -74,6 +74,47 @@ export async function generateLeagueScheduleAction(_prev: ActionState, formData:
     if (error instanceof AppError) return fail(error.message);
     console.error("generateLeagueScheduleAction", error);
     return fail(error instanceof Error ? error.message : "Could not generate the league schedule.");
+  }
+}
+
+export async function generateLeaguePlayoffsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const leagueId = String(formData.get("leagueId") || "");
+  const divisionId = String(formData.get("divisionId") || "");
+  try {
+    const league = await prisma.league.findUnique({ where: { id: leagueId } });
+    if (!league) return fail("League not found.");
+    await assertCanManageLeague(user, league);
+    if (["CANCELLED", "DRAFT"].includes(league.status)) return fail("Publish the league before generating the finals.");
+    const result = await generateLeaguePlayoffs(leagueId, divisionId);
+    bust();
+    return ok(`Finals generated: ${result.matches} match${result.matches === 1 ? "" : "es"} from the top ${result.seeds} of the table${result.bronze ? ", with a bronze match" : ""}. Set times and courts next, then enter scores.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("generateLeaguePlayoffsAction", error);
+    return fail(error instanceof Error ? error.message : "Could not generate the finals.");
+  }
+}
+
+export async function resetLeaguePlayoffsAction(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const leagueId = String(formData.get("leagueId") || "");
+  const divisionId = String(formData.get("divisionId") || "");
+  const base = `/manage/leagues/${leagueId}/schedule`;
+  try {
+    const league = await prisma.league.findUnique({ where: { id: leagueId } });
+    if (!league) redirect(`${base}?error=League%20not%20found.`);
+    await assertCanManageLeague(user, league);
+    const result = await resetLeaguePlayoffs(leagueId, divisionId);
+    bust();
+    redirect(`${base}?notice=` + encodeURIComponent(`Playoffs reset: ${result.removed} playoff match${result.removed === 1 ? "" : "es"} removed. The round-robin schedule and results stay.`));
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    if (error instanceof AppError) redirect(`${base}?error=` + encodeURIComponent(error.message));
+    console.error("resetLeaguePlayoffsAction", error);
+    redirect(`${base}?error=` + encodeURIComponent(error instanceof Error ? error.message : "Could not reset the playoffs."));
   }
 }
 

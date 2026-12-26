@@ -10,10 +10,11 @@ import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { deleteLeagueDivisionAction, saveLeagueDivisionAction } from "@/app/actions/manage-leagues";
 import { LEAGUE_FORMATS } from "@/lib/constants";
+import { LEAGUE_FINALS_OPTIONS, finalsSettingLabel } from "@/lib/league-finals";
 
 export const metadata = { title: "League divisions" };
 
-type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number };
+type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number; finalsTeams: number; bronzeMatch: boolean };
 
 function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { leagueId: string; leagueFormat: string; division?: DivisionValues; submitLabel: string }) {
   const key = division?.id || "new";
@@ -50,6 +51,21 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
           )}
           <span className="hint">{leagueFormat === "SINGLES" ? "A singles league uses 1-player teams." : leagueFormat === "FIXED_DOUBLES" ? "Fixed-team leagues use 2 to 4 players per team." : "All players on a roster count toward the team size before scheduling."}</span>
         </div>
+        <div className="field">
+          <label className="label" htmlFor={`ld-finals-${key}`}>Finals after the round robin</label>
+          <select className="select" id={`ld-finals-${key}`} name="finalsTeams" defaultValue={String(division?.finalsTeams ?? 0)}>
+            {LEAGUE_FINALS_OPTIONS.map((f) => (
+              <option key={f.value} value={f.value}>{f.label}</option>
+            ))}
+          </select>
+          <span className="hint">Seeds come from the final round-robin table. Playoff matches are created from the schedule page once every round-robin match has a final score.</span>
+        </div>
+        <label className="check span-2">
+          <input type="checkbox" name="bronzeMatch" defaultChecked={division?.bronzeMatch ?? false} />
+          <span>
+            <strong>Play a bronze match.</strong> For top 4 finals only: the two semifinal losers meet in a bronze match. Ignored for other finals settings.
+          </span>
+        </label>
         <div className="field">
           <label className="label" htmlFor={`ld-max-${key}`}>Max teams</label>
           <input className="input" id={`ld-max-${key}`} name="maxTeams" type="number" required min={2} max={64} step={1} defaultValue={division?.maxTeams ?? 12} />
@@ -131,7 +147,7 @@ export default async function LeagueDivisionsPage({
               <div>
                 <h3 style={{ fontSize: 22 }}>{d.name}</h3>
                 <div className="small muted mt-1">
-                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams{d.description ? ` · ${d.description}` : ""}
+                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams · {finalsSettingLabel(d.finalsTeams, d.bronzeMatch)}{d.description ? ` · ${d.description}` : ""}
                 </div>
               </div>
               <div className="row-wrap">

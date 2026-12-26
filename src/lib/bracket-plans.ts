@@ -253,6 +253,58 @@ export function splitIntoPools(teamCount: number, poolCount: number): number[][]
   return pools;
 }
 
+/**
+ * League finals. `seeds` lists team indexes in final table order (#1 first).
+ * Top 2: one final. Top 4: semifinals (1v4, 2v3), final, and an optional bronze match.
+ */
+export function buildLeaguePlayoffPlan(
+  seeds: Array<number | null>,
+  opts: { bronze?: boolean; name?: string; sortOrder?: number } = {},
+): PlannedBracket {
+  const nodes: PlannedNode[] = [];
+  const finalKey = "lp-final";
+  const bronze = !!opts.bronze && seeds.length >= 4;
+  if (seeds.length >= 4) {
+    nodes.push(
+      {
+        key: "lp-sf1",
+        bracketType: "PLAYOFF",
+        round: 1,
+        matchNumber: 1,
+        teamAIndex: seeds[0],
+        teamBIndex: seeds[3],
+        next: { key: finalKey, slot: "A" },
+        ...(bronze ? { loserNext: { key: "lp-bronze", slot: "A" as const } } : {}),
+      },
+      {
+        key: "lp-sf2",
+        bracketType: "PLAYOFF",
+        round: 1,
+        matchNumber: 2,
+        teamAIndex: seeds[1],
+        teamBIndex: seeds[2],
+        next: { key: finalKey, slot: "B" },
+        ...(bronze ? { loserNext: { key: "lp-bronze", slot: "B" as const } } : {}),
+      },
+      { key: finalKey, bracketType: "PLAYOFF", round: 2, matchNumber: 1 },
+    );
+    if (bronze) {
+      nodes.push({ key: "lp-bronze", bracketType: "BRONZE", round: 2, matchNumber: 2 });
+    }
+  } else {
+    nodes.push({ key: finalKey, bracketType: "PLAYOFF", round: 1, matchNumber: 1, teamAIndex: seeds[0], teamBIndex: seeds[1] });
+  }
+  return {
+    key: "league-playoffs",
+    name: opts.name || "Playoffs",
+    format: "PLAYOFF",
+    stage: "PLAYOFF",
+    size: seeds.length >= 4 ? 4 : 2,
+    sortOrder: opts.sortOrder ?? 100,
+    nodes,
+  };
+}
+
 export function buildPoolPlayPlans(teamCount: number, poolCount: number): PlannedBracket[] {
   const count = Math.max(1, Math.min(poolCount, Math.floor(teamCount / 2)));
   const pools = splitIntoPools(teamCount, count);
