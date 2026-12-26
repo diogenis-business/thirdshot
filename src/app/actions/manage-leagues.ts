@@ -8,7 +8,7 @@ import { GENDERS, LEAGUE_FORMATS } from "@/lib/constants";
 import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
-import { RATING_LIMITS, disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
+import { RATING_LIMITS, disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
 
 function isRedirectError(error: unknown) {
   const digest = (error as { digest?: string } | null)?.digest;
@@ -294,7 +294,7 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
           if (average == null) {
             return fail(`${label} has a player without a ${disc} rating. Add the rating to their profile or remove that team before setting a rating range.`);
           }
-          const rangeError = ratingRangeError(average, ratingMin, ratingMax);
+          const rangeError = ratingRangeError(average, ratingMin, ratingMax, ratingSubject(division.teamSize));
           if (rangeError) return fail(`${label}: ${rangeError} Change that team or the range first.`);
         }
       }

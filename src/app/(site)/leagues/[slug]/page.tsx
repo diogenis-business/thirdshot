@@ -19,7 +19,7 @@ import { activePriceTier } from "@/lib/pricing";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
 import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
-import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, teamAverageRating } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, ratingSubject, teamAverageRating } from "@/lib/ratings";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
@@ -281,7 +281,7 @@ export default async function LeagueDetailPage({
                           </span>
                           <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
                           {isTieDivision(d) ? <span>{tieFormatLabel(d)}</span> : null}
-                          {ratingRangeLabel(d.ratingMin, d.ratingMax) ? <span>{ratingRangeLabel(d.ratingMin, d.ratingMax)}</span> : null}
+                          {ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) ? <span>{ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize))}</span> : null}
                           {d.description ? <span>{d.description}</span> : null}
                         </div>
                       </div>
@@ -689,8 +689,10 @@ export default async function LeagueDetailPage({
                   <div className="row-between mb-2">
                     <div>
                       <h2 style={{ fontSize: 24 }}>{division.name}</h2>
-                      {ratingRangeLabel(division.ratingMin, division.ratingMax) ? (
-                        <span className="small muted">{ratingRangeLabel(division.ratingMin, division.ratingMax)} · {ratingDisciplineText} rating average</span>
+                      {ratingRangeLabel(division.ratingMin, division.ratingMax, ratingSubject(division.teamSize)) ? (
+                        <span className="small muted">
+                          {ratingRangeLabel(division.ratingMin, division.ratingMax, ratingSubject(division.teamSize))} · {ratingDisciplineText} rating{division.teamSize === 1 ? "" : " average"}
+                        </span>
                       ) : null}
                     </div>
                     <span className="small muted">{division.teams.length} of {division.maxTeams} {division.teamSize === 1 ? "players" : "teams"}</span>
@@ -712,7 +714,7 @@ export default async function LeagueDetailPage({
                                 ? (() => {
                                     const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, ratingCategory)));
                                     if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
-                                    const out = ratingRangeError(average, division.ratingMin, division.ratingMax);
+                                    const out = ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
                                     return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>Team avg {average.toFixed(2)}</Badge>;
                                   })()
                                 : null}

@@ -9,7 +9,7 @@ import { Flash, PageHead, firstParam } from "@/components/ui";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { TeamsManager, type ManagedDivision } from "@/components/app/TeamsManager";
 import { refundRuleAt } from "@/lib/pricing";
-import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, teamAverageRating } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, ratingSubject, teamAverageRating } from "@/lib/ratings";
 
 export const metadata = { title: "League teams" };
 
@@ -55,11 +55,11 @@ export default async function LeagueTeamsPage({
       name: d.name,
       teamSize: d.teamSize,
       maxTeams: d.maxTeams,
-      ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax),
+      ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)),
       ratingDiscipline,
       teams: d.teams.map((t) => {
         const average = t.members.length >= d.teamSize ? teamAverageRating(t.members.map((m) => disciplineRating(m.user.profile, ratingCategory))) : null;
-        const rangeError = average != null && hasRatingRange(d) ? ratingRangeError(average, d.ratingMin, d.ratingMax) : null;
+        const rangeError = average != null && hasRatingRange(d) ? ratingRangeError(average, d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) : null;
         return {
           id: t.id,
           name: t.name,

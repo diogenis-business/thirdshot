@@ -18,7 +18,7 @@ import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/li
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { money } from "@/lib/format";
 import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
-import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -477,7 +477,7 @@ export async function addLeagueEntryAction(_prev: ActionState, formData: FormDat
       const complete = division.teamSize === 1 || (division.teamSize === 2 && !!partner);
       if (complete) {
         const average = teamAverageRating(partner ? [playerRating, partnerRating] : [playerRating]);
-        const rangeError = average == null ? null : ratingRangeError(average, division.ratingMin, division.ratingMax);
+        const rangeError = average == null ? null : ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
         if (rangeError) return fail(`${rangeError} Choose another player or division.`);
       }
     }

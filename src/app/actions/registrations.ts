@@ -12,7 +12,7 @@ import { refundPolicySnapshotText } from "@/lib/refunds";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
-import { disciplineLabel, ratingDisciplineForLeague, ratingRangeError } from "@/lib/ratings";
+import { disciplineLabel, ratingDisciplineForLeague, ratingRangeError, ratingSubject } from "@/lib/ratings";
 import {
   activeWaiverForClub,
   hasSigned,
@@ -383,7 +383,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
         if (primaryRating == null) {
           throw new AppError(`Add your ${disc} rating to your profile before entering a division with a team rating range.`);
         }
-        const rangeError = ratingRangeError(primaryRating, division.ratingMin, division.ratingMax);
+        const rangeError = ratingRangeError(primaryRating, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
         if (rangeError) throw new AppError(`${rangeError} Choose another division.`);
       } else {
         if (primaryRating == null || partnerRating == null) {

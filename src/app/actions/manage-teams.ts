@@ -18,7 +18,7 @@ import {
   teamRemovalBlockedMessage,
 } from "@/lib/registration-admin";
 import type { CurrentUser } from "@/lib/auth";
-import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
 
 async function loadTeam(teamId: string, user: CurrentUser) {
   const team = await prisma.team.findUnique({
@@ -207,7 +207,7 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
           return fail(`${missing.user.firstName} ${missing.user.lastName} has no ${disc} rating. Add it to their profile before completing this roster.`);
         }
         const average = teamAverageRating([...(ratings as number[]), playerRating]);
-        const rangeError = average == null ? null : ratingRangeError(average, team.leagueDivision.ratingMin, team.leagueDivision.ratingMax);
+        const rangeError = average == null ? null : ratingRangeError(average, team.leagueDivision.ratingMin, team.leagueDivision.ratingMax, ratingSubject(division.teamSize));
         if (rangeError) return fail(`${rangeError} This roster cannot be completed with ${player.firstName} ${player.lastName}.`);
       }
     }

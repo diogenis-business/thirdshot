@@ -26,11 +26,21 @@ export function hasRatingRange(division: { ratingMin: number | null; ratingMax: 
   return division.ratingMin != null || division.ratingMax != null;
 }
 
-export function ratingRangeLabel(min: number | null, max: number | null): string | null {
+/** "Player" for 1-player (singles) divisions, "Team" for everyone else. */
+export function ratingSubject(teamSize: number) {
+  return teamSize === 1 ? "Player" : "Team";
+}
+
+function ratingPhrase(noun: string) {
+  return noun === "Player" ? "Player rating" : "Team average rating";
+}
+
+export function ratingRangeLabel(min: number | null, max: number | null, noun: string = "Team"): string | null {
   if (min == null && max == null) return null;
-  if (min != null && max != null) return `Team rating ${min.toFixed(2)}–${max.toFixed(2)}`;
-  if (min != null) return `Team rating ${min.toFixed(2)}+`;
-  return `Team rating up to ${(max as number).toFixed(2)}`;
+  const prefix = `${noun} rating`;
+  if (min != null && max != null) return `${prefix} ${min.toFixed(2)}–${max.toFixed(2)}`;
+  if (min != null) return `${prefix} ${min.toFixed(2)}+`;
+  return `${prefix} up to ${(max as number).toFixed(2)}`;
 }
 
 /** Average of the full roster, or null when a player has no rating yet. */
@@ -40,12 +50,13 @@ export function teamAverageRating(ratings: Array<number | null>): number | null 
 }
 
 /** Message when a team average falls outside the division range, or null when it fits. */
-export function ratingRangeError(average: number, min: number | null, max: number | null): string | null {
+export function ratingRangeError(average: number, min: number | null, max: number | null, noun: string = "Team"): string | null {
+  const phrase = ratingPhrase(noun);
   if (min != null && average < min - 0.0001) {
-    return `Team average rating ${average.toFixed(2)} is below the minimum of ${min.toFixed(2)} for this division.`;
+    return `${phrase} ${average.toFixed(2)} is below the minimum of ${min.toFixed(2)} for this division.`;
   }
   if (max != null && average > max + 0.0001) {
-    return `Team average rating ${average.toFixed(2)} is above the maximum of ${max.toFixed(2)} for this division.`;
+    return `${phrase} ${average.toFixed(2)} is above the maximum of ${max.toFixed(2)} for this division.`;
   }
   return null;
 }
