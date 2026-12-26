@@ -152,7 +152,7 @@ export default async function SettingsPage() {
                 <KeyRound size={16} />
               </span>
             </div>
-            <ActionForm action={changePasswordAction} submitLabel="Update password" pendingText="Updating…" submitClassName="btn btn-dark">
+            <ActionForm action={changePasswordAction} submitLabel="Update password" pendingText="Updating…" submitClassName="btn btn-primary">
               <div className="form-grid">
                 <div className="field span-2">
                   <label className="label" htmlFor="currentPassword">Current password</label>
