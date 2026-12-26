@@ -293,6 +293,14 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .search-bar.six { grid-template-columns: 1.15fr 0.85fr 0.9fr 0.72fr 0.72fr auto; }
 .search-bar.four { grid-template-columns: 1.5fr 1fr 1fr auto; }
 @media (max-width: 900px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr 1fr; } }
+/* The six-field bar needs more room than the others: below this width its date cells wrap, so stack it early. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .search-bar.six { grid-template-columns: 1fr 1fr; border-radius: 28px; }
+  .search-bar.six .search-cell { min-height: 0; padding: 12px 18px 13px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .search-bar.six .search-cell:first-child { padding-left: 18px; }
+  .search-bar.six .search-cell:nth-child(odd) { border-right: 1px solid var(--line); }
+  .search-bar.six .search-submit { grid-column: 1 / -1; padding: 10px 12px 12px; justify-content: flex-end; }
+}
 @media (max-width: 640px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr; } }
 
 /* ---------- Cards, badges, alerts ---------- */
