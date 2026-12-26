@@ -15,6 +15,10 @@ export type ManagedTeam = {
   registration: { status: string; notes: string | null } | null;
   payment: { status: string; amountCents: number } | null;
   players: Array<{ memberId: string; userId: string; name: string; username: string; role: string }>;
+  /** Average rating of a full roster (league divisions only). */
+  rating?: number | null;
+  /** "ok" or "out" when the division has a rating range and the roster is full. */
+  ratingStatus?: "ok" | "out" | null;
 };
 
 export type ManagedDivision = {
@@ -23,6 +27,10 @@ export type ManagedDivision = {
   teamSize: number;
   maxTeams: number;
   teams: ManagedTeam[];
+  /** Team rating range label when the league division has one. */
+  ratingLabel?: string | null;
+  /** "doubles" or "singles": which profile rating the range uses. */
+  ratingDiscipline?: string | null;
 };
 
 export function TeamsManager({
@@ -62,6 +70,7 @@ export function TeamsManager({
                 <h2 style={{ fontSize: 24, marginTop: 3 }}>{division.name}</h2>
                 <p className="small muted mt-1">
                   {division.teamSize === 1 ? "Singles entry" : `${division.teamSize}-player team`} · {active.length} active / {division.maxTeams} max · {complete.length} roster{complete.length === 1 ? "" : "s"} ready for the draw
+                  {division.ratingLabel ? ` · ${division.ratingLabel}${division.ratingDiscipline ? ` (${division.ratingDiscipline} rating average)` : ""}` : ""}
                   {needsRoster > 0 ? ` · ${needsRoster} still need${needsRoster === 1 ? "s" : ""} player${needsRoster === 1 ? "" : "s"}` : ""}
                   {waitlisted > 0 ? ` · ${waitlisted} waitlisted` : ""}
                 </p>
@@ -106,6 +115,13 @@ export function TeamsManager({
                             {team.registration ? <StatusBadge status={team.registration.status} /> : null}
                             {onWaitlist ? <Badge tone="amber">{kind === "tournament" ? "Not in draw yet — activates when promoted" : "Not in schedule yet — activates when promoted"}</Badge> : null}
                             {rosterEditable && playersFull ? <Badge tone="green">Roster full</Badge> : rosterEditable ? <Badge tone="amber">{division.teamSize - team.players.length} player{division.teamSize - team.players.length === 1 ? "" : "s"} needed</Badge> : null}
+                            {playersFull && team.rating != null ? (
+                              <Badge tone={team.ratingStatus === "out" ? "red" : team.ratingStatus === "ok" ? "green" : "neutral"}>
+                                Team avg {team.rating.toFixed(2)}{team.ratingStatus === "out" ? " · outside range" : ""}
+                              </Badge>
+                            ) : playersFull && team.rating == null && division.ratingLabel ? (
+                              <Badge tone="amber">Rating pending</Badge>
+                            ) : null}
                           </div>
                           {team.registration?.notes ? <p className="small muted mt-1">Note: {team.registration.notes}</p> : null}
                         </div>
@@ -152,7 +168,10 @@ export function TeamsManager({
                               <div className="field">
                                 <label className="label" htmlFor={`add-member-${team.id}`}>Player username or email</label>
                                 <input className="input" id={`add-member-${team.id}`} name="member" required placeholder="@username or email" />
-                                <span className="hint">They need a free ThirdShot account. A player can only be on one team per division.</span>
+                                <span className="hint">
+                                  They need a free ThirdShot account. A player can only be on one team per division.
+                                  {division.ratingLabel ? ` ${division.ratingLabel}: the player needs a ${division.ratingDiscipline ?? "doubles"} rating, and the team average is checked when the roster is full.` : ""}
+                                </span>
                               </div>
                               <div className="field">
                                 <label className="label" htmlFor={`add-role-${team.id}`}>Roster role</label>

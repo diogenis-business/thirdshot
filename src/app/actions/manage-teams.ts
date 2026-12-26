@@ -18,6 +18,7 @@ import {
   teamRemovalBlockedMessage,
 } from "@/lib/registration-admin";
 import type { CurrentUser } from "@/lib/auth";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
 
 async function loadTeam(teamId: string, user: CurrentUser) {
   const team = await prisma.team.findUnique({
@@ -27,7 +28,7 @@ async function loadTeam(teamId: string, user: CurrentUser) {
       leagueDivision: { include: { league: { include: { priceTiers: true } } } },
       tournamentReg: { include: { payment: true } },
       leagueReg: { include: { payment: true } },
-      members: { include: { user: { select: { id: true, firstName: true, lastName: true, username: true, email: true } } } },
+      members: { include: { user: { select: { id: true, firstName: true, lastName: true, username: true, email: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } },
     },
   });
   if (!team) throw new AppError("Team not found.");
@@ -167,7 +168,7 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
     }
     const player = await prisma.user.findFirst({
       where: { isActive: true, OR: [{ username: query }, { email: query }] },
-      select: { id: true, firstName: true, lastName: true, username: true },
+      select: { id: true, firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } },
     });
     if (!player) return fail("No active player account matches that username or email. Ask them to sign up first.");
     if (team.members.some((m) => m.userId === player.id)) return fail("That player is already on this team.");
@@ -189,6 +190,27 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
       ? await prisma.tournamentRegistration.findUnique({ where: { divisionId_userId: { divisionId: team.tournamentDivisionId, userId: player.id } } })
       : await prisma.leagueRegistration.findUnique({ where: { divisionId_userId: { divisionId: team.leagueDivisionId!, userId: player.id } } });
     if (legacyReg) return fail("That player already has their own entry in this division.");
+
+    // League divisions with a team rating range: every added player needs a rating and
+    // the full roster average must fit the range when this player completes the roster.
+    if (team.leagueDivision && (team.leagueDivision.ratingMin != null || team.leagueDivision.ratingMax != null)) {
+      const category = ratingDisciplineForLeague(team.leagueDivision.league.format);
+      const disc = disciplineLabel(category);
+      const playerRating = disciplineRating(player.profile, category);
+      if (playerRating == null) {
+        return fail(`${player.firstName} ${player.lastName} has no ${disc} rating. Ask them to add it to their profile, or choose another player.`);
+      }
+      if (team.members.length + 1 >= division.teamSize) {
+        const ratings = team.members.map((m) => disciplineRating(m.user.profile, category));
+        const missing = team.members.find((m, i) => ratings[i] == null);
+        if (missing) {
+          return fail(`${missing.user.firstName} ${missing.user.lastName} has no ${disc} rating. Add it to their profile before completing this roster.`);
+        }
+        const average = teamAverageRating([...(ratings as number[]), playerRating]);
+        const rangeError = average == null ? null : ratingRangeError(average, team.leagueDivision.ratingMin, team.leagueDivision.ratingMax);
+        if (rangeError) return fail(`${rangeError} This roster cannot be completed with ${player.firstName} ${player.lastName}.`);
+      }
+    }
 
     const role = team.members.length === 0 ? "CAPTAIN" : requestedRole === "CAPTAIN" ? "CAPTAIN" : requestedRole;
     await prisma.teamMember.create({ data: { teamId, userId: player.id, role } });

@@ -19,6 +19,7 @@ import { activePriceTier } from "@/lib/pricing";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
 import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
+import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, teamAverageRating } from "@/lib/ratings";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
@@ -90,6 +91,8 @@ export default async function LeagueDetailPage({
   if (!league || league.status === "DRAFT") notFound();
   const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
   const singlesLeague = formatLabel === "Singles league";
+  const ratingCategory = ratingDisciplineForLeague(league.format);
+  const ratingDisciplineText = disciplineLabel(ratingCategory);
 
   const user = await getCurrentUser();
   const perms = user ? await getClubPermissions(user, league.clubId) : null;
@@ -258,6 +261,11 @@ export default async function LeagueDetailPage({
                   {league.divisions.some(isTieDivision) ? (
                     <p>Divisions set to a custom team tie or MiLP v4 play ties of several games. Their table counts match wins first, then head-to-head, games won, point differential and points scored.</p>
                   ) : null}
+                  {league.divisions.some(hasRatingRange) ? (
+                    <p>
+                      Divisions with a team rating range check the average rating of the full roster. This league uses the {ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they add it to their profile. Solo entries and short rosters are checked when the roster is full.
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <div>
@@ -273,6 +281,7 @@ export default async function LeagueDetailPage({
                           </span>
                           <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
                           {isTieDivision(d) ? <span>{tieFormatLabel(d)}</span> : null}
+                          {ratingRangeLabel(d.ratingMin, d.ratingMax) ? <span>{ratingRangeLabel(d.ratingMin, d.ratingMax)}</span> : null}
                           {d.description ? <span>{d.description}</span> : null}
                         </div>
                       </div>
@@ -678,7 +687,12 @@ export default async function LeagueDetailPage({
               {league.divisions.map((division) => (
                 <div key={division.id}>
                   <div className="row-between mb-2">
-                    <h2 style={{ fontSize: 24 }}>{division.name}</h2>
+                    <div>
+                      <h2 style={{ fontSize: 24 }}>{division.name}</h2>
+                      {ratingRangeLabel(division.ratingMin, division.ratingMax) ? (
+                        <span className="small muted">{ratingRangeLabel(division.ratingMin, division.ratingMax)} · {ratingDisciplineText} rating average</span>
+                      ) : null}
+                    </div>
                     <span className="small muted">{division.teams.length} of {division.maxTeams} {division.teamSize === 1 ? "players" : "teams"}</span>
                   </div>
                   {division.teams.length === 0 ? (
@@ -692,7 +706,17 @@ export default async function LeagueDetailPage({
                               <div className="eyebrow">{team.seed ? `Seed ${team.seed}` : "Team"}</div>
                               <h3 style={{ fontSize: 21, marginTop: 3 }}>{team.name || team.members.map((m) => m.user.lastName).join(" / ")}</h3>
                             </div>
-                            <Badge tone="neutral">{team.members.length} player{team.members.length === 1 ? "" : "s"}</Badge>
+                            <div className="row-wrap" style={{ alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                              <Badge tone="neutral">{team.members.length} player{team.members.length === 1 ? "" : "s"}</Badge>
+                              {team.members.length >= division.teamSize
+                                ? (() => {
+                                    const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, ratingCategory)));
+                                    if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
+                                    const out = ratingRangeError(average, division.ratingMin, division.ratingMax);
+                                    return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>Team avg {average.toFixed(2)}</Badge>;
+                                  })()
+                                : null}
+                            </div>
                           </div>
                           <div className="stack-sm mt-3">
                             {team.members.map((member) => (

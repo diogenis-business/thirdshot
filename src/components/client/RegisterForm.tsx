@@ -19,6 +19,8 @@ export type RegisterDivisionOption = {
   registeredCount: number;
   skillMin: number | null;
   skillMax: number | null;
+  /** Team rating range label for league divisions (e.g. "Team rating 3.25–4.00"). */
+  ratingLabel?: string | null;
 };
 
 export type RegisterPricing = {
@@ -176,7 +178,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
                     </div>
                     <div className="choice-sub">
                       {d.formatLabel} · {d.categoryLabel} · {d.teamSize === 1 ? "Singles entry" : `${d.teamSize}-player team`} · {d.registeredCount} / {d.maxTeams} teams
-                      {d.skillMin != null || d.skillMax != null ? ` · Skill ${d.skillMin ?? "–"}–${d.skillMax ?? "–"}` : ""}
+                      {d.ratingLabel ? ` · ${d.ratingLabel}` : d.skillMin != null || d.skillMax != null ? ` · Skill ${d.skillMin ?? "–"}–${d.skillMax ?? "–"}` : ""}
                     </div>
                   </div>
                   <div className="choice-price">{d.totalFeeCents === 0 ? "Free" : money(d.totalFeeCents)}</div>
@@ -184,6 +186,11 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
               );
             })}
           </div>
+          {selected.ratingLabel ? (
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              {selected.ratingLabel}: the average rating of the full roster must be inside this range. Ratings come from player profiles. A player without a rating cannot enter until they add it. A solo or short roster is checked when the roster is full.
+            </p>
+          ) : null}
         </div>
 
         <div>

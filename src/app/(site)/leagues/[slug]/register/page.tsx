@@ -11,6 +11,7 @@ import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { eventWaiverState, isMinorUser } from "@/lib/waivers";
 import { registerLeagueAction } from "@/app/actions/registrations";
+import { ratingRangeLabel } from "@/lib/ratings";
 
 export const metadata = { title: "Register for league" };
 
@@ -70,8 +71,9 @@ export default async function LeagueRegisterPage({
     totalFeeCents: base.quote.baseFeeCents,
     maxTeams: d.maxTeams,
     registeredCount: Math.max(d._count.registrations, d.teams.length),
-    skillMin: null,
-    skillMax: null,
+    skillMin: d.ratingMin,
+    skillMax: d.ratingMax,
+    ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax),
   }));
   const waiverState = await eventWaiverState({
     clubId: league.clubId,

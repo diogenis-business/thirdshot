@@ -18,6 +18,7 @@ import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/li
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { money } from "@/lib/format";
 import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -28,7 +29,7 @@ async function findUser(query: string) {
   if (!value) return null;
   return prisma.user.findFirst({
     where: { OR: [{ username: value }, { email: value }] },
-    select: { id: true, firstName: true, lastName: true, isActive: true, username: true },
+    select: { id: true, firstName: true, lastName: true, isActive: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } },
   });
 }
 
@@ -464,6 +465,22 @@ export async function addLeagueEntryAction(_prev: ActionState, formData: FormDat
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
     });
     if (activeCount >= division.maxTeams) return fail("The division is full. Raise max teams or promote from the waitlist instead.");
+
+    // Rating range for the division: a complete roster is checked now; an incomplete one needs each player's rating.
+    if (division.ratingMin != null || division.ratingMax != null) {
+      const category = ratingDisciplineForLeague(league.format);
+      const disc = disciplineLabel(category);
+      const playerRating = disciplineRating(player.profile, category);
+      if (playerRating == null) return fail(`${player.firstName} ${player.lastName} has no ${disc} rating. Add it to their profile, or pick another player.`);
+      const partnerRating = partner ? disciplineRating(partner.profile, category) : null;
+      if (partner && partnerRating == null) return fail(`${partner.firstName} ${partner.lastName} has no ${disc} rating. Add it to their profile, or pick another partner.`);
+      const complete = division.teamSize === 1 || (division.teamSize === 2 && !!partner);
+      if (complete) {
+        const average = teamAverageRating(partner ? [playerRating, partnerRating] : [playerRating]);
+        const rangeError = average == null ? null : ratingRangeError(average, division.ratingMin, division.ratingMax);
+        if (rangeError) return fail(`${rangeError} Choose another player or division.`);
+      }
+    }
 
     const members = [{ userId: player.id, role: "CAPTAIN" }];
     if (partner) members.push({ userId: partner.id, role: "PARTNER" });

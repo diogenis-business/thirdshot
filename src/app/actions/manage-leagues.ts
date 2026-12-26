@@ -8,6 +8,7 @@ import { GENDERS, LEAGUE_FORMATS } from "@/lib/constants";
 import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
+import { RATING_LIMITS, disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, teamAverageRating } from "@/lib/ratings";
 
 function isRedirectError(error: unknown) {
   const digest = (error as { digest?: string } | null)?.digest;
@@ -226,6 +227,10 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
   const bronzeMatch = finalsTeams === 4 && formData.get("bronzeMatch") === "on";
   const tieFormat = String(formData.get("tieFormat") || "STANDARD");
   let tieGames = Number(formData.get("tieGames") || 0);
+  const ratingMinRaw = String(formData.get("ratingMin") || "").trim();
+  const ratingMaxRaw = String(formData.get("ratingMax") || "").trim();
+  const ratingMin = ratingMinRaw === "" ? null : Number(ratingMinRaw);
+  const ratingMax = ratingMaxRaw === "" ? null : Number(ratingMaxRaw);
   if (name.length < 2) return fail("Division name must be at least 2 characters.");
   if (![1, 2, 3, 4].includes(teamSize)) return fail("Team size must be between 1 and 4 players.");
   if (!Number.isInteger(maxTeams) || maxTeams < 2 || maxTeams > 64) return fail("Maximum teams must be between 2 and 64.");
@@ -241,6 +246,16 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
   if (tieFormat === "MILP_V4") {
     if (teamSize !== 4) return fail("MiLP v4 needs 4-player teams. Set team size to 4 (two men and two women).");
   }
+  if ((ratingMin !== null && !Number.isFinite(ratingMin)) || (ratingMax !== null && !Number.isFinite(ratingMax))) {
+    return fail("Rating limits must be numbers.");
+  }
+  if (ratingMin !== null && (ratingMin < RATING_LIMITS.min || ratingMin > RATING_LIMITS.max)) {
+    return fail(`Minimum team rating must be between ${RATING_LIMITS.min.toFixed(2)} and ${RATING_LIMITS.max.toFixed(2)}.`);
+  }
+  if (ratingMax !== null && (ratingMax < RATING_LIMITS.min || ratingMax > RATING_LIMITS.max)) {
+    return fail(`Maximum team rating must be between ${RATING_LIMITS.min.toFixed(2)} and ${RATING_LIMITS.max.toFixed(2)}.`);
+  }
+  if (ratingMin !== null && ratingMax !== null && ratingMin > ratingMax) return fail("Minimum team rating cannot be above the maximum team rating.");
 
   try {
     const league = await prisma.league.findUnique({ where: { id: leagueId } });
@@ -264,12 +279,31 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
       if (playoffBracket > 0 && (finalsTeams !== division.finalsTeams || bronzeMatch !== division.bronzeMatch)) {
         return fail("Playoff matches already exist. Reset the playoffs before changing finals settings.");
       }
-      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames } });
+      // A rating range must not leave an existing full roster outside it.
+      if (ratingMin !== null || ratingMax !== null) {
+        const category = ratingDisciplineForLeague(league.format);
+        const disc = disciplineLabel(category);
+        const teams = await prisma.team.findMany({
+          where: { leagueDivisionId: divisionId, status: "ACTIVE" },
+          include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } },
+        });
+        for (const team of teams) {
+          if (team.members.length < division.teamSize) continue;
+          const label = team.name || team.members.map((m) => m.user.lastName).join(" / ") || "Team";
+          const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, category)));
+          if (average == null) {
+            return fail(`${label} has a player without a ${disc} rating. Add the rating to their profile or remove that team before setting a rating range.`);
+          }
+          const rangeError = ratingRangeError(average, ratingMin, ratingMax);
+          if (rangeError) return fail(`${label}: ${rangeError} Change that team or the range first.`);
+        }
+      }
+      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames, ratingMin, ratingMax } });
       bust();
       return ok("Division saved.");
     }
     const maxSort = await prisma.leagueDivision.aggregate({ where: { leagueId }, _max: { sortOrder: true } });
-    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
+    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames, ratingMin, ratingMax, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
     bust();
     return ok("Division added.");
   } catch (error) {

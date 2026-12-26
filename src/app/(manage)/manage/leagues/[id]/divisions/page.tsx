@@ -12,10 +12,11 @@ import { deleteLeagueDivisionAction, saveLeagueDivisionAction } from "@/app/acti
 import { LEAGUE_FORMATS } from "@/lib/constants";
 import { LEAGUE_FINALS_OPTIONS, finalsSettingLabel } from "@/lib/league-finals";
 import { CUSTOM_TIE_GAME_OPTIONS, TIE_FORMATS, tieFormatLabel } from "@/lib/team-ties";
+import { ratingRangeLabel } from "@/lib/ratings";
 
 export const metadata = { title: "League divisions" };
 
-type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number; finalsTeams: number; bronzeMatch: boolean; tieFormat: string; tieGames: number };
+type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number; finalsTeams: number; bronzeMatch: boolean; tieFormat: string; tieGames: number; ratingMin: number | null; ratingMax: number | null };
 
 function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { leagueId: string; leagueFormat: string; division?: DivisionValues; submitLabel: string }) {
   const key = division?.id || "new";
@@ -89,6 +90,25 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
             ))}
           </select>
           <span className="hint">Used only for custom team ties. Each game is a doubles game between two players from each team. Custom ties use an odd number of games so one team wins more games.</span>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor={`ld-rmin-${key}`}>
+            <span>Minimum team rating</span>
+            <span className="opt">Optional</span>
+          </label>
+          <input className="input" id={`ld-rmin-${key}`} name="ratingMin" type="number" min="1.5" max="8" step="0.01" defaultValue={division?.ratingMin ?? ""} placeholder="e.g. 3.25" />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor={`ld-rmax-${key}`}>
+            <span>Maximum team rating</span>
+            <span className="opt">Optional</span>
+          </label>
+          <input className="input" id={`ld-rmax-${key}`} name="ratingMax" type="number" min="1.5" max="8" step="0.01" defaultValue={division?.ratingMax ?? ""} placeholder="e.g. 4.00" />
+        </div>
+        <div className="field span-2">
+          <span className="hint">
+            Rating range: checks the average rating of the full roster. Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range.
+          </span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`ld-desc-${key}`}>
@@ -166,7 +186,7 @@ export default async function LeagueDivisionsPage({
               <div>
                 <h3 style={{ fontSize: 22 }}>{d.name}</h3>
                 <div className="small muted mt-1">
-                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams · {d.tieFormat !== "STANDARD" ? `${tieFormatLabel(d)} · ` : ""}{finalsSettingLabel(d.finalsTeams, d.bronzeMatch)}{d.description ? ` · ${d.description}` : ""}
+                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams · {d.ratingMin != null || d.ratingMax != null ? `${ratingRangeLabel(d.ratingMin, d.ratingMax)} · ` : ""}{d.tieFormat !== "STANDARD" ? `${tieFormatLabel(d)} · ` : ""}{finalsSettingLabel(d.finalsTeams, d.bronzeMatch)}{d.description ? ` · ${d.description}` : ""}
                 </div>
               </div>
               <div className="row-wrap">

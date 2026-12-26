@@ -12,6 +12,7 @@ import { refundPolicySnapshotText } from "@/lib/refunds";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
+import { disciplineLabel, ratingDisciplineForLeague, ratingRangeError } from "@/lib/ratings";
 import {
   activeWaiverForClub,
   hasSigned,
@@ -364,6 +365,33 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     if (teamSize > 2) {
       // Larger league rosters are completed by the organizer from the teams page.
       await assertFreeOfDivision(user.id, divisionId, { tournament: false, label: division.name });
+    }
+
+    // Rating range for the division: checked now for a solo entry or a team with a partner;
+    // solo teams and larger rosters are checked when the organizer completes the roster.
+    if (division.ratingMin != null || division.ratingMax != null) {
+      const category = ratingDisciplineForLeague(league.format);
+      const disc = disciplineLabel(category);
+      const primaryRating = disciplineRating(user, category);
+      const partnerRating = partner ? disciplineRating(partner, category) : null;
+      const checkedNow = teamSize === 1 || (teamSize === 2 && !!partner);
+      if (!checkedNow) {
+        if (primaryRating == null) {
+          throw new AppError(`Add your ${disc} rating to your profile before entering a division with a team rating range.`);
+        }
+      } else if (teamSize === 1) {
+        if (primaryRating == null) {
+          throw new AppError(`Add your ${disc} rating to your profile before entering a division with a team rating range.`);
+        }
+        const rangeError = ratingRangeError(primaryRating, division.ratingMin, division.ratingMax);
+        if (rangeError) throw new AppError(`${rangeError} Choose another division.`);
+      } else {
+        if (primaryRating == null || partnerRating == null) {
+          throw new AppError(`Both players need a ${disc} rating on their profile before entering a division with a team rating range.`);
+        }
+        const rangeError = ratingRangeError((primaryRating + partnerRating) / 2, division.ratingMin, division.ratingMax);
+        if (rangeError) throw new AppError(`${rangeError} Choose another division or partner.`);
+      }
     }
 
     const activeCount = await prisma.leagueRegistration.count({

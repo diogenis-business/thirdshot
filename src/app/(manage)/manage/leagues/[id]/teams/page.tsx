@@ -9,6 +9,7 @@ import { Flash, PageHead, firstParam } from "@/components/ui";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { TeamsManager, type ManagedDivision } from "@/components/app/TeamsManager";
 import { refundRuleAt } from "@/lib/pricing";
+import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, teamAverageRating } from "@/lib/ratings";
 
 export const metadata = { title: "League teams" };
 
@@ -32,7 +33,7 @@ export default async function LeagueTeamsPage({
           teams: {
             orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
             include: {
-              members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } },
+              members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } },
               leagueReg: { select: { status: true, notes: true, payment: { select: { status: true, amountCents: true } } } },
             },
           },
@@ -43,6 +44,8 @@ export default async function LeagueTeamsPage({
   if (!league) notFound();
   await requireLeagueManager(user, league.clubId);
   const refundRate = refundRuleAt(league.priceTiers, new Date());
+  const ratingCategory = ratingDisciplineForLeague(league.format);
+  const ratingDiscipline = disciplineLabel(ratingCategory);
 
   const divisionFilter = firstParam(sp.division) || "";
   const divisions: ManagedDivision[] = league.divisions
@@ -52,22 +55,30 @@ export default async function LeagueTeamsPage({
       name: d.name,
       teamSize: d.teamSize,
       maxTeams: d.maxTeams,
-      teams: d.teams.map((t) => ({
-        id: t.id,
-        name: t.name,
-        seed: t.seed,
-        status: t.status,
-        captainId: t.captainId,
-        registration: t.leagueReg,
-        payment: t.leagueReg?.payment ?? null,
-        players: t.members.map((m) => ({
-          memberId: m.id,
-          userId: m.userId,
-          name: fullName(m.user),
-          username: m.user.username,
-          role: m.role,
-        })),
-      })),
+      ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax),
+      ratingDiscipline,
+      teams: d.teams.map((t) => {
+        const average = t.members.length >= d.teamSize ? teamAverageRating(t.members.map((m) => disciplineRating(m.user.profile, ratingCategory))) : null;
+        const rangeError = average != null && hasRatingRange(d) ? ratingRangeError(average, d.ratingMin, d.ratingMax) : null;
+        return {
+          id: t.id,
+          name: t.name,
+          seed: t.seed,
+          status: t.status,
+          captainId: t.captainId,
+          registration: t.leagueReg,
+          payment: t.leagueReg?.payment ?? null,
+          rating: average,
+          ratingStatus: average == null || !hasRatingRange(d) ? null : rangeError ? "out" : "ok",
+          players: t.members.map((m) => ({
+            memberId: m.id,
+            userId: m.userId,
+            name: fullName(m.user),
+            username: m.user.username,
+            role: m.role,
+          })),
+        };
+      }),
     }));
 
   return (
