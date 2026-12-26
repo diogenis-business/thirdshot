@@ -1,4 +1,4 @@
-// Generates public/palettes.css for the ?palette= preview switch.
+// Generates public/palettes.css for the ThemePicker.
 // It copies src/app/globals.css, replaces :root with the palette colors and
 // adds an html.palette-<name> prefix to every selector. Runs before dev and
 // build, so the palette sheet can never fall behind the main stylesheet.
