@@ -43,6 +43,18 @@ export default async function LeagueRegisterPage({
     },
   });
   if (!league || league.status === "DRAFT") notFound();
+  // Inter-club leagues: applications waiting for review, per division.
+  const appliedCounts = new Map(
+    league.format === "INTER_CLUB"
+      ? (
+          await prisma.leagueRegistration.groupBy({
+            by: ["divisionId"],
+            where: { leagueId: league.id, status: "APPLIED" },
+            _count: { _all: true },
+          })
+        ).map((row) => [row.divisionId, row._count._all] as const)
+      : [],
+  );
 
   const now = new Date();
   const closedReason =
@@ -83,6 +95,7 @@ export default async function LeagueRegisterPage({
     totalFeeCents: base.quote.baseFeeCents,
     maxTeams: d.maxTeams,
     registeredCount: Math.max(d._count.registrations, d.teams.length),
+    appliedCount: interClub ? appliedCounts.get(d.id) ?? 0 : undefined,
     skillMin: d.ratingMin,
     skillMax: d.ratingMax,
     ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)),

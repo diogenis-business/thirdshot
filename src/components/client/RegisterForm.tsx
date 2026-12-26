@@ -17,6 +17,8 @@ export type RegisterDivisionOption = {
   totalFeeCents: number;
   maxTeams: number;
   registeredCount: number;
+  /** Inter-club leagues: applications waiting for commissioner review. */
+  appliedCount?: number;
   skillMin: number | null;
   skillMax: number | null;
   /** Team rating range label for league divisions (e.g. "Team rating 3.25–4.00"). */
@@ -73,6 +75,9 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
   if (!selected) return null;
 
   const isFull = !applyMode && selected.registeredCount >= selected.maxTeams;
+  // Inter-club leagues keep the form open when a division is full. Applications join the review queue.
+  const applyFull = applyMode && selected.registeredCount >= selected.maxTeams;
+  const appliedCount = selected.appliedCount ?? 0;
   const activeQuote = applied && applied.divisionId === selected.id ? applied : null;
 
   // Prices before any code: the current tier price (already in totalFeeCents) plus the card fee when passed on.
@@ -178,7 +183,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
                   <div className="choice-main">
                     <div className="choice-title">
                       {d.name}
-                      {full && !applyMode ? <span className="badge badge-amber">Waitlist</span> : null}
+                      {full ? <span className="badge badge-amber">{applyMode ? "Full" : "Waitlist"}</span> : null}
                     </div>
                     <div className="choice-sub">
                       {d.formatLabel} · {d.categoryLabel} · {d.teamSize === 1 ? "Singles entry" : `${d.teamSize}-player team`} · {d.registeredCount} / {d.maxTeams} teams
@@ -190,6 +195,23 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
               );
             })}
           </div>
+          {applyFull ? (
+            <div className="alert alert-info mt-2" role="status" style={{ fontSize: 12.5 }}>
+              <Users size={16} />
+              <span>
+                <strong>
+                  This division is full ({selected.registeredCount} / {selected.maxTeams} {selected.teamSize === 1 ? "players" : "teams"}).
+                </strong>{" "}
+                You can still apply.{" "}
+                {appliedCount === 0
+                  ? "No applications are waiting for review."
+                  : appliedCount === 1
+                    ? "1 application is waiting for review."
+                    : `${appliedCount} applications are waiting for review.`}{" "}
+                The commissioner can approve a team only when a spot opens. Approval is not guaranteed.
+              </span>
+            </div>
+          ) : null}
           {selected.ratingLabel ? (
             <p className="tiny muted" style={{ marginTop: 8 }}>
               {selected.ratingLabel.startsWith("Player")
