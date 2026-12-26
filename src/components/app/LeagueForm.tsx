@@ -34,9 +34,18 @@ export function LeagueForm({
     isFeatured: boolean;
     waiverRequired: boolean;
     passFees: boolean;
+    divisions?: Array<{ teamSize: number }>;
   };
 }) {
   const now = new Date();
+  // Older leagues may store ROUND_ROBIN or INTER_CLUB. Show the live format that matches what they run.
+  const formatDefault = league
+    ? LEAGUE_FORMATS.some((f) => f.value === league.format)
+      ? league.format
+      : league.divisions?.[0]?.teamSize === 1
+        ? "SINGLES"
+        : "FIXED_DOUBLES"
+    : "FIXED_DOUBLES";
   return (
     <ActionForm
       action={saveLeagueAction}
@@ -66,11 +75,12 @@ export function LeagueForm({
 
         <div className="field">
           <label className="label" htmlFor="l-format">League format</label>
-          <select className="select" id="l-format" name="format" defaultValue={league?.format || "FIXED_DOUBLES"}>
+          <select className="select" id="l-format" name="format" defaultValue={formatDefault}>
             {LEAGUE_FORMATS.map((f) => (
               <option key={f.value} value={f.value}>{f.label}</option>
             ))}
           </select>
+          <span className="hint">Both formats play a round-robin season. Rotating doubles, King of the Hill, custom doubles and team leagues are planned for later.</span>
         </div>
         <div className="field">
           <label className="label" htmlFor="l-gender">Eligibility</label>
@@ -90,7 +100,7 @@ export function LeagueForm({
         <div className="field">
           <label className="label" htmlFor="l-fee">Team fee (USD)</label>
           <input className="input" id="l-fee" name="fee" type="number" min="0" step="0.01" defaultValue={dollarsInput(league?.feeCents ?? 0) || "0"} />
-          <span className="hint">One fee covers a whole team for the season. Price tiers on the league page can replace it until they end. Set 0 for free leagues.</span>
+          <span className="hint">One fee covers a whole team for the season (one player in a singles league). Price tiers on the league page can replace it until they end. Set 0 for free leagues.</span>
         </div>
 
         <div className="field">

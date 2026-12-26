@@ -30,20 +30,19 @@ export const TOURNAMENT_FORMATS = [
 export const LEAGUE_FORMATS = [
   {
     value: "FIXED_DOUBLES",
-    label: "Fixed-partner doubles",
-    hint: "Teams stay together for a round-robin season.",
+    label: "Fixed-team league",
+    hint: "Teams of two to four players stay together for a round-robin season.",
   },
   {
-    value: "ROUND_ROBIN",
-    label: "Open round robin",
-    hint: "A classic team round robin across weekly sessions.",
-  },
-  {
-    value: "INTER_CLUB",
-    label: "Inter-club league",
-    hint: "Club teams meet in a season-long round robin.",
+    value: "SINGLES",
+    label: "Singles league",
+    hint: "One player per team. Players play for themselves in a round-robin season.",
   },
 ] as const;
+
+// Older leagues can still store ROUND_ROBIN or INTER_CLUB. Both run the same
+// fixed-team round-robin flow, so they are shown as the matching live format.
+export const LEGACY_LEAGUE_FORMATS = ["ROUND_ROBIN", "INTER_CLUB"] as const;
 
 export const DIVISION_CATEGORIES = [
   { value: "DOUBLES", label: "Doubles" },

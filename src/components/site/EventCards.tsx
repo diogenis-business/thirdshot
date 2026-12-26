@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, MapPin, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { fmtDate, fmtDateRangeCompact, money } from "@/lib/format";
+import { fmtDate, fmtDateRangeCompact, leagueFormatLabel, money } from "@/lib/format";
 import { formatDistance } from "@/lib/location-search";
 import { Badge } from "@/components/ui";
 
@@ -16,6 +16,7 @@ export type PublicTournamentCard = Prisma.TournamentGetPayload<{
 export type PublicLeagueCard = Prisma.LeagueGetPayload<{
   include: {
     club: { select: { name: true; slug: true } };
+    divisions: { select: { teamSize: true }; orderBy: { sortOrder: "asc" } };
     _count: { select: { registrations: true } };
   };
 }>;
@@ -80,6 +81,8 @@ export function TournamentCard({ tournament, distanceMiles }: { tournament: Publ
 }
 
 export function LeagueCard({ league, distanceMiles }: { league: PublicLeagueCard; distanceMiles?: number }) {
+  const format = formatLeague(league.format, league.divisions[0]?.teamSize);
+  const singles = format === "Singles league";
   return (
     <article className="event-card">
       <div className="event-card-top">
@@ -94,7 +97,7 @@ export function LeagueCard({ league, distanceMiles }: { league: PublicLeagueCard
           <MapPin /> {league.city}, {league.state} · {league.club.name}
         </div>
         <div className="league-format">
-          <CalendarDays /> {formatLeague(league.format)}
+          <CalendarDays /> {format}
           {league.skillLevel ? <span className="dot-sep">{league.skillLevel}</span> : null}
         </div>
         <h3>
@@ -111,12 +114,12 @@ export function LeagueCard({ league, distanceMiles }: { league: PublicLeagueCard
             <CalendarDays /> {fmtDateRangeCompact(league.startDate, league.endDate)}
           </span>
           <span>
-            <Users /> {league._count.registrations} {league._count.registrations === 1 ? "team" : "teams"}
+            <Users /> {league._count.registrations} {singles ? (league._count.registrations === 1 ? "player" : "players") : league._count.registrations === 1 ? "team" : "teams"}
           </span>
         </div>
       </div>
       <div className="event-card-foot">
-        <span className="price">{league.feeCents === 0 ? "Free" : <>Team fee <strong>{money(league.feeCents)}</strong></>}</span>
+        <span className="price">{league.feeCents === 0 ? "Free" : <>{singles ? "Player fee" : "Team fee"} <strong>{money(league.feeCents)}</strong></>}</span>
         <Link href={`/leagues/${league.slug}`} className="link-arrow">
           View league <ArrowRight size={14} />
         </Link>
@@ -125,8 +128,6 @@ export function LeagueCard({ league, distanceMiles }: { league: PublicLeagueCard
   );
 }
 
-export function formatLeague(format: string) {
-  if (format === "FIXED_DOUBLES") return "Fixed-partner doubles";
-  if (format === "INTER_CLUB") return "Inter-club league";
-  return "Open round robin";
+export function formatLeague(format: string, teamSize?: number | null) {
+  return leagueFormatLabel(format, teamSize);
 }

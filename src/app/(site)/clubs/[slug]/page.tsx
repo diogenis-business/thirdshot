@@ -31,6 +31,7 @@ const tournamentInclude = {
 
 const leagueInclude = {
   club: { select: { name: true, slug: true } },
+  divisions: { select: { teamSize: true }, orderBy: { sortOrder: "asc" as const } },
   _count: { select: { registrations: true } },
 } as const;
 

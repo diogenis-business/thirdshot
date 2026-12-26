@@ -9,13 +9,22 @@ import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { deleteLeagueDivisionAction, saveLeagueDivisionAction } from "@/app/actions/manage-leagues";
+import { LEAGUE_FORMATS } from "@/lib/constants";
 
 export const metadata = { title: "League divisions" };
 
 type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number };
 
-function DivisionFields({ leagueId, division, submitLabel }: { leagueId: string; division?: DivisionValues; submitLabel: string }) {
+function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { leagueId: string; leagueFormat: string; division?: DivisionValues; submitLabel: string }) {
   const key = division?.id || "new";
+  const defaultSize = leagueFormat === "SINGLES" ? 1 : division?.teamSize ?? 2;
+  // Live formats set the team size: singles is always 1, fixed-team is 2 to 4. Older leagues can still pick 1 to 4.
+  const sizeOptions = LEAGUE_FORMATS.some((f) => f.value === leagueFormat)
+    ? leagueFormat === "SINGLES"
+      ? [1]
+      : [2, 3, 4]
+    : [1, 2, 3, 4];
+  const sizeLabels: Record<number, string> = { 1: "1 · Singles", 2: "2 · Doubles", 3: "3 · Triples", 4: "4 · Team of four" };
   return (
     <ActionForm action={saveLeagueDivisionAction} submitLabel={submitLabel} pendingText="Saving division…" submitClassName="btn btn-primary">
       <input type="hidden" name="leagueId" value={leagueId} />
@@ -27,13 +36,19 @@ function DivisionFields({ leagueId, division, submitLabel }: { leagueId: string;
         </div>
         <div className="field">
           <label className="label" htmlFor={`ld-size-${key}`}>Team size</label>
-          <select className="select" id={`ld-size-${key}`} name="teamSize" defaultValue={String(division?.teamSize ?? 2)}>
-            <option value="1">1 · Singles</option>
-            <option value="2">2 · Doubles</option>
-            <option value="3">3 · Triples</option>
-            <option value="4">4 · Team of four</option>
-          </select>
-          <span className="hint">All players on a roster count toward the team size before scheduling.</span>
+          {sizeOptions.length === 1 ? (
+            <>
+              <input type="hidden" name="teamSize" value="1" />
+              <input className="input" id={`ld-size-${key}`} value="1 · Singles" disabled readOnly />
+            </>
+          ) : (
+            <select className="select" id={`ld-size-${key}`} name="teamSize" defaultValue={String(defaultSize)}>
+              {sizeOptions.map((size) => (
+                <option key={size} value={size}>{sizeLabels[size]}</option>
+              ))}
+            </select>
+          )}
+          <span className="hint">{leagueFormat === "SINGLES" ? "A singles league uses 1-player teams." : leagueFormat === "FIXED_DOUBLES" ? "Fixed-team leagues use 2 to 4 players per team." : "All players on a roster count toward the team size before scheduling."}</span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`ld-max-${key}`}>Max teams</label>
@@ -167,7 +182,7 @@ export default async function LeagueDivisionsPage({
             <details className="faq-item mt-3" style={{ background: "var(--surface-2)" }}>
               <summary style={{ fontSize: 14 }}>Edit division settings</summary>
               <div style={{ marginTop: 14 }}>
-                <DivisionFields leagueId={league.id} division={d} submitLabel="Save division changes" />
+                <DivisionFields leagueId={league.id} leagueFormat={league.format} division={d} submitLabel="Save division changes" />
               </div>
             </details>
           </div>
@@ -184,7 +199,7 @@ export default async function LeagueDivisionsPage({
               <Plus size={16} />
             </span>
           </div>
-          <DivisionFields leagueId={league.id} submitLabel="Add division" />
+          <DivisionFields leagueId={league.id} leagueFormat={league.format} submitLabel="Add division" />
         </div>
       </div>
     </>

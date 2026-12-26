@@ -85,9 +85,15 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
 
   try {
     if (leagueId) {
-      const existing = await prisma.league.findUnique({ where: { id: leagueId } });
+      const existing = await prisma.league.findUnique({ where: { id: leagueId }, include: { divisions: { select: { teamSize: true } } } });
       if (!existing) return fail("League not found.");
       await assertCanManageLeague(user, existing);
+      if (format === "SINGLES" && existing.divisions.some((d) => d.teamSize !== 1)) {
+        return fail("This league has divisions with more than one player per team. Change those divisions to 1 player first, or keep the Fixed-team league format.");
+      }
+      if (format === "FIXED_DOUBLES" && existing.divisions.some((d) => d.teamSize === 1)) {
+        return fail("This league has singles divisions (1-player teams). Change those divisions to 2 or more players first, or choose the Singles league format.");
+      }
       await prisma.league.update({
         where: { id: leagueId },
         data: user.role === "PLATFORM_ADMIN" ? { ...data, isFeatured } : data,
@@ -224,6 +230,8 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
     const league = await prisma.league.findUnique({ where: { id: leagueId } });
     if (!league) return fail("League not found.");
     await assertCanManageLeague(user, league);
+    if (league.format === "SINGLES" && teamSize !== 1) return fail("A singles league needs 1-player teams. Change the league format to Fixed-team league to use larger teams.");
+    if (league.format === "FIXED_DOUBLES" && teamSize === 1) return fail("This is a fixed-team league. Use 2 to 4 players per team, or change the league format to Singles league.");
     if (divisionId) {
       const division = await prisma.leagueDivision.findUnique({
         where: { id: divisionId },

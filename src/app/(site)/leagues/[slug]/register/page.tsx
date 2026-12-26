@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fmtDateRange, fmtDateTime, fullName, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fullName, leagueFormatLabel, money } from "@/lib/format";
 import { activePriceTier, nextPriceTier } from "@/lib/pricing";
 import { quoteForEvent } from "@/lib/pricing-server";
 import { refundPolicySnapshotText } from "@/lib/refunds";
@@ -59,10 +59,12 @@ export default async function LeagueRegisterPage({
   const tierNote = currentTier
     ? `${currentTier.label} price: ${money(currentTier.amountCents)} until ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents < league.feeCents ? ` (regular ${money(league.feeCents)})` : ""}${upcomingTier ? `, then ${upcomingTier.label} ${money(upcomingTier.amountCents)}` : ""}.`
     : null;
+  const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
+  const singlesLeague = formatLabel === "Singles league";
   const options: RegisterDivisionOption[] = league.divisions.map((d) => ({
     id: d.id,
     name: d.name,
-    formatLabel: pretty(league.format),
+    formatLabel: leagueFormatLabel(league.format, d.teamSize),
     categoryLabel: d.teamSize === 1 ? "Singles" : d.teamSize === 2 ? "Doubles" : `${d.teamSize}-player teams`,
     teamSize: d.teamSize,
     totalFeeCents: base.quote.baseFeeCents,
@@ -134,7 +136,7 @@ export default async function LeagueRegisterPage({
                 <div className="row-between mb-3" style={{ flexWrap: "wrap" }}>
                   <div>
                     <span className="eyebrow">Registration form</span>
-                    <h2 style={{ fontSize: 25, marginTop: 3 }}>Your team entry</h2>
+                    <h2 style={{ fontSize: 25, marginTop: 3 }}>{singlesLeague ? "Your player entry" : "Your team entry"}</h2>
                     <p className="small muted mt-1">
                       Registering as captain with <strong>{fullName(user)}</strong> (@{user.username}).
                     </p>
@@ -164,10 +166,10 @@ export default async function LeagueRegisterPage({
                 <p className="side-sub">{fmtDateRange(league.startDate, league.endDate)}</p>
                 <div className="price-row">
                   <span>Format</span>
-                  <strong>{pretty(league.format)}</strong>
+                  <strong>{formatLabel}</strong>
                 </div>
                 <div className="price-row">
-                  <span>{currentTier ? `${currentTier.label} team fee` : "Team fee"}</span>
+                  <span>{currentTier ? `${currentTier.label} ${singlesLeague ? "player" : "team"} fee` : singlesLeague ? "Player fee" : "Team fee"}</span>
                   <strong>{base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
                 </div>
                 <div className="price-row total">
@@ -186,7 +188,7 @@ export default async function LeagueRegisterPage({
                 ) : null}
                 <div className="alert mt-2" style={{ background: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.16)", color: "#dbe9df", fontSize: 12.5 }}>
                   <ShieldCheck size={16} />
-                  <span>One fee covers the team for the whole season. Your spot is held while you complete checkout.</span>
+                  <span>One fee covers {singlesLeague ? "your place" : "the team"} for the whole season. Your spot is held while you complete checkout.</span>
                 </div>
               </div>
               <div className="side-box">

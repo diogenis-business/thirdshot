@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { CalendarDays, Search, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { LEAGUE_FORMATS } from "@/lib/constants";
+import { LEAGUE_FORMATS, LEGACY_LEAGUE_FORMATS } from "@/lib/constants";
 import { EmptyState, Pager, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, type PublicLeagueCard } from "@/components/site/EventCards";
 import DateField from "@/components/client/DateField";
@@ -57,7 +57,23 @@ export default async function LeaguesPage({
       ],
     });
   }
-  if (format) where.format = format;
+  if (format === "FIXED_DOUBLES") {
+    and.push({
+      OR: [
+        { format: "FIXED_DOUBLES" },
+        { format: { in: [...LEGACY_LEAGUE_FORMATS] }, divisions: { some: { teamSize: { gt: 1 } } } },
+      ],
+    });
+  } else if (format === "SINGLES") {
+    and.push({
+      OR: [
+        { format: "SINGLES" },
+        { format: { in: [...LEGACY_LEAGUE_FORMATS] }, divisions: { some: { teamSize: 1 } } },
+      ],
+    });
+  } else if (format) {
+    where.format = format;
+  }
   const from = parseDate(fromRaw);
   const to = parseDate(toRaw, true);
   if (from) and.push({ endDate: { gte: from } });
@@ -71,7 +87,11 @@ export default async function LeaguesPage({
       prisma.league.count({ where: scoped }),
       prisma.league.findMany({
         where: scoped,
-        include: { club: { select: { name: true, slug: true } }, _count: { select: { registrations: true } } },
+        include: {
+          club: { select: { name: true, slug: true } },
+          divisions: { select: { teamSize: true }, orderBy: { sortOrder: "asc" as const } },
+          _count: { select: { registrations: true } },
+        },
         orderBy: { startDate: view === "past" ? "desc" : "asc" },
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
@@ -88,6 +108,7 @@ export default async function LeaguesPage({
       where,
       include: {
         club: { select: { name: true, slug: true, latitude: true, longitude: true } },
+        divisions: { select: { teamSize: true }, orderBy: { sortOrder: "asc" as const } },
         _count: { select: { registrations: true } },
       },
       orderBy: { startDate: view === "past" ? "desc" : "asc" },
@@ -127,14 +148,14 @@ export default async function LeaguesPage({
         <div className="wrap">
           <span className="eyebrow">League directory</span>
           <h1>Find your next league.</h1>
-          <p>Weekly sessions, real teams and a table that means something. Join a fixed-partner doubles season, an open round robin or an inter-club league.</p>
+          <p>Weekly sessions, real teams and a table that means something. Join a fixed-team season or a singles league.</p>
           <div className="page-hero-stats">
             <div>
               <strong>{formatCounts.reduce((sum, f) => sum + f._count._all, 0)}</strong>
               <span>Open & live leagues</span>
             </div>
             <div>
-              <strong>{formatCounts.length}</strong>
+              <strong>{LEAGUE_FORMATS.length}</strong>
               <span>League formats</span>
             </div>
             <div>

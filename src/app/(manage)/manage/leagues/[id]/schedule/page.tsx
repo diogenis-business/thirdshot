@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarClock, ListChecks, Plus, RotateCcw, ShieldAlert } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { label as pretty } from "@/lib/format";
+import { leagueFormatLabel } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { EmptyState, Flash, InfoNote, PageHead, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -135,7 +135,7 @@ export default async function LeagueSchedulePage({
                     <span className="eyebrow">Division schedule</span>
                     <h2 style={{ fontSize: 24, marginTop: 3 }}>{division.name}</h2>
                     <p className="small muted mt-1">
-                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {divisionMatches.length} match{divisionMatches.length === 1 ? "" : "es"} · {doneCount} completed · {pretty(league.format)} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
+                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {divisionMatches.length} match{divisionMatches.length === 1 ? "" : "es"} · {doneCount} completed · {leagueFormatLabel(league.format, division.teamSize)} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
                       {incompleteCount > 0 ? ` · ${incompleteCount} incomplete team${incompleteCount === 1 ? "" : "s"} will be left out` : ""}
                     </p>
                   </div>

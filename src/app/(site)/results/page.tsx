@@ -47,7 +47,7 @@ export default async function ResultsPage({
     }),
     prisma.league.findMany({
       where: { status: "COMPLETED", ...(dateFilter ? { endDate: dateFilter } : {}) },
-      include: { club: { select: { name: true, slug: true } }, _count: { select: { registrations: true } } },
+      include: { club: { select: { name: true, slug: true } }, divisions: { select: { teamSize: true }, orderBy: { sortOrder: "asc" } }, _count: { select: { registrations: true } } },
       orderBy: { endDate: "desc" },
     }),
   ]);

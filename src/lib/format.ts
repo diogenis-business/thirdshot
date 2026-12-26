@@ -148,6 +148,12 @@ export function label(value?: string | null) {
   return STATUS_LABELS[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 
+export function leagueFormatLabel(format: string, teamSize?: number | null) {
+  if (format === "SINGLES") return "Singles league";
+  if (format === "ROUND_ROBIN" || format === "INTER_CLUB") return teamSize === 1 ? "Singles league" : "Fixed-team league";
+  return "Fixed-team league";
+}
+
 export function roundTitle(bracketType: string, round: number, totalRounds: number) {
   if (bracketType === "WINNERS") {
     if (round === totalRounds) return "Final";

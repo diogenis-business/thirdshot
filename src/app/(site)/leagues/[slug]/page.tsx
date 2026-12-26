@@ -14,11 +14,11 @@ import {
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
-import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, leagueFormatLabel, money } from "@/lib/format";
 import { activePriceTier } from "@/lib/pricing";
 import { computeStandings } from "@/lib/standings";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
-import { PublicEventBadge, formatLeague } from "@/components/site/EventCards";
+import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 
@@ -78,6 +78,8 @@ export default async function LeagueDetailPage({
     },
   });
   if (!league || league.status === "DRAFT") notFound();
+  const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
+  const singlesLeague = formatLabel === "Singles league";
 
   const user = await getCurrentUser();
   const perms = user ? await getClubPermissions(user, league.clubId) : null;
@@ -161,7 +163,7 @@ export default async function LeagueDetailPage({
           </div>
           <div className="pill-row mb-2">
             <PublicEventBadge status={league.status} />
-            <Badge tone="outline">{formatLeague(league.format)}</Badge>
+            <Badge tone="outline">{formatLabel}</Badge>
             {league.skillLevel ? <Badge tone="outline">{league.skillLevel}</Badge> : null}
           </div>
           <h1>{league.name}</h1>
@@ -173,7 +175,7 @@ export default async function LeagueDetailPage({
             </div>
             <div>
               <strong>{teamCount}</strong>
-              <span>Teams registered</span>
+              <span>{singlesLeague ? "Players registered" : "Teams registered"}</span>
             </div>
             <div>
               <strong>{league.sessions.length}</strong>
@@ -181,7 +183,7 @@ export default async function LeagueDetailPage({
             </div>
             <div>
               <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
-              <span>Team fee</span>
+              <span>{singlesLeague ? "Player fee" : "Team fee"}</span>
             </div>
           </div>
         </div>
@@ -221,7 +223,7 @@ export default async function LeagueDetailPage({
                   ))}
                   <h3>Format & scoring</h3>
                   <p>
-                    {formatLeague(league.format)} · {league.gender === "ANY" ? "Open to all players" : pretty(league.gender)} ·{" "}
+                    {formatLabel} · {league.gender === "ANY" ? "Open to all players" : pretty(league.gender)} ·{" "}
                     {league.bestOf > 1 ? `Best of ${league.bestOf} games` : "One game per match"}, first to {league.gamesTo}
                     {league.winBy > 1 ? `, win by ${league.winBy}` : ""}
                     {league.pointsCap ? `, cap ${league.pointsCap}` : ""}.
@@ -288,9 +290,9 @@ export default async function LeagueDetailPage({
                 {registrationOpen ? (
                   <>
                     <span className="eyebrow eyebrow-lime">Registration open</span>
-                    <h3 style={{ marginTop: 5 }}>Enter your team.</h3>
+                    <h3 style={{ marginTop: 5 }}>{singlesLeague ? "Enter as a player." : "Enter your team."}</h3>
                     <p className="side-sub">
-                      {league.regClosesAt ? `Closes ${fmtDate(league.regClosesAt, "long")}.` : "Register before the season starts."} Team fee is split however you like.
+                      {league.regClosesAt ? `Closes ${fmtDate(league.regClosesAt, "long")}.` : "Register before the season starts."} {singlesLeague ? "One fee covers your season." : "Team fee is split however you like."}
                     </p>
                   </>
                 ) : (
@@ -309,7 +311,7 @@ export default async function LeagueDetailPage({
                   />
                 ) : null}
                 <div className="price-row">
-                  <span>{currentTier ? `${currentTier.label} team fee` : "Team fee"}</span>
+                  <span>{currentTier ? `${currentTier.label} ${singlesLeague ? "player" : "team"} fee` : singlesLeague ? "Player fee" : "Team fee"}</span>
                   <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
                 </div>
                 <div className="price-row total">
@@ -321,7 +323,7 @@ export default async function LeagueDetailPage({
                 ) : null}
                 {registrationOpen ? (
                   <Link href={`/leagues/${league.slug}/register`} className="btn btn-lime btn-block btn-lg mt-2">
-                    Register a team <ArrowRight size={16} />
+                    {singlesLeague ? "Register as a player" : "Register a team"} <ArrowRight size={16} />
                   </Link>
                 ) : (
                   <Link href={tabHref("standings")} className="btn btn-lime btn-block mt-2">
@@ -374,7 +376,7 @@ export default async function LeagueDetailPage({
             <EmptyState
               icon={<CalendarDays />}
               title="The schedule is not out yet"
-              action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">Register a team</Link> : undefined}
+              action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : "Register a team"}</Link> : undefined}
             >
               The organizer has not generated matches yet. Once the schedule is built, every session, court and start time will appear here.
             </EmptyState>
@@ -530,7 +532,7 @@ export default async function LeagueDetailPage({
 
         {tab === "teams" ? (
           teamCount === 0 ? (
-            <EmptyState icon={<Users />} title="No teams registered yet" action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">Register a team</Link> : undefined}>
+            <EmptyState icon={<Users />} title="No teams registered yet" action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : "Register a team"}</Link> : undefined}>
               Teams appear here as soon as their registration is confirmed.
             </EmptyState>
           ) : (
