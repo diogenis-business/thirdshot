@@ -715,7 +715,7 @@ export default async function LeagueDetailPage({
                                     const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, ratingCategory)));
                                     if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
                                     const out = ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
-                                    return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>Team avg {average.toFixed(2)}</Badge>;
+                                    return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>{division.teamSize === 1 ? "Rating" : "Team avg"} {average.toFixed(2)}</Badge>;
                                   })()
                                 : null}
                             </div>

@@ -70,7 +70,7 @@ export function TeamsManager({
                 <h2 style={{ fontSize: 24, marginTop: 3 }}>{division.name}</h2>
                 <p className="small muted mt-1">
                   {division.teamSize === 1 ? "Singles entry" : `${division.teamSize}-player team`} · {active.length} active / {division.maxTeams} max · {complete.length} roster{complete.length === 1 ? "" : "s"} ready for the draw
-                  {division.ratingLabel ? ` · ${division.ratingLabel}${division.ratingDiscipline ? ` (${division.ratingDiscipline} rating average)` : ""}` : ""}
+                  {division.ratingLabel ? ` · ${division.ratingLabel}${division.ratingDiscipline ? ` (${division.ratingDiscipline} rating${division.teamSize === 1 ? "" : " average"})` : ""}` : ""}
                   {needsRoster > 0 ? ` · ${needsRoster} still need${needsRoster === 1 ? "s" : ""} player${needsRoster === 1 ? "" : "s"}` : ""}
                   {waitlisted > 0 ? ` · ${waitlisted} waitlisted` : ""}
                 </p>
@@ -117,7 +117,7 @@ export function TeamsManager({
                             {rosterEditable && playersFull ? <Badge tone="green">Roster full</Badge> : rosterEditable ? <Badge tone="amber">{division.teamSize - team.players.length} player{division.teamSize - team.players.length === 1 ? "" : "s"} needed</Badge> : null}
                             {playersFull && team.rating != null ? (
                               <Badge tone={team.ratingStatus === "out" ? "red" : team.ratingStatus === "ok" ? "green" : "neutral"}>
-                                Team avg {team.rating.toFixed(2)}{team.ratingStatus === "out" ? " · outside range" : ""}
+                                {division.teamSize === 1 ? "Rating" : "Team avg"} {team.rating.toFixed(2)}{team.ratingStatus === "out" ? " · outside range" : ""}
                               </Badge>
                             ) : playersFull && team.rating == null && division.ratingLabel ? (
                               <Badge tone="amber">Rating pending</Badge>
