@@ -203,13 +203,15 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   box-shadow: var(--shadow-md);
   overflow: hidden;
 }
-.search-cell { padding: 11px 20px 12px; min-height: 66px; border-right: 1px solid var(--line); min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; transition: background 0.15s ease; cursor: pointer; }
+.search-cell { position: relative; padding: 11px 20px 12px; min-height: 66px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; transition: background 0.15s ease; cursor: pointer; }
 .search-cell:first-child { padding-left: 26px; }
 .search-cell label { cursor: pointer; }
 .search-cell select { cursor: pointer; }
 .search-cell:hover { background: #f1f8f3; }
+/* Short centred divider between fields, about half the bar height. */
+.search-cell::after { content: ""; position: absolute; right: 0; top: 50%; width: 1px; height: 36px; margin-top: -18px; background: var(--line); }
 /* The button sits in its own cell at the right end, so no divider is needed before it. */
-.search-bar .search-cell:has(+ .search-submit) { border-right: 0; }
+.search-bar .search-cell:has(+ .search-submit)::after { display: none; }
 .search-cell label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .search-cell input, .search-cell select { border: 0; background: transparent; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink); width: 100%; outline: none; min-height: 22px; }
 .search-cell input:focus, .search-cell select:focus { box-shadow: none; }
@@ -296,9 +298,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* The six-field bar needs more room than the others: below this width its date cells wrap, so stack it early. */
 @media (min-width: 901px) and (max-width: 1100px) {
   .search-bar.six { grid-template-columns: 1fr 1fr; border-radius: 28px; }
-  .search-bar.six .search-cell { min-height: 0; padding: 12px 18px 13px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .search-bar.six .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-bar.six .search-cell:first-child { padding-left: 18px; }
-  .search-bar.six .search-cell:nth-child(odd) { border-right: 1px solid var(--line); }
+  .search-bar.six .search-cell:nth-child(even)::after { display: none; }
+  .search-bar.six .search-cell:nth-child(odd)::after { display: block; }
   .search-bar.six .search-submit { grid-column: 1 / -1; padding: 10px 12px 12px; justify-content: flex-end; }
 }
 @media (max-width: 640px) { .search-bar.six, .search-bar.four { grid-template-columns: 1fr; } }
@@ -1115,9 +1118,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .court-art { opacity: 0.55; right: -220px; top: 90px; }
   .court-ball { display: none; }
   .search-bar { grid-template-columns: 1fr 1fr; border-radius: 28px; }
-  .search-cell { min-height: 0; padding: 12px 18px 13px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-cell:first-child { padding-left: 18px; }
-  .search-bar .search-cell:nth-child(odd) { border-right: 1px solid var(--line); }
+  .search-bar .search-cell:nth-child(even)::after { display: none; }
+  .search-bar .search-cell:nth-child(odd)::after { display: block; }
   .search-submit { grid-column: 1 / -1; padding: 10px 12px 12px; justify-content: flex-end; }
   .detail-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
@@ -1175,7 +1179,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .steps-grid { grid-template-columns: 1fr; }
   .hero-feature-meta { grid-template-columns: repeat(3, 1fr); }
   .search-bar { grid-template-columns: 1fr; }
-  .search-cell { border-right: 0 !important; border-bottom: 1px solid var(--line); }
+  .search-cell { border-bottom: 1px solid var(--line); }
+  .search-bar .search-cell:nth-child(n)::after { display: none; }
   .page-hero { padding: 36px 0 66px; }
   .overlap-top { margin-top: -30px; }
   .overlap-top > .tabs { flex-wrap: wrap; overflow-x: visible; }
