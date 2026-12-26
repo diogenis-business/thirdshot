@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, ExternalLink, Search } from "lucide-react";
+import { CreditCard, ExternalLink } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/auth";
@@ -7,6 +7,7 @@ import { CLUB_PLANS, type PlanKey } from "@/lib/constants";
 import { fmtDate, money } from "@/lib/format";
 import { EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { FilterBar } from "@/components/FilterBar";
 import { setSubscriptionStatusAction } from "@/app/actions/admin";
 
 export const metadata = { title: "Admin · Subscriptions" };
@@ -82,33 +83,30 @@ export default async function AdminSubscriptionsPage({
         <StatCard label="Cancelled" value={cancelledSubs} hint="Latest subscription per club" icon={<CreditCard />} />
       </div>
 
-      <div className="filter-panel">
-        <form method="get" action="/admin/subscriptions" className="search-bar two" role="search">
-          <div className="search-cell">
-            <label htmlFor="as-status">Status</label>
-            <select id="as-status" name="status" defaultValue={status}>
-              <option value="">All statuses</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>{s.replace("_", " ").toLowerCase()}</option>
-              ))}
-            </select>
-          </div>
-          <div className="search-cell">
-            <label htmlFor="as-plan">Plan</label>
-            <select id="as-plan" name="plan" defaultValue={plan}>
-              <option value="">All plans</option>
-              {(["STARTER", "PRO", "ASSOCIATION"] as PlanKey[]).map((p) => (
-                <option key={p} value={p}>{CLUB_PLANS[p].name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action="/admin/subscriptions"
+        fields={[
+          {
+            type: "select",
+            id: "as-status",
+            name: "status",
+            label: "Status",
+            defaultValue: status,
+            options: [{ value: "", label: "All statuses" }, ...STATUSES.map((s) => ({ value: s, label: s.replace("_", " ").toLowerCase() }))],
+          },
+          {
+            type: "select",
+            id: "as-plan",
+            name: "plan",
+            label: "Plan",
+            defaultValue: plan,
+            options: [
+              { value: "", label: "All plans" },
+              ...(["STARTER", "PRO", "ASSOCIATION"] as PlanKey[]).map((p) => ({ value: p, label: CLUB_PLANS[p].name })),
+            ],
+          },
+        ]}
+      />
 
       {subscriptions.length === 0 ? (
         <div className="card card-pad-lg">

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ListChecks, Plus, Search } from "lucide-react";
+import { ListChecks, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getClubWorkspace } from "@/lib/club-context";
 import { fmtDateRangeCompact, label as pretty, money } from "@/lib/format";
 import { EmptyState, Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
+import { FilterBar } from "@/components/FilterBar";
 
 export const metadata = { title: "Manage leagues" };
 
@@ -63,28 +64,23 @@ export default async function ManageLeaguesPage({
       />
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
-      <div className="filter-panel">
-        <form method="get" action="/manage/leagues" className="search-bar two">
-          <div className="search-cell">
-            <label htmlFor="ml-q">Search by name</label>
-            <input id="ml-q" name="q" type="search" defaultValue={q} placeholder="League name…" />
-          </div>
-          <div className="search-cell">
-            <label htmlFor="ml-status">Status</label>
-            <select id="ml-status" name="status" defaultValue={status}>
-              <option value="">All statuses ({totalCount})</option>
-              {statuses.map((s) => (
-                <option key={s} value={s}>{pretty(s)} ({countBy.get(s) ?? 0})</option>
-              ))}
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action="/manage/leagues"
+        fields={[
+          { type: "search", id: "ml-q", name: "q", label: "Search by name", defaultValue: q, placeholder: "League name…" },
+          {
+            type: "select",
+            id: "ml-status",
+            name: "status",
+            label: "Status",
+            defaultValue: status,
+            options: [
+              { value: "", label: `All statuses (${totalCount})` },
+              ...statuses.map((s) => ({ value: s, label: `${pretty(s)} (${countBy.get(s) ?? 0})` })),
+            ],
+          },
+        ]}
+      />
 
       {leagues.length === 0 ? (
         <div className="card card-pad-lg">

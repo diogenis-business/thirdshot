@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CreditCard, Search, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, CreditCard, UserPlus, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, fmtDateTime, fmtTime, fullName, money, teamName } from "@/lib/format";
@@ -8,6 +8,7 @@ import { requireTournamentManager } from "@/lib/manage";
 import { activeWaiverForClub, signedUserIds } from "@/lib/waivers";
 import { Avatar, Badge, EmptyState, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { FilterBar } from "@/components/FilterBar";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
 import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
@@ -196,34 +197,33 @@ export default async function TournamentRegistrationsPage({
         </div>
       </div>
 
-      <div className="filter-panel">
-        <form method="get" action={`/manage/tournaments/${tournament.id}/registrations`} className="search-bar two">
-          <div className="search-cell">
-            <label htmlFor="reg-status">Entry status</label>
-            <select id="reg-status" name="status" defaultValue={statusFilter}>
-              <option value="">All entries ({rawRegs.length})</option>
-              <option value="CONFIRMED">Confirmed ({confirmed})</option>
-              <option value="PENDING_PAYMENT">Pending payment ({pending})</option>
-              <option value="WAITLISTED">Waitlisted ({waitlisted.length})</option>
-              <option value="CANCELLED">Cancelled ({cancelled})</option>
-            </select>
-          </div>
-          <div className="search-cell">
-            <label htmlFor="reg-division">Division</label>
-            <select id="reg-division" name="division" defaultValue={divisionFilter}>
-              <option value="">All divisions</option>
-              {tournament.divisions.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action={`/manage/tournaments/${tournament.id}/registrations`}
+        fields={[
+          {
+            type: "select",
+            id: "reg-status",
+            name: "status",
+            label: "Entry status",
+            defaultValue: statusFilter,
+            options: [
+              { value: "", label: `All entries (${rawRegs.length})` },
+              { value: "CONFIRMED", label: `Confirmed (${confirmed})` },
+              { value: "PENDING_PAYMENT", label: `Pending payment (${pending})` },
+              { value: "WAITLISTED", label: `Waitlisted (${waitlisted.length})` },
+              { value: "CANCELLED", label: `Cancelled (${cancelled})` },
+            ],
+          },
+          {
+            type: "select",
+            id: "reg-division",
+            name: "division",
+            label: "Division",
+            defaultValue: divisionFilter,
+            options: [{ value: "", label: "All divisions" }, ...tournament.divisions.map((d) => ({ value: d.id, label: d.name }))],
+          },
+        ]}
+      />
 
       {regs.length === 0 ? (
         <div className="card card-pad-lg">

@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Search, ShieldCheck, Users } from "lucide-react";
+import { ShieldCheck, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { fmtDate, fullName } from "@/lib/format";
 import { Avatar, Badge, EmptyState, Flash, PageHead, Pager, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { FilterBar } from "@/components/FilterBar";
 import { setUserAccessAction } from "@/app/actions/admin";
 
 export const metadata = { title: "Admin · Users" };
@@ -79,35 +80,36 @@ export default async function AdminUsersPage({
       />
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
-      <div className="filter-panel">
-        <form method="get" action="/admin/users" className="search-bar four" role="search">
-          <div className="search-cell">
-            <label htmlFor="au-q">Search</label>
-            <input id="au-q" name="q" type="search" defaultValue={q} placeholder="Name, username or email…" />
-          </div>
-          <div className="search-cell">
-            <label htmlFor="au-role">Role</label>
-            <select id="au-role" name="role" defaultValue={role}>
-              <option value="">All roles</option>
-              <option value="USER">Player</option>
-              <option value="PLATFORM_ADMIN">Platform admin</option>
-            </select>
-          </div>
-          <div className="search-cell">
-            <label htmlFor="au-status">Account status</label>
-            <select id="au-status" name="status" defaultValue={status}>
-              <option value="">All accounts</option>
-              <option value="active">Active</option>
-              <option value="inactive">Deactivated</option>
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action="/admin/users"
+        fields={[
+          { type: "search", id: "au-q", name: "q", label: "Search", defaultValue: q, placeholder: "Name, username or email…" },
+          {
+            type: "select",
+            id: "au-role",
+            name: "role",
+            label: "Role",
+            defaultValue: role,
+            options: [
+              { value: "", label: "All roles" },
+              { value: "USER", label: "Player" },
+              { value: "PLATFORM_ADMIN", label: "Platform admin" },
+            ],
+          },
+          {
+            type: "select",
+            id: "au-status",
+            name: "status",
+            label: "Account status",
+            defaultValue: status,
+            options: [
+              { value: "", label: "All accounts" },
+              { value: "active", label: "Active" },
+              { value: "inactive", label: "Deactivated" },
+            ],
+          },
+        ]}
+      />
 
       {users.length === 0 ? (
         <div className="card card-pad-lg">

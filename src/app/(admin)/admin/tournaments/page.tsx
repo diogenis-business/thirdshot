@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ExternalLink, Search, Settings, Star, Trophy } from "lucide-react";
+import { ExternalLink, Settings, Star, Trophy } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import { Badge, EmptyState, Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { FilterBar } from "@/components/FilterBar";
 import { setTournamentFeaturedAction } from "@/app/actions/admin";
 
 export const metadata = { title: "Admin · Tournaments" };
@@ -50,28 +51,23 @@ export default async function AdminTournamentsPage({
       />
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
-      <div className="filter-panel">
-        <form method="get" action="/admin/tournaments" className="search-bar two" role="search">
-          <div className="search-cell">
-            <label htmlFor="at-q">Search tournaments</label>
-            <input id="at-q" name="q" type="search" defaultValue={q} placeholder="Name, city or slug…" />
-          </div>
-          <div className="search-cell">
-            <label htmlFor="at-status">Status</label>
-            <select id="at-status" name="status" defaultValue={status}>
-              <option value="">All statuses</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>{s.replaceAll("_", " ").toLowerCase()}</option>
-              ))}
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action="/admin/tournaments"
+        fields={[
+          { type: "search", id: "at-q", name: "q", label: "Search tournaments", defaultValue: q, placeholder: "Name, city or slug…" },
+          {
+            type: "select",
+            id: "at-status",
+            name: "status",
+            label: "Status",
+            defaultValue: status,
+            options: [
+              { value: "", label: "All statuses" },
+              ...STATUSES.map((s) => ({ value: s, label: s.replaceAll("_", " ").toLowerCase() })),
+            ],
+          },
+        ]}
+      />
 
       {tournaments.length === 0 ? (
         <div className="card card-pad-lg">

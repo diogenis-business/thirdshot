@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, ExternalLink, MapPin, Search } from "lucide-react";
+import { Building2, ExternalLink, MapPin } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/auth";
@@ -7,6 +7,7 @@ import { CLUB_PLANS, type PlanKey } from "@/lib/constants";
 import { fmtDate, fullName } from "@/lib/format";
 import { Badge, ClubMark, EmptyState, Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
+import { FilterBar } from "@/components/FilterBar";
 import { setClubPublishedAction } from "@/app/actions/admin";
 
 export const metadata = { title: "Admin · Clubs" };
@@ -57,27 +58,24 @@ export default async function AdminClubsPage({
       />
       <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
-      <div className="filter-panel">
-        <form method="get" action="/admin/clubs" className="search-bar two" role="search">
-          <div className="search-cell">
-            <label htmlFor="ac-q">Search clubs</label>
-            <input id="ac-q" name="q" type="search" defaultValue={q} placeholder="Name, city, state or slug…" />
-          </div>
-          <div className="search-cell">
-            <label htmlFor="ac-vis">Directory visibility</label>
-            <select id="ac-vis" name="visibility" defaultValue={visibility}>
-              <option value="">All clubs ({totalCount})</option>
-              <option value="published">Published ({publishedCount})</option>
-              <option value="hidden">Hidden ({totalCount - publishedCount})</option>
-            </select>
-          </div>
-          <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
-            </button>
-          </div>
-        </form>
-      </div>
+      <FilterBar
+        action="/admin/clubs"
+        fields={[
+          { type: "search", id: "ac-q", name: "q", label: "Search clubs", defaultValue: q, placeholder: "Name, city, state or slug…" },
+          {
+            type: "select",
+            id: "ac-vis",
+            name: "visibility",
+            label: "Directory visibility",
+            defaultValue: visibility,
+            options: [
+              { value: "", label: `All clubs (${totalCount})` },
+              { value: "published", label: `Published (${publishedCount})` },
+              { value: "hidden", label: `Hidden (${totalCount - publishedCount})` },
+            ],
+          },
+        ]}
+      />
 
       {clubs.length === 0 ? (
         <div className="card card-pad-lg">
