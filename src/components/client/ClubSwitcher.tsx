@@ -24,7 +24,7 @@ export function ClubSwitcher({
         const active = club.slug === activeSlug;
         if (active) {
           return (
-            <span key={club.id} className="badge badge-neutral" style={{ background: "var(--forest)", color: "#fff", borderColor: "var(--forest)" }}>
+            <span key={club.id} className="club-switcher-pill is-active">
               {club.name}
             </span>
           );
@@ -39,7 +39,7 @@ export function ClubSwitcher({
           </form>
         );
       })}
-      <Link href="/manage/clubs" className="tiny muted" style={{ marginLeft: 4 }}>
+      <Link href="/manage/clubs" style={{ marginLeft: 4 }}>
         All clubs
       </Link>
     </div>
