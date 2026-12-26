@@ -20,6 +20,8 @@ export type StandingRow = {
   pointsFor: number;
   pointsAgainst: number;
   diff: number;
+  gamesWon: number;
+  gamesLost: number;
   winPct: number;
   form: Array<"W" | "L">;
 };
@@ -35,7 +37,7 @@ type TeamLike = {
 export function computeStandings(
   teams: TeamLike[],
   matches: StandingMatch[],
-  opts: { headToHead?: boolean } = {},
+  opts: { headToHead?: boolean; gamesFirst?: boolean } = {},
 ): StandingRow[] {
   const rows = new Map<string, StandingRow>();
   for (const team of teams) {
@@ -49,6 +51,8 @@ export function computeStandings(
       pointsFor: 0,
       pointsAgainst: 0,
       diff: 0,
+      gamesWon: 0,
+      gamesLost: 0,
       winPct: 0,
       form: [],
     });
@@ -79,6 +83,13 @@ export function computeStandings(
       a.pointsAgainst += g.teamBScore;
       b.pointsFor += g.teamBScore;
       b.pointsAgainst += g.teamAScore;
+      if (g.teamAScore > g.teamBScore) {
+        a.gamesWon += 1;
+        b.gamesLost += 1;
+      } else if (g.teamBScore > g.teamAScore) {
+        b.gamesWon += 1;
+        a.gamesLost += 1;
+      }
     }
     a.form.push(aWon ? "W" : "L");
     b.form.push(bWon ? "W" : "L");
@@ -95,6 +106,8 @@ export function computeStandings(
     if (b.wins !== a.wins) return b.wins - a.wins;
     const h2h = opts.headToHead ? headToHead(a.teamId, b.teamId, completed) : 0;
     if (h2h !== 0) return h2h;
+    // Team ties: after match wins and head-to-head, games won decides before point differential.
+    if (opts.gamesFirst && b.gamesWon !== a.gamesWon) return b.gamesWon - a.gamesWon;
     if (b.diff !== a.diff) return b.diff - a.diff;
     if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
     const seedA = teams.find((t) => t.id === a.teamId)?.seed;

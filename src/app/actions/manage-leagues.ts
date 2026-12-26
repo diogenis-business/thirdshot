@@ -224,11 +224,23 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
   const maxTeams = Number(formData.get("maxTeams") || 12);
   const finalsTeams = Number(formData.get("finalsTeams") || 0);
   const bronzeMatch = finalsTeams === 4 && formData.get("bronzeMatch") === "on";
+  const tieFormat = String(formData.get("tieFormat") || "STANDARD");
+  let tieGames = Number(formData.get("tieGames") || 0);
   if (name.length < 2) return fail("Division name must be at least 2 characters.");
   if (![1, 2, 3, 4].includes(teamSize)) return fail("Team size must be between 1 and 4 players.");
   if (!Number.isInteger(maxTeams) || maxTeams < 2 || maxTeams > 64) return fail("Maximum teams must be between 2 and 64.");
   if (![0, 2, 4].includes(finalsTeams)) return fail("Finals must be off, top 2 or top 4.");
   if (finalsTeams > maxTeams) return fail("Maximum teams must be at least the number of finals teams.");
+  if (!["STANDARD", "CUSTOM_TEAM", "MILP_V4"].includes(tieFormat)) return fail("Choose a valid match format.");
+  if (tieFormat === "CUSTOM_TEAM") {
+    if (![1, 3, 5, 7].includes(tieGames)) return fail("A custom team tie needs 1, 3, 5 or 7 games per tie.");
+    if (teamSize < 2) return fail("Team ties need at least 2 players per team (two players per side in each game).");
+  } else {
+    tieGames = 0;
+  }
+  if (tieFormat === "MILP_V4") {
+    if (teamSize !== 4) return fail("MiLP v4 needs 4-player teams. Set team size to 4 (two men and two women).");
+  }
 
   try {
     const league = await prisma.league.findUnique({ where: { id: leagueId } });
@@ -245,16 +257,19 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
       if (maxTeams < division._count.registrations) return fail(`There are already ${division._count.registrations} active entries, so max teams cannot go lower.`);
       if (division._count.matches > 0 && teamSize !== division.teamSize) return fail("A schedule already exists; reset it before changing team size.");
       if (division._count.teams > 0 && teamSize !== division.teamSize) return fail("Teams already exist in this division, so team size cannot change.");
+      if (division._count.matches > 0 && (tieFormat !== division.tieFormat || tieGames !== division.tieGames)) {
+        return fail("A schedule already exists; reset it before changing the match format.");
+      }
       const playoffBracket = await prisma.bracket.count({ where: { leagueDivisionId: divisionId, stage: "PLAYOFF" } });
       if (playoffBracket > 0 && (finalsTeams !== division.finalsTeams || bronzeMatch !== division.bronzeMatch)) {
         return fail("Playoff matches already exist. Reset the playoffs before changing finals settings.");
       }
-      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams, finalsTeams, bronzeMatch } });
+      await prisma.leagueDivision.update({ where: { id: divisionId }, data: { name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames } });
       bust();
       return ok("Division saved.");
     }
     const maxSort = await prisma.leagueDivision.aggregate({ where: { leagueId }, _max: { sortOrder: true } });
-    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
+    await prisma.leagueDivision.create({ data: { leagueId, name, description, teamSize, maxTeams, finalsTeams, bronzeMatch, tieFormat, tieGames, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 } });
     bust();
     return ok("Division added.");
   } catch (error) {

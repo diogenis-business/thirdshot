@@ -7,6 +7,7 @@ import { fullName, label as pretty, teamName } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch } from "@/lib/league-finals";
+import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
 import { Badge, EmptyState, Flash, InfoNote, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { LeagueTabs } from "@/components/app/ManageNav";
@@ -91,11 +92,13 @@ export default async function LeagueStandingsPage({
     const playoffMatches = allMatches
       .filter(isPlayoffMatch)
       .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
-    const rows = computeStandings(division.teams, divisionMatches, { headToHead: true });
+    const tie = isTieDivision(division);
+    const rows = computeStandings(division.teams, divisionMatches, { headToHead: true, gamesFirst: tie });
     const finals = computeEliminationResult(playoffMatches);
     const bronze = playoffMatches.find((m) => m.bracketType === "BRONZE");
     return {
       division,
+      tie,
       rows,
       matches: divisionMatches,
       playoffMatches,
@@ -180,13 +183,14 @@ export default async function LeagueStandingsPage({
         </div>
       ) : (
         <div className="stack-lg">
-          {divisions.map(({ division, rows, matches: divisionMatches, playoffMatches, finals, bronze, completed: done }) => (
+          {divisions.map(({ division, tie, rows, matches: divisionMatches, playoffMatches, finals, bronze, completed: done }) => (
             <section className="card card-pad" key={division.id}>
               <div className="row-between mb-2" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
                 <div>
                   <div className="row-wrap" style={{ gap: 7 }}>
                     <h2 style={{ fontSize: 23 }}>{division.name}</h2>
                     <Badge tone="outline">{division.teamSize === 1 ? "Singles" : `${division.teamSize}-player teams`}</Badge>
+                    {tie ? <Badge tone="outline">{tieFormatLabel(division)}</Badge> : null}
                     {finals.champion ? (
                       <Badge tone="lime">Champion: {teamName(finals.champion)}</Badge>
                     ) : rows.length > 0 && done > 0 ? (
@@ -231,6 +235,7 @@ export default async function LeagueStandingsPage({
                           <th className="num">Played</th>
                           <th className="num">W</th>
                           <th className="num">L</th>
+                          {tie ? <th className="num">Games</th> : null}
                           <th className="num">Win %</th>
                           <th className="num">Pts for</th>
                           <th className="num">Pts against</th>
@@ -246,6 +251,7 @@ export default async function LeagueStandingsPage({
                             <td className="num">{row.played}</td>
                             <td className="num">{row.wins}</td>
                             <td className="num">{row.losses}</td>
+                            {tie ? <td className="num">{row.gamesWon}–{row.gamesLost}</td> : null}
                             <td className="num">{row.played ? `${Math.round(row.winPct * 100)}%` : "—"}</td>
                             <td className="num">{row.pointsFor}</td>
                             <td className="num">{row.pointsAgainst}</td>
@@ -262,7 +268,11 @@ export default async function LeagueStandingsPage({
                       </tbody>
                     </table>
                   </div>
-                  <p className="tiny muted mt-2">Tiebreakers: wins, head-to-head among tied teams, point differential, points scored, seed, team name. Playoff matches do not count in the table.</p>
+                  <p className="tiny muted mt-2">
+                    {tie
+                      ? "Tiebreakers: wins, head-to-head among tied teams, games won, point differential, points scored, seed, team name. Playoff matches do not count in the table."
+                      : "Tiebreakers: wins, head-to-head among tied teams, point differential, points scored, seed, team name. Playoff matches do not count in the table."}
+                  </p>
                   {finals.champion ? (
                     <div className="mt-3">
                       <InfoNote tone="success">

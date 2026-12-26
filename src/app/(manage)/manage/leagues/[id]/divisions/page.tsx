@@ -11,10 +11,11 @@ import { LeagueTabs } from "@/components/app/ManageNav";
 import { deleteLeagueDivisionAction, saveLeagueDivisionAction } from "@/app/actions/manage-leagues";
 import { LEAGUE_FORMATS } from "@/lib/constants";
 import { LEAGUE_FINALS_OPTIONS, finalsSettingLabel } from "@/lib/league-finals";
+import { CUSTOM_TIE_GAME_OPTIONS, TIE_FORMATS, tieFormatLabel } from "@/lib/team-ties";
 
 export const metadata = { title: "League divisions" };
 
-type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number; finalsTeams: number; bronzeMatch: boolean };
+type DivisionValues = { id: string; name: string; description: string | null; teamSize: number; maxTeams: number; finalsTeams: number; bronzeMatch: boolean; tieFormat: string; tieGames: number };
 
 function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { leagueId: string; leagueFormat: string; division?: DivisionValues; submitLabel: string }) {
   const key = division?.id || "new";
@@ -70,6 +71,24 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
           <label className="label" htmlFor={`ld-max-${key}`}>Max teams</label>
           <input className="input" id={`ld-max-${key}`} name="maxTeams" type="number" required min={2} max={64} step={1} defaultValue={division?.maxTeams ?? 12} />
           <span className="hint">Entries over this limit join the waitlist.</span>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor={`ld-tieformat-${key}`}>Match format</label>
+          <select className="select" id={`ld-tieformat-${key}`} name="tieFormat" defaultValue={division?.tieFormat ?? "STANDARD"}>
+            {TIE_FORMATS.map((f) => (
+              <option key={f.value} value={f.value}>{f.label}</option>
+            ))}
+          </select>
+          <span className="hint">Standard: one match is a single game or best-of series. Custom team tie: several doubles games per team match. MiLP v4: 4-player teams (two men, two women) play women&apos;s doubles, men&apos;s doubles, two mixed doubles games, then a DreamBreaker at 2–2.</span>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor={`ld-tiegames-${key}`}>Games per tie (custom team tie)</label>
+          <select className="select" id={`ld-tiegames-${key}`} name="tieGames" defaultValue={String(division?.tieGames || 3)}>
+            {CUSTOM_TIE_GAME_OPTIONS.map((n) => (
+              <option key={n} value={n}>{n} game{n === 1 ? "" : "s"}</option>
+            ))}
+          </select>
+          <span className="hint">Used only for custom team ties. Each game is a doubles game between two players from each team. Custom ties use an odd number of games so one team wins more games.</span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`ld-desc-${key}`}>
@@ -147,7 +166,7 @@ export default async function LeagueDivisionsPage({
               <div>
                 <h3 style={{ fontSize: 22 }}>{d.name}</h3>
                 <div className="small muted mt-1">
-                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams · {finalsSettingLabel(d.finalsTeams, d.bronzeMatch)}{d.description ? ` · ${d.description}` : ""}
+                  {d.teamSize === 1 ? "Singles" : `${d.teamSize}-player teams`} · max {d.maxTeams} teams · {d.tieFormat !== "STANDARD" ? `${tieFormatLabel(d)} · ` : ""}{finalsSettingLabel(d.finalsTeams, d.bronzeMatch)}{d.description ? ` · ${d.description}` : ""}
                 </div>
               </div>
               <div className="row-wrap">

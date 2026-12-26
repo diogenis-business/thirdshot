@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { completeMatch, reopenMatch, startMatch, syncLeagueSessionStatus } from "@/lib/matches";
+import { isTieDivision, saveTieResult, tieGameTemplates, type TieGameInput } from "@/lib/team-ties";
 import { parseScoreGames } from "@/lib/score-input";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
@@ -141,6 +142,52 @@ export async function submitScoreAction(_prev: ActionState, formData: FormData):
     if (error instanceof AppError) return fail(error.message);
     console.error("submitScoreAction", error);
     return fail(error instanceof Error ? error.message : "Could not save the score.");
+  }
+}
+
+export async function saveTieResultAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const matchId = String(formData.get("matchId") || "");
+  try {
+    const match = await loadMatchForUser(matchId, user);
+    if (!match.leagueDivisionId) return fail("This match is not a league division match.");
+    const division = await prisma.leagueDivision.findUnique({ where: { id: match.leagueDivisionId } });
+    if (!division || !isTieDivision(division)) return fail("This match is not a team tie.");
+    const templates = tieGameTemplates(division);
+    const inputs: TieGameInput[] = [];
+    for (const t of templates) {
+      const n = t.gameNumber;
+      const readScore = (key: string): { ok: true; value: number | null } | { ok: false; error: string } => {
+        const raw = String(formData.get(key) ?? "").trim();
+        if (!raw) return { ok: true, value: null };
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < 0) return { ok: false, error: `${t.label}: enter whole numbers of zero or more.` };
+        return { ok: true, value };
+      };
+      const a = readScore(`g${n}_A`);
+      if (!a.ok) return fail(a.error);
+      const b = readScore(`g${n}_B`);
+      if (!b.ok) return fail(b.error);
+      inputs.push({
+        gameNumber: n,
+        teamAScore: a.value,
+        teamBScore: b.value,
+        teamAPlayer1Id: String(formData.get(`g${n}_a1`) || "") || null,
+        teamAPlayer2Id: String(formData.get(`g${n}_a2`) || "") || null,
+        teamBPlayer1Id: String(formData.get(`g${n}_b1`) || "") || null,
+        teamBPlayer2Id: String(formData.get(`g${n}_b2`) || "") || null,
+      });
+    }
+    const result = await saveTieResult(matchId, inputs, { enteredBy: { userId: user.id, source: "STAFF" } });
+    await syncLeagueSessionStatus(match.leagueSessionId);
+    bust();
+    if (!result.completed) return ok("Lineups saved. The tie is still open. Enter scores when the games finish.");
+    return ok(`${result.winnerName} wins the tie ${result.aWins}–${result.bWins}${result.decidedByDreamBreaker ? " after the DreamBreaker" : ""}. Result saved and advancement applied.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("saveTieResultAction", error);
+    return fail(error instanceof Error ? error.message : "Could not save the tie.");
   }
 }
 

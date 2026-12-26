@@ -18,6 +18,7 @@ import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty,
 import { activePriceTier } from "@/lib/pricing";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
+import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
@@ -114,10 +115,11 @@ export default async function LeagueDetailPage({
     const playoffMatches = allMatches
       .filter(isPlayoffMatch)
       .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
-    const standings = computeStandings(division.teams, regularMatches, { headToHead: true });
+    const tie = isTieDivision(division);
+    const standings = computeStandings(division.teams, regularMatches, { headToHead: true, gamesFirst: tie });
     const finals = computeEliminationResult(playoffMatches);
     const bronze = playoffMatches.find((m) => m.bracketType === "BRONZE");
-    return { division, regularMatches, playoffMatches, standings, finals, bronze };
+    return { division, tie, regularMatches, playoffMatches, standings, finals, bronze };
   });
   const unscheduledMatches = league.matches.filter((m) => !m.leagueSessionId && !isPlayoffMatch(m));
   const playoffDivisions = divisionSummaries.filter((s) => s.playoffMatches.length > 0);
@@ -253,6 +255,9 @@ export default async function LeagueDetailPage({
                     {league.pointsCap ? `, cap ${league.pointsCap}` : ""}.
                   </p>
                   <p>Standings are calculated automatically from completed match results: match wins first, then point differential, then points scored.</p>
+                  {league.divisions.some(isTieDivision) ? (
+                    <p>Divisions set to a custom team tie or MiLP v4 play ties of several games. Their table counts match wins first, then head-to-head, games won, point differential and points scored.</p>
+                  ) : null}
                 </div>
               </div>
               <div>
@@ -267,6 +272,7 @@ export default async function LeagueDetailPage({
                             <Users /> {d.teamSize === 1 ? "Singles" : `${d.teamSize} players per team`}
                           </span>
                           <span>{d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}</span>
+                          {isTieDivision(d) ? <span>{tieFormatLabel(d)}</span> : null}
                           {d.description ? <span>{d.description}</span> : null}
                         </div>
                       </div>
@@ -571,7 +577,7 @@ export default async function LeagueDetailPage({
 
         {tab === "standings" ? (
           <div className="stack-lg">
-            {divisionSummaries.map(({ division, standings, finals, bronze, playoffMatches }) => {
+            {divisionSummaries.map(({ division, tie, standings, finals, bronze, playoffMatches }) => {
               return (
                 <div key={division.id}>
                   <div className="row-between mb-2" style={{ flexWrap: "wrap" }}>
@@ -616,6 +622,7 @@ export default async function LeagueDetailPage({
                           <th className="num">Played</th>
                           <th className="num">Wins</th>
                           <th className="num">Losses</th>
+                          {tie ? <th className="num">Games</th> : null}
                           <th className="num">Points for</th>
                           <th className="num">Points against</th>
                           <th className="num">Diff</th>
@@ -635,6 +642,7 @@ export default async function LeagueDetailPage({
                             <td className="num">{row.played}</td>
                             <td className="num"><strong>{row.wins}</strong></td>
                             <td className="num">{row.losses}</td>
+                            {tie ? <td className="num">{row.gamesWon}–{row.gamesLost}</td> : null}
                             <td className="num">{row.pointsFor}</td>
                             <td className="num">{row.pointsAgainst}</td>
                             <td className="num">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
@@ -652,7 +660,11 @@ export default async function LeagueDetailPage({
                 </div>
               );
             })}
-            <p className="small muted">Table order: match wins, head-to-head, point differential, points scored. Playoff matches do not count in the table.</p>
+            <p className="small muted">
+              {league.divisions.some(isTieDivision)
+                ? "Table order: match wins, head-to-head, games won, point differential, points scored. Playoff matches do not count in the table."
+                : "Table order: match wins, head-to-head, point differential, points scored. Playoff matches do not count in the table."}
+            </p>
           </div>
         ) : null}
 

@@ -10,7 +10,9 @@ import { ActionForm } from "@/components/client/ActionForm";
 import DateField from "@/components/client/DateField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { ScoreForm } from "@/components/client/ScoreForm";
-import { deleteScheduledMatchAction, reopenMatchAction, saveMatchScheduleAction, startMatchAction, submitScoreAction } from "@/app/actions/manage-matches";
+import { TieScoreForm } from "@/components/client/TieScoreForm";
+import { deleteScheduledMatchAction, reopenMatchAction, saveMatchScheduleAction, saveTieResultAction, startMatchAction, submitScoreAction } from "@/app/actions/manage-matches";
+import { ensureTieGames, isTieDivision } from "@/lib/team-ties";
 
 export const metadata = { title: "Manage match" };
 
@@ -37,8 +39,8 @@ export default async function ManageMatchPage({
       games: { orderBy: { gameNumber: "asc" } },
       nextMatch: { select: { id: true, round: true, matchNumber: true, bracketType: true } },
       loserNextMatch: { select: { id: true, round: true, matchNumber: true, bracketType: true } },
-      teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } } } },
-      teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } } } },
+      teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { gender: true } } } } } } } },
+      teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { gender: true } } } } } } } },
     },
   });
   if (!match) notFound();
@@ -51,6 +53,17 @@ export default async function ManageMatchPage({
     throw error;
   }
 
+  const tieDivision = match.leagueDivision && isTieDivision(match.leagueDivision) ? match.leagueDivision : null;
+  if (tieDivision) await ensureTieGames(match.id);
+  const tieGames = tieDivision
+    ? await prisma.tieGame.findMany({ where: { matchId: match.id }, orderBy: { gameNumber: "asc" } })
+    : [];
+  const rosterA = (match.teamA?.members ?? []).map((m) => ({ id: m.userId, name: `${m.user.firstName} ${m.user.lastName}`.trim(), gender: m.user.profile?.gender ?? null }));
+  const rosterB = (match.teamB?.members ?? []).map((m) => ({ id: m.userId, name: `${m.user.firstName} ${m.user.lastName}`.trim(), gender: m.user.profile?.gender ?? null }));
+  const nameA = new Map(rosterA.map((p) => [p.id, p.name]));
+  const nameB = new Map(rosterB.map((p) => [p.id, p.name]));
+  const pairName = (names: Map<string, string>, p1: string | null, p2: string | null) =>
+    [p1, p2].map((id) => (id ? names.get(id) ?? "Unknown" : "TBD")).join(" & ");
   const isTournament = !!match.tournament;
   const event = match.tournament || match.league;
   const club = match.tournament?.club || match.league?.club;
@@ -166,6 +179,33 @@ export default async function ManageMatchPage({
                     {match.nextMatch ? `The winner advanced to Match #${match.nextMatch.matchNumber} (Round ${match.nextMatch.round}).` : "This was the final match on the winner path."}
                   </span>
                 </div>
+                {tieDivision ? (
+                  <div className="stack-sm mt-3">
+                    {tieGames.map((g) => (
+                      <div
+                        key={g.id}
+                        className="row-between"
+                        style={{ padding: "9px 12px", borderRadius: 11, background: "var(--surface-2)", border: "1px solid var(--line)", gap: 8, flexWrap: "wrap" }}
+                      >
+                        <span className="small">
+                          <strong>{g.label}</strong>
+                          {g.kind === "DOUBLES" ? (
+                            <span className="muted"> · {pairName(nameA, g.teamAPlayer1Id, g.teamAPlayer2Id)} vs {pairName(nameB, g.teamBPlayer1Id, g.teamBPlayer2Id)}</span>
+                          ) : (
+                            <span className="muted"> · singles relay</span>
+                          )}
+                        </span>
+                        {g.status === "SKIPPED" ? (
+                          <Badge tone="neutral">Not needed</Badge>
+                        ) : g.teamAScore != null && g.teamBScore != null ? (
+                          <strong>{g.teamAScore}–{g.teamBScore}</strong>
+                        ) : (
+                          <Badge tone="neutral">No score</Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 {scoringOpen ? (
                   <ActionForm
                     action={reopenMatchAction}
@@ -201,18 +241,46 @@ export default async function ManageMatchPage({
                   </div>
                 ) : null}
                 {scoringOpen ? (
-                  <ScoreForm
-                    action={submitScoreAction}
-                    matchId={match.id}
-                    teamAName={teamA}
-                    teamBName={teamB}
-                    bestOf={rules.bestOf}
-                    gamesTo={rules.gamesTo}
-                    winBy={rules.winBy}
-                    pointsCap={rules.pointsCap}
-                    initialGames={match.games.map((g) => ({ teamAScore: g.teamAScore, teamBScore: g.teamBScore }))}
-                    submitLabel={match.status === "IN_PROGRESS" ? "Save final score & advance" : "Save final score"}
-                  />
+                  tieDivision ? (
+                    <TieScoreForm
+                      action={saveTieResultAction}
+                      matchId={match.id}
+                      teamAName={teamA}
+                      teamBName={teamB}
+                      rosterA={rosterA}
+                      rosterB={rosterB}
+                      games={tieGames.map((g) => ({
+                        id: g.id,
+                        gameNumber: g.gameNumber,
+                        label: g.label,
+                        kind: g.kind,
+                        teamAPlayer1Id: g.teamAPlayer1Id,
+                        teamAPlayer2Id: g.teamAPlayer2Id,
+                        teamBPlayer1Id: g.teamBPlayer1Id,
+                        teamBPlayer2Id: g.teamBPlayer2Id,
+                        teamAScore: g.teamAScore,
+                        teamBScore: g.teamBScore,
+                        status: g.status,
+                      }))}
+                      tieFormat={tieDivision.tieFormat}
+                      gamesTo={match.league?.gamesTo ?? 11}
+                      winBy={match.league?.winBy ?? 2}
+                      pointsCap={match.league?.pointsCap ?? null}
+                    />
+                  ) : (
+                    <ScoreForm
+                      action={submitScoreAction}
+                      matchId={match.id}
+                      teamAName={teamA}
+                      teamBName={teamB}
+                      bestOf={rules.bestOf}
+                      gamesTo={rules.gamesTo}
+                      winBy={rules.winBy}
+                      pointsCap={rules.pointsCap}
+                      initialGames={match.games.map((g) => ({ teamAScore: g.teamAScore, teamBScore: g.teamBScore }))}
+                      submitLabel={match.status === "IN_PROGRESS" ? "Save final score & advance" : "Save final score"}
+                    />
+                  )
                 ) : (
                   <InfoNote tone="warning">
                     This event is {pretty(eventStatus).toLowerCase()} and is not open for scoring. Change its status on the{" "}

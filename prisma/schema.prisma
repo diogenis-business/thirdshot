@@ -472,6 +472,8 @@ model LeagueDivision {
   maxTeams    Int      @default(12)
   finalsTeams Int      @default(0) // 0 = no finals | 2 = top 2 final | 4 = top 4 semifinals and final
   bronzeMatch Boolean  @default(false) // Top 4 only: losers of the semifinals play a bronze match
+  tieFormat   String   @default("STANDARD") // STANDARD | CUSTOM_TEAM | MILP_V4
+  tieGames    Int      @default(0) // CUSTOM_TEAM: games per tie (1, 3, 5 or 7)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
 
@@ -571,6 +573,7 @@ model Match {
   loserNextMatch Match?          @relation("LoserToNext", fields: [loserNextMatchId], references: [id], onDelete: SetNull)
   loserPreviousMatches Match[]   @relation("LoserToNext")
   games          MatchGame[]
+  tieGames       TieGame[]
 
   @@index([tournamentId])
   @@index([leagueId])
@@ -590,6 +593,30 @@ model MatchGame {
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
   @@unique([matchId, gameNumber])
+}
+
+/// One game inside a team tie (custom team tie or MiLP v4). The match row is the tie.
+/// Player ids are users on the team roster. The DreamBreaker has no doubles lineup.
+model TieGame {
+  id             String   @id @default(cuid())
+  matchId        String
+  gameNumber     Int
+  label          String
+  kind           String   @default("DOUBLES") // DOUBLES | DREAMBREAKER
+  teamAPlayer1Id String?
+  teamAPlayer2Id String?
+  teamBPlayer1Id String?
+  teamBPlayer2Id String?
+  teamAScore     Int?
+  teamBScore     Int?
+  status         String   @default("SCHEDULED") // SCHEDULED | COMPLETED | SKIPPED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, gameNumber])
+  @@index([matchId])
 }
 
 model Payment {

@@ -14,6 +14,7 @@ import { ScheduleMatchRow } from "@/components/app/ScheduleMatchRow";
 import { createLeagueMatchAction } from "@/app/actions/manage-matches";
 import { generateLeaguePlayoffsAction, generateLeagueScheduleAction, resetLeaguePlayoffsAction, resetLeagueScheduleAction } from "@/app/actions/manage-draws";
 import { finalsSettingLabel, isPlayoffMatch } from "@/lib/league-finals";
+import { tieFormatLabel } from "@/lib/team-ties";
 
 export const metadata = { title: "League schedule" };
 
@@ -142,7 +143,7 @@ export default async function LeagueSchedulePage({
                     <span className="eyebrow">Division schedule</span>
                     <h2 style={{ fontSize: 24, marginTop: 3 }}>{division.name}</h2>
                     <p className="small muted mt-1">
-                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {regularMatches.length} match{regularMatches.length === 1 ? "" : "es"} · {doneCount} completed{playoffMatches.length > 0 ? ` · ${playoffMatches.length} finals match${playoffMatches.length === 1 ? "" : "es"}` : ""} · {leagueFormatLabel(league.format, division.teamSize)} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
+                      {eligibleTeams.length} complete team{eligibleTeams.length === 1 ? "" : "s"} · {regularMatches.length} match{regularMatches.length === 1 ? "" : "es"} · {doneCount} completed{playoffMatches.length > 0 ? ` · ${playoffMatches.length} finals match${playoffMatches.length === 1 ? "" : "es"}` : ""} · {leagueFormatLabel(league.format, division.teamSize)}{division.tieFormat !== "STANDARD" ? ` · ${tieFormatLabel(division)}` : ""} · {sessions.length} session{sessions.length === 1 ? "" : "s"}
                       {incompleteCount > 0 ? ` · ${incompleteCount} incomplete team${incompleteCount === 1 ? "" : "s"} will be left out` : ""}
                     </p>
                   </div>

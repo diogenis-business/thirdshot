@@ -12,6 +12,7 @@ import {
 import { computeStandings } from "./standings";
 import { addDays } from "./format";
 import { propagateTournamentDivision } from "./matches";
+import { isTieDivision } from "./team-ties";
 
 type Tx = Prisma.TransactionClient;
 
@@ -363,7 +364,7 @@ export async function generateLeaguePlayoffs(
     where: { leagueDivisionId: divisionId, bracketType: "ROUND_ROBIN" },
     include: { games: true },
   });
-  const standings = computeStandings(eligible, regularMatches, { headToHead: true });
+  const standings = computeStandings(eligible, regularMatches, { headToHead: true, gamesFirst: isTieDivision(division) });
   const top = standings.slice(0, finalsTeams);
   if (top.length < finalsTeams) {
     throw new Error(`At least ${finalsTeams} complete teams are needed for these finals. This division has ${top.length}.`);

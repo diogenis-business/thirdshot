@@ -208,7 +208,7 @@ export async function startMatch(matchId: string) {
 export async function reopenMatch(matchId: string): Promise<void> {
   const match = await prisma.match.findUnique({
     where: { id: matchId },
-    include: { tournament: true, league: true },
+    include: { tournament: true, league: true, tieGames: { select: { id: true } } },
   });
   if (!match) throw new Error("Match not found.");
   if (match.status !== "COMPLETED") throw new Error("Only completed matches can be reopened.");
@@ -244,6 +244,10 @@ export async function reopenMatch(matchId: string): Promise<void> {
       data: { status: "SCHEDULED", winnerTeamId: null, completedAt: null, scoreSource: null, scoreEnteredById: null },
     });
     await tx.matchGame.deleteMany({ where: { matchId } });
+    // Team ties keep their lineups but clear the game scores so the tie can be scored again.
+    if (match.tieGames.length > 0) {
+      await tx.tieGame.updateMany({ where: { matchId }, data: { teamAScore: null, teamBScore: null, status: "SCHEDULED" } });
+    }
 
     if (match.nextMatchId) {
       const target = await tx.match.findUnique({ where: { id: match.nextMatchId } });
