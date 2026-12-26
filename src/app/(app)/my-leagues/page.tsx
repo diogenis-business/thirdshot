@@ -6,10 +6,12 @@ import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { signatureKeys, waiverKey, waiverSignHref } from "@/lib/waivers";
 import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
+import { rosterPlayers, substituteMembers } from "@/lib/roster";
 
 const NOTICES: Record<string, string> = {
   registered: "You're registered. Your team entry is ready for the season.",
   waitlisted: "That division is full, so your team joined the waitlist. No payment is due unless a spot opens.",
+  applied: "Application received. The commissioner will review your team.",
   waiver: "Waiver signed. Thanks — your team entry is complete.",
 };
 
@@ -26,22 +28,25 @@ export default async function MyLeaguesPage({
     include: {
       league: { include: { club: { select: { name: true, waiver: { select: { id: true, isActive: true, currentVersion: true } } } }, _count: { select: { sessions: true } } } },
       division: true,
-      team: { include: { members: { include: { user: true } } } },
+      team: { include: { club: { select: { name: true, slug: true } }, members: { include: { user: true, club: { select: { name: true } } } } } },
       payment: true,
     },
   });
   const signedKeys = await signatureKeys(user.id, "LEAGUE", regs.map((r) => r.leagueId));
   const now = new Date();
-  const active = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate >= now);
-  const past = regs.filter((r) => r.status !== "CANCELLED" && r.league.endDate < now);
-  const cancelled = regs.filter((r) => r.status === "CANCELLED");
+  const closedStatuses = ["CANCELLED", "DECLINED"];
+  const active = regs.filter((r) => !closedStatuses.includes(r.status) && r.league.endDate >= now);
+  const past = regs.filter((r) => !closedStatuses.includes(r.status) && r.league.endDate < now);
+  const cancelled = regs.filter((r) => closedStatuses.includes(r.status));
 
   function LeagueEntry({ reg, dim }: { reg: (typeof regs)[number]; dim?: boolean }) {
     const pending = reg.status === "PENDING_PAYMENT" && reg.payment?.status === "PENDING";
     const waiver = reg.league.club.waiver;
     const waiverNeeded = reg.league.waiverRequired && !!waiver && waiver.isActive && waiver.currentVersion > 0;
     const waiverSigned = !waiverNeeded || (!!waiver && signedKeys.has(waiverKey(waiver.id, waiver.currentVersion, reg.leagueId)));
-    const duplicateRegIds = regs.filter((r) => r.divisionId === reg.divisionId && r.status !== "CANCELLED" && r.id !== reg.id).map((r) => r.id);
+    const duplicateRegIds = regs.filter((r) => r.divisionId === reg.divisionId && !["CANCELLED", "DECLINED"].includes(r.status) && r.id !== reg.id).map((r) => r.id);
+    const rosterPlayersList = rosterPlayers(reg.team.members);
+    const subsList = substituteMembers(reg.team.members);
     return (
       <div className="card card-pad" style={{ opacity: dim ? 0.72 : 1 }}>
         <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
@@ -78,6 +83,11 @@ export default async function MyLeaguesPage({
             <Link href={`/leagues/${reg.league.slug}?tab=standings`} className="btn btn-outline btn-sm">
               <ListOrdered size={14} /> Standings
             </Link>
+            {reg.league.format === "INTER_CLUB" && reg.team.club ? (
+              <Link href={`/leagues/${reg.league.slug}/clubs/${reg.team.club.slug}`} className="btn btn-outline btn-sm">
+                Club dashboard
+              </Link>
+            ) : null}
           </div>
         </div>
         <div className="divider" />
@@ -86,16 +96,23 @@ export default async function MyLeaguesPage({
             <Users size={14} style={{ color: "var(--muted)" }} />
             <span className="small">
               <strong>{teamName(reg.team)}</strong>{" "}
-              {reg.team.members.length > 0 ? `· ${reg.team.members.map((m) => (m.userId === user.id ? `${fullName(m.user)} (you)` : fullName(m.user))).join(" & ")}` : ""}
+              {reg.team.club ? <span className="muted">· {reg.team.club.name} </span> : null}
+              {rosterPlayersList.length > 0 ? `· ${rosterPlayersList.map((m) => (m.userId === user.id ? `${fullName(m.user)} (you)` : fullName(m.user))).join(" & ")}` : ""}
+              {subsList.length > 0 ? ` · Subs: ${subsList.map((m) => fullName(m.user)).join(", ")}` : ""}
             </span>
           </div>
-          {reg.division.teamSize > 1 && reg.team.members.length < reg.division.teamSize ? (
+          {reg.division.teamSize > 1 && rosterPlayersList.length < reg.division.teamSize && !["APPLIED", "DECLINED"].includes(reg.status) ? (
             <span className="badge badge-amber">
-              {reg.division.teamSize - reg.team.members.length} roster spot{reg.division.teamSize - reg.team.members.length === 1 ? "" : "s"} to fill — organizer adds players
+              {reg.division.teamSize - rosterPlayersList.length} roster spot{reg.division.teamSize - rosterPlayersList.length === 1 ? "" : "s"} to fill — organizer adds players
             </span>
           ) : null}
           {duplicateRegIds.length > 0 ? <span className="badge badge-neutral">Also on another team in this division</span> : null}
         </div>
+        {reg.status === "APPLIED" ? (
+          <p className="tiny muted mt-2">
+            Waiting for the commissioner to review this application{reg.team.club ? ` (home club: ${reg.team.club.name})` : ""}. You get a notice when your team is approved or declined.
+          </p>
+        ) : null}
         {pending && reg.payment ? (
           <div className="alert alert-warning mt-3" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <span className="row" style={{ gap: 8 }}>
@@ -198,7 +215,7 @@ export default async function MyLeaguesPage({
           {cancelled.length > 0 ? (
             <section>
               <div className="section-head" style={{ marginBottom: 12 }}>
-                <h2 style={{ fontSize: 22 }}>Cancelled entries <span className="badge badge-neutral">{cancelled.length}</span></h2>
+                <h2 style={{ fontSize: 22 }}>Cancelled &amp; declined entries <span className="badge badge-neutral">{cancelled.length}</span></h2>
               </div>
               <div className="stack">
                 {cancelled.map((reg) => (

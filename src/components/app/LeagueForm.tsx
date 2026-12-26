@@ -38,7 +38,7 @@ export function LeagueForm({
   };
 }) {
   const now = new Date();
-  // Older leagues may store ROUND_ROBIN or INTER_CLUB. Show the live format that matches what they run.
+  // Older leagues may store ROUND_ROBIN. Show the live format that matches what they run.
   const formatDefault = league
     ? LEAGUE_FORMATS.some((f) => f.value === league.format)
       ? league.format
@@ -80,7 +80,7 @@ export function LeagueForm({
               <option key={f.value} value={f.value}>{f.label}</option>
             ))}
           </select>
-          <span className="hint">Both formats play a round-robin season. Rotating doubles, King of the Hill, custom doubles and team leagues are planned for later.</span>
+          <span className="hint">All formats play a round-robin season. Inter-club leagues: teams apply with their home club, the commissioner (the organizer who creates the league) approves entries, each club gets its own dashboard, and substitutes can come from other clubs. Rotating doubles, King of the Hill and custom doubles are planned for later.</span>
         </div>
         <div className="field">
           <label className="label" htmlFor="l-gender">Eligibility</label>

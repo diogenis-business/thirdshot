@@ -150,7 +150,8 @@ export function label(value?: string | null) {
 
 export function leagueFormatLabel(format: string, teamSize?: number | null) {
   if (format === "SINGLES") return "Singles league";
-  if (format === "ROUND_ROBIN" || format === "INTER_CLUB") return teamSize === 1 ? "Singles league" : "Fixed-team league";
+  if (format === "INTER_CLUB") return "Inter-club league";
+  if (format === "ROUND_ROBIN") return teamSize === 1 ? "Singles league" : "Fixed-team league";
   return "Fixed-team league";
 }
 
@@ -233,7 +234,10 @@ export function toneForStatus(status?: string | null): "green" | "lime" | "amber
     case "PENDING_PAYMENT":
     case "WAITLISTED":
       return "amber";
+    case "APPLIED":
+      return "blue";
     case "CANCELLED":
+    case "DECLINED":
     case "FAILED":
     case "PAST_DUE":
     case "MAINTENANCE":

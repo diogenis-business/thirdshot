@@ -15,6 +15,7 @@ import { createLeagueMatchAction } from "@/app/actions/manage-matches";
 import { generateLeaguePlayoffsAction, generateLeagueScheduleAction, resetLeaguePlayoffsAction, resetLeagueScheduleAction } from "@/app/actions/manage-draws";
 import { finalsSettingLabel, isPlayoffMatch } from "@/lib/league-finals";
 import { tieFormatLabel } from "@/lib/team-ties";
+import { rosterPlayers } from "@/lib/roster";
 
 export const metadata = { title: "League schedule" };
 
@@ -126,7 +127,7 @@ export default async function LeagueSchedulePage({
       ) : (
         <div className="stack-lg">
           {grouped.map(({ division, matches: divisionMatches }) => {
-            const eligibleTeams = division.teams.filter((t) => t.members.length >= division.teamSize);
+            const eligibleTeams = division.teams.filter((t) => rosterPlayers(t.members).length >= division.teamSize);
             const playoffMatches = divisionMatches
               .filter(isPlayoffMatch)
               .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);

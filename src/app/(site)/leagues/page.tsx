@@ -64,6 +64,8 @@ export default async function LeaguesPage({
         { format: { in: [...LEGACY_LEAGUE_FORMATS] }, divisions: { some: { teamSize: { gt: 1 } } } },
       ],
     });
+  } else if (format === "INTER_CLUB") {
+    and.push({ format: "INTER_CLUB" });
   } else if (format === "SINGLES") {
     and.push({
       OR: [

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { closeStripeCheckout, fulfillPayment, refundPayment } from "@/lib/payments";
+import { closeStripeCheckout, createPendingPayment, fulfillPayment, refundPayment } from "@/lib/payments";
 import {
   planTeamRemoval,
   promoteNextLeagueWaitlist,
@@ -17,7 +17,9 @@ import {
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { money } from "@/lib/format";
-import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
+import { buildQuote, refundCentsFor, refundRuleAt } from "@/lib/pricing";
+import { rulesAcceptanceText } from "@/lib/policies";
+import { refundPolicySnapshotText } from "@/lib/refunds";
 import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
 
 function bust() {
@@ -425,6 +427,118 @@ export async function promoteLeagueWaitlistAction(_prev: ActionState, formData: 
     if (error instanceof AppError) return fail(error.message);
     console.error("promoteLeagueWaitlistAction", error);
     return fail("Could not promote a waitlisted team.");
+  }
+}
+
+/**
+ * Inter-club league application: approve a team entered with its home club. If the league has a
+ * team fee, the captain gets a checkout link and the spot is held as pending payment; otherwise
+ * the entry is confirmed at once. A full division blocks approval.
+ */
+export async function approveLeagueApplicationAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const regId = String(formData.get("regId") || "");
+  try {
+    const reg = await prisma.leagueRegistration.findUnique({
+      where: { id: regId },
+      include: { league: { include: { priceTiers: { orderBy: { endsAt: "asc" } } } }, division: true, team: { include: { club: { select: { name: true } } } }, user: true },
+    });
+    if (!reg) return fail("Application not found.");
+    await assertCanManageLeague(user, reg.league);
+    if (reg.league.format !== "INTER_CLUB") return fail("Only inter-club league applications need approval.");
+    if (reg.status !== "APPLIED") return fail("This application is not waiting for review.");
+    const active = await prisma.leagueRegistration.count({
+      where: { divisionId: reg.divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] }, id: { not: reg.id } },
+    });
+    if (active >= reg.division.maxTeams) return fail("The division is full. Raise the maximum teams or decline the application first.");
+
+    const teamLabel = reg.team.name || `${reg.user.firstName} ${reg.user.lastName}`;
+    const quote = buildQuote({
+      regularBaseFeeCents: reg.league.feeCents,
+      passFees: reg.league.passFees,
+      tiers: reg.league.priceTiers,
+    });
+    if (quote.totalCents > 0) {
+      const payment = await createPendingPayment({
+        userId: reg.userId,
+        purpose: "LEAGUE_REGISTRATION",
+        description: `${reg.league.name} · ${reg.division.name}`,
+        amountCents: quote.totalCents,
+        subtotalCents: quote.subtotalCents,
+        processingFeeCents: quote.processingFeeCents,
+        passFees: quote.passFees,
+        policyText: rulesAcceptanceText("league", reg.league.name),
+        policyAcceptedAt: new Date(),
+        refundPolicyText: refundPolicySnapshotText(reg.league.priceTiers),
+        leagueRegistrationId: reg.id,
+      });
+      await prisma.$transaction([
+        prisma.leagueRegistration.update({ where: { id: reg.id }, data: { status: "PENDING_PAYMENT", notes: reg.notes } }),
+        prisma.team.update({ where: { id: reg.teamId }, data: { status: "ACTIVE" } }),
+        prisma.notification.create({
+          data: {
+            userId: reg.userId, type: "REGISTRATION", title: "Application approved",
+            body: `Your team ${teamLabel} was approved for ${reg.league.name} · ${reg.division.name}. Complete payment to lock in your place.`,
+            link: `/checkout/${payment.id}`,
+          },
+        }),
+      ]);
+      bust();
+      return ok(`${teamLabel} approved. The captain was sent a checkout link for ${money(quote.totalCents)}.`);
+    }
+    await prisma.$transaction([
+      prisma.leagueRegistration.update({ where: { id: reg.id }, data: { status: "CONFIRMED", notes: reg.notes } }),
+      prisma.team.update({ where: { id: reg.teamId }, data: { status: "ACTIVE" } }),
+      prisma.notification.create({
+        data: {
+          userId: reg.userId, type: "REGISTRATION", title: "Application approved",
+          body: `Your team ${teamLabel} is confirmed for ${reg.league.name} · ${reg.division.name}.`,
+          link: "/my-leagues",
+        },
+      }),
+    ]);
+    bust();
+    return ok(`${teamLabel} approved and confirmed. The captain was notified.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("approveLeagueApplicationAction", error);
+    return fail("Could not approve that application.");
+  }
+}
+
+/** Inter-club league application: decline a team. The captain is notified; no payment is involved. */
+export async function declineLeagueApplicationAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const regId = String(formData.get("regId") || "");
+  try {
+    const reg = await prisma.leagueRegistration.findUnique({
+      where: { id: regId },
+      include: { league: true, division: true, team: true, user: true },
+    });
+    if (!reg) return fail("Application not found.");
+    await assertCanManageLeague(user, reg.league);
+    if (reg.league.format !== "INTER_CLUB") return fail("Only inter-club league applications can be declined.");
+    if (reg.status !== "APPLIED") return fail("This application is not waiting for review.");
+    const teamLabel = reg.team.name || `${reg.user.firstName} ${reg.user.lastName}`;
+    await prisma.$transaction([
+      prisma.leagueRegistration.update({ where: { id: reg.id }, data: { status: "DECLINED" } }),
+      prisma.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }),
+      prisma.notification.create({
+        data: {
+          userId: reg.userId, type: "REGISTRATION", title: "Application declined",
+          body: `Your application for ${teamLabel} in ${reg.league.name} · ${reg.division.name} was declined by the commissioner.`,
+          link: "/my-leagues",
+        },
+      }),
+    ]);
+    bust();
+    return ok(`${teamLabel}'s application was declined. The captain was notified.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("declineLeagueApplicationAction", error);
+    return fail("Could not decline that application.");
   }
 }
 

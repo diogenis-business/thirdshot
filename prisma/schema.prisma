@@ -30,6 +30,7 @@ model User {
   clubMemberships       ClubMembership[]
   ownedClubs            Club[]                @relation("ClubOwner")
   directedTournaments   Tournament[]          @relation("TournamentDirector")
+  commissionedLeagues   League[]              @relation("LeagueCommissioner")
   tournamentRegs        TournamentRegistration[]
   leagueRegs            LeagueRegistration[]
   eventRegs             ClubEventRegistration[]
@@ -108,6 +109,8 @@ model Club {
 
   owner         User             @relation("ClubOwner", fields: [ownerId], references: [id])
   memberships   ClubMembership[]
+  teams         Team[]           @relation("TeamClub")
+  substituteMembers TeamMember[] @relation("TeamMemberClub")
   courts        Court[]
   events        ClubEvent[]
   tournaments   Tournament[]
@@ -296,12 +299,14 @@ model Team {
   status               String   @default("ACTIVE") // ACTIVE | WITHDRAWN | DISQUALIFIED
   tournamentDivisionId String?
   leagueDivisionId     String?
+  clubId               String? // Home club for inter-club league teams
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   captain            User?                @relation("TeamCaptain", fields: [captainId], references: [id], onDelete: SetNull)
   tournamentDivision Division?            @relation("DivisionTeams", fields: [tournamentDivisionId], references: [id], onDelete: Cascade)
   leagueDivision     LeagueDivision?      @relation("LeagueDivisionTeams", fields: [leagueDivisionId], references: [id], onDelete: Cascade)
+  club               Club?                @relation("TeamClub", fields: [clubId], references: [id], onDelete: SetNull)
   members            TeamMember[]
   tournamentReg      TournamentRegistration?
   leagueReg          LeagueRegistration?
@@ -311,20 +316,24 @@ model Team {
 
   @@index([tournamentDivisionId])
   @@index([leagueDivisionId])
+  @@index([clubId])
 }
 
 model TeamMember {
   id        String   @id @default(cuid())
   teamId    String
   userId    String
-  role      String   @default("PLAYER") // CAPTAIN | PARTNER | PLAYER
+  role      String   @default("PLAYER") // CAPTAIN | PARTNER | PLAYER | SUB (substitute; does not count toward team size or rating)
+  clubId    String? // Club a substitute comes from (inter-club leagues)
   createdAt DateTime @default(now())
 
-  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club Club? @relation("TeamMemberClub", fields: [clubId], references: [id], onDelete: SetNull)
 
   @@unique([teamId, userId])
   @@index([userId])
+  @@index([clubId])
 }
 
 model TournamentRegistration {
@@ -391,6 +400,7 @@ model League {
   regClosesAt    DateTime?
   feeCents       Int      @default(0)
   passFees       Boolean  @default(false) // Add the card processing fee to the player's total
+  commissionerId String? // Inter-club leagues: the organizer who reviews team applications
   bestOf         Int      @default(1)
   gamesTo        Int      @default(11)
   winBy          Int      @default(2)
@@ -405,6 +415,7 @@ model League {
   updatedAt      DateTime @updatedAt
 
   club          Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  commissioner  User?              @relation("LeagueCommissioner", fields: [commissionerId], references: [id], onDelete: SetNull)
   divisions     LeagueDivision[]
   registrations LeagueRegistration[]
   sessions      LeagueSession[]
@@ -414,6 +425,7 @@ model League {
   discountCodes DiscountCode[]
 
   @@index([clubId])
+  @@index([commissionerId])
   @@index([status, startDate])
 }
 

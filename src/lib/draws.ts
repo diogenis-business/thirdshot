@@ -13,6 +13,7 @@ import { computeStandings } from "./standings";
 import { addDays } from "./format";
 import { propagateTournamentDivision } from "./matches";
 import { isTieDivision } from "./team-ties";
+import { rosterPlayers } from "./roster";
 
 type Tx = Prisma.TransactionClient;
 
@@ -256,7 +257,7 @@ export async function generateLeagueSchedule(
   });
   if (!division || division.leagueId !== leagueId) throw new Error("Division not found.");
 
-  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  const eligible = orderTeams(division.teams.filter((t) => rosterPlayers(t.members).length >= division.teamSize));
   if (eligible.length < 2) throw new Error("Add at least two complete teams before generating a schedule.");
 
   const played = await prisma.match.count({
@@ -359,7 +360,7 @@ export async function generateLeaguePlayoffs(
   const existing = await prisma.bracket.count({ where: { leagueDivisionId: divisionId, stage: "PLAYOFF" } });
   if (existing > 0) throw new Error("The playoff bracket already exists.");
 
-  const eligible = orderTeams(division.teams.filter((t) => t.members.length >= division.teamSize));
+  const eligible = orderTeams(division.teams.filter((t) => rosterPlayers(t.members).length >= division.teamSize));
   const regularMatches = await prisma.match.findMany({
     where: { leagueDivisionId: divisionId, bracketType: "ROUND_ROBIN" },
     include: { games: true },

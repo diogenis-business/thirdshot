@@ -20,6 +20,7 @@ import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
 import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
 import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { rosterPlayers, substituteMembers } from "@/lib/roster";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
@@ -36,10 +37,10 @@ const userSelect = {
 } as const;
 
 const teamInclude = {
-  members: { include: { user: { select: userSelect } }, orderBy: { createdAt: "asc" as const } },
+  members: { include: { user: { select: userSelect }, club: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
 } as const;
 
-type TabKey = "overview" | "schedule" | "standings" | "teams" | "stats";
+type TabKey = "overview" | "schedule" | "standings" | "teams" | "clubs" | "stats";
 
 /** Games won by each side, for list rows. */
 function playMatchScore(match: { games: Array<{ teamAScore: number; teamBScore: number }> }) {
@@ -59,19 +60,20 @@ export default async function LeagueDetailPage({
   const { slug } = await params;
   const sp = await searchParams;
   const tabParam = firstParam(sp.tab);
-  const tab: TabKey = tabParam === "overview" || tabParam === "standings" || tabParam === "teams" || tabParam === "stats" ? tabParam : "schedule";
+  const rawTab: TabKey = tabParam === "overview" || tabParam === "standings" || tabParam === "teams" || tabParam === "clubs" || tabParam === "stats" ? tabParam : "schedule";
 
   const league = await prisma.league.findUnique({
     where: { slug },
     include: {
       club: true,
+      commissioner: { select: { firstName: true, lastName: true, username: true } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
           teams: {
             where: { status: "ACTIVE" },
             orderBy: [{ seed: "asc" }, { name: "asc" }],
-            include: teamInclude,
+            include: { ...teamInclude, club: { select: { id: true, name: true, slug: true } } },
           },
         },
       },
@@ -91,6 +93,8 @@ export default async function LeagueDetailPage({
   if (!league || league.status === "DRAFT") notFound();
   const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
   const singlesLeague = formatLabel === "Singles league";
+  const interClub = league.format === "INTER_CLUB";
+  const tab: TabKey = rawTab === "clubs" && !interClub ? "schedule" : rawTab;
   const ratingCategory = ratingDisciplineForLeague(league.format);
   const ratingDisciplineText = disciplineLabel(ratingCategory);
 
@@ -137,6 +141,37 @@ export default async function LeagueDetailPage({
   };
   const base = `/leagues/${league.slug}`;
   const tabHref = (t: TabKey) => `${base}${t === "schedule" ? "" : `?tab=${t}`}`;
+  // Inter-club leagues: each club's teams, rank and record for the Clubs tab and club dashboards.
+  const clubRows = (() => {
+    const map = new Map<
+      string,
+      {
+        club: { id: string; name: string; slug: string };
+        teams: Array<{ id: string; name: string; divisionName: string; rank: number; played: number; wins: number; losses: number; diff: number }>;
+      }
+    >();
+    if (interClub) {
+      for (const { division, standings } of divisionSummaries) {
+        for (const row of standings) {
+          const team = division.teams.find((t) => t.id === row.teamId);
+          const club = team?.club;
+          if (!club) continue;
+          const entry = map.get(club.id) || { club, teams: [] };
+          entry.teams.push({ id: team.id, name: row.teamName, divisionName: division.name, rank: row.rank, played: row.played, wins: row.wins, losses: row.losses, diff: row.diff });
+          map.set(club.id, entry);
+        }
+      }
+    }
+    return [...map.values()].sort((a, b) => a.club.name.localeCompare(b.club.name));
+  })();
+  const publicTabs = [
+    { href: tabHref("schedule"), label: "Schedule", count: league.matches.length || undefined, active: tab === "schedule" },
+    { href: tabHref("standings"), label: "Standings", active: tab === "standings" },
+    { href: tabHref("teams"), label: "Teams", count: teamCount, active: tab === "teams" },
+    ...(interClub ? [{ href: tabHref("clubs"), label: "Clubs", count: clubRows.length || undefined, active: tab === "clubs" }] : []),
+    { href: tabHref("stats"), label: "Player stats", active: tab === "stats" },
+    { href: tabHref("overview"), label: "Overview", active: tab === "overview" },
+  ];
 
   const statsRows = (() => {
     const map = new Map<
@@ -150,7 +185,7 @@ export default async function LeagueDetailPage({
         [m.teamB, m.teamA, false] as const,
       ]) {
         const won = m.winnerTeamId === team.id;
-        for (const member of team.members) {
+        for (const member of rosterPlayers(team.members)) {
           const existing = map.get(member.userId) || {
             user: member.user,
             teamName: team.name || "—",
@@ -219,15 +254,7 @@ export default async function LeagueDetailPage({
       </section>
 
       <div className="wrap overlap-top">
-        <Tabs
-          tabs={[
-            { href: tabHref("schedule"), label: "Schedule", count: league.matches.length || undefined, active: tab === "schedule" },
-            { href: tabHref("standings"), label: "Standings", active: tab === "standings" },
-            { href: tabHref("teams"), label: "Teams", count: teamCount, active: tab === "teams" },
-            { href: tabHref("stats"), label: "Player stats", active: tab === "stats" },
-            { href: tabHref("overview"), label: "Overview", active: tab === "overview" },
-          ]}
-        />
+        <Tabs tabs={publicTabs} />
 
         <PublicPageTools live={league.status === "IN_PROGRESS"} />
 
@@ -266,6 +293,11 @@ export default async function LeagueDetailPage({
                       {singlesLeague
                         ? `Divisions with a rating range check the player's own ${ratingDisciplineText} rating, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they add it to their profile.`
                         : `Divisions with a rating range check the average rating of the full roster. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they add it to their profile. Solo entries and short rosters are checked when the roster is full.`}
+                    </p>
+                  ) : null}
+                  {interClub ? (
+                    <p>
+                      Inter-club league: every team represents a home club. Teams apply with their home club, captain and partner, and the commissioner reviews each application before the team joins the schedule. Each club has its own dashboard under the Clubs tab. Substitutes may come from any club and do not count toward team size or the team rating.
                     </p>
                   ) : null}
                 </div>
@@ -368,9 +400,10 @@ export default async function LeagueDetailPage({
                 {registrationOpen ? (
                   <>
                     <span className="eyebrow eyebrow-lime">Registration open</span>
-                    <h3 style={{ marginTop: 5 }}>{singlesLeague ? "Enter as a player." : "Enter your team."}</h3>
+                    <h3 style={{ marginTop: 5 }}>{singlesLeague ? "Enter as a player." : interClub ? "Apply with your club." : "Enter your team."}</h3>
                     <p className="side-sub">
-                      {league.regClosesAt ? `Closes ${fmtDate(league.regClosesAt, "long")}.` : "Register before the season starts."} {singlesLeague ? "One fee covers your season." : "Team fee is split however you like."}
+                      {league.regClosesAt ? `Closes ${fmtDate(league.regClosesAt, "long")}.` : interClub ? "Application review before the season starts." : "Register before the season starts."}{" "}
+                      {interClub ? "Applications are free; the team fee is due if the commissioner approves your team." : singlesLeague ? "One fee covers your season." : "Team fee is split however you like."}
                     </p>
                   </>
                 ) : (
@@ -401,7 +434,7 @@ export default async function LeagueDetailPage({
                 ) : null}
                 {registrationOpen ? (
                   <Link href={`/leagues/${league.slug}/register`} className="btn btn-lime btn-block btn-lg mt-2">
-                    {singlesLeague ? "Register as a player" : "Register a team"} <ArrowRight size={16} />
+                    {singlesLeague ? "Register as a player" : interClub ? "Apply with your team" : "Register a team"} <ArrowRight size={16} />
                   </Link>
                 ) : (
                   <Link href={tabHref("standings")} className="btn btn-lime btn-block mt-2">
@@ -443,6 +476,11 @@ export default async function LeagueDetailPage({
                   <div className="row">
                     <Trophy size={15} className="muted" /> <span>{completedMatches} of {league.matches.length} matches completed</span>
                   </div>
+                  {interClub ? (
+                    <div className="row">
+                      <ShieldCheck size={15} className="muted" /> <span>Commissioner: {league.commissioner ? fullName(league.commissioner) : league.club.name}</span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </aside>
@@ -454,7 +492,7 @@ export default async function LeagueDetailPage({
             <EmptyState
               icon={<CalendarDays />}
               title="The schedule is not out yet"
-              action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : "Register a team"}</Link> : undefined}
+              action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : interClub ? "Apply with your team" : "Register a team"}</Link> : undefined}
             >
               The organizer has not generated matches yet. Once the schedule is built, every session, court and start time will appear here.
             </EmptyState>
@@ -681,7 +719,7 @@ export default async function LeagueDetailPage({
 
         {tab === "teams" ? (
           teamCount === 0 ? (
-            <EmptyState icon={<Users />} title="No teams registered yet" action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : "Register a team"}</Link> : undefined}>
+            <EmptyState icon={<Users />} title="No teams registered yet" action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">{singlesLeague ? "Register as a player" : interClub ? "Apply with your team" : "Register a team"}</Link> : undefined}>
               Teams appear here as soon as their registration is confirmed.
             </EmptyState>
           ) : (
@@ -703,45 +741,113 @@ export default async function LeagueDetailPage({
                     <div className="card card-pad small muted">No teams in this division yet.</div>
                   ) : (
                     <div className="grid grid-2">
-                      {division.teams.map((team) => (
-                        <div className="card card-pad" key={team.id}>
-                          <div className="row-between" style={{ alignItems: "flex-start" }}>
-                            <div>
-                              <div className="eyebrow">{team.seed ? `Seed ${team.seed}` : "Team"}</div>
-                              <h3 style={{ fontSize: 21, marginTop: 3 }}>{team.name || team.members.map((m) => m.user.lastName).join(" / ")}</h3>
-                            </div>
-                            <div className="row-wrap" style={{ alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
-                              <Badge tone="neutral">{team.members.length} player{team.members.length === 1 ? "" : "s"}</Badge>
-                              {team.members.length >= division.teamSize
-                                ? (() => {
-                                    const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, ratingCategory)));
-                                    if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
-                                    const out = ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
-                                    return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>{division.teamSize === 1 ? "Rating" : "Team avg"} {average.toFixed(2)}</Badge>;
-                                  })()
-                                : null}
-                            </div>
-                          </div>
-                          <div className="stack-sm mt-3">
-                            {team.members.map((member) => (
-                              <Link href={`/players/${member.user.username}`} key={member.userId} className="row">
-                                <Avatar person={member.user} size="sm" />
-                                <div className="grow">
-                                  <div className="small strong">{fullName(member.user)}</div>
-                                  <div className="tiny muted">
-                                    @{member.user.username} · {member.role === "CAPTAIN" ? "Captain" : "Player"}
+                      {division.teams.map((team) => {
+                        const players = rosterPlayers(team.members);
+                        const subs = substituteMembers(team.members);
+                        return (
+                          <div className="card card-pad" key={team.id}>
+                            <div className="row-between" style={{ alignItems: "flex-start" }}>
+                              <div>
+                                <div className="eyebrow">{team.seed ? `Seed ${team.seed}` : "Team"}</div>
+                                <h3 style={{ fontSize: 21, marginTop: 3 }}>{team.name || players.map((m) => m.user.lastName).join(" / ")}</h3>
+                                {interClub && team.club ? (
+                                  <div className="tiny" style={{ marginTop: 3 }}>
+                                    <Link href={`/leagues/${league.slug}/clubs/${team.club.slug}`} className="link">
+                                      {team.club.name}
+                                    </Link>
                                   </div>
-                                </div>
-                                {member.user.profile?.duprDoubles != null ? <Badge tone="green">{member.user.profile.duprDoubles.toFixed(2)}</Badge> : null}
-                              </Link>
-                            ))}
+                                ) : null}
+                              </div>
+                              <div className="row-wrap" style={{ alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                                <Badge tone="neutral">{players.length} player{players.length === 1 ? "" : "s"}</Badge>
+                                {players.length >= division.teamSize
+                                  ? (() => {
+                                      const average = teamAverageRating(players.map((m) => disciplineRating(m.user.profile, ratingCategory)));
+                                      if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
+                                      const out = ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
+                                      return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>{division.teamSize === 1 ? "Rating" : "Team avg"} {average.toFixed(2)}</Badge>;
+                                    })()
+                                  : null}
+                              </div>
+                            </div>
+                            <div className="stack-sm mt-3">
+                              {players.map((member) => (
+                                <Link href={`/players/${member.user.username}`} key={member.userId} className="row">
+                                  <Avatar person={member.user} size="sm" />
+                                  <div className="grow">
+                                    <div className="small strong">{fullName(member.user)}</div>
+                                    <div className="tiny muted">
+                                      @{member.user.username} · {member.role === "CAPTAIN" ? "Captain" : "Player"}
+                                    </div>
+                                  </div>
+                                  {member.user.profile?.duprDoubles != null ? <Badge tone="green">{member.user.profile.duprDoubles.toFixed(2)}</Badge> : null}
+                                </Link>
+                              ))}
+                            </div>
+                            {subs.length > 0 ? (
+                              <div className="tiny muted" style={{ marginTop: 10, paddingTop: 9, borderTop: "1px solid var(--line)" }}>
+                                <strong style={{ display: "block", marginBottom: 3 }}>Substitutes</strong>
+                                {subs.map((sub) => (
+                                  <div key={sub.userId}>
+                                    {fullName(sub.user)}{sub.club ? ` · from ${sub.club.name}` : ""}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               ))}
+            </div>
+          )
+        ) : null}
+
+        {tab === "clubs" ? (
+          clubRows.length === 0 ? (
+            <EmptyState
+              icon={<Users />}
+              title="No clubs in this league yet"
+              action={registrationOpen ? <Link href={`/leagues/${league.slug}/register`} className="btn btn-primary btn-sm">Apply with your team</Link> : undefined}
+            >
+              Clubs appear here when their teams apply with their home club and the commissioner approves them. Each club then gets its own dashboard for its teams, standings and fixtures.
+            </EmptyState>
+          ) : (
+            <div>
+              <div className="row-between mb-2" style={{ flexWrap: "wrap" }}>
+                <h2 style={{ fontSize: 24 }}>Clubs in this league</h2>
+                <span className="small muted">{clubRows.length} club{clubRows.length === 1 ? "" : "s"} · open a club dashboard for its teams, standings and fixtures</span>
+              </div>
+              <div className="grid grid-2">
+                {clubRows.map(({ club, teams }) => (
+                  <div className="card card-pad" key={club.id}>
+                    <div className="row-between" style={{ alignItems: "flex-start", gap: 8 }}>
+                      <div>
+                        <span className="eyebrow">Club</span>
+                        <h3 style={{ fontSize: 21, marginTop: 3 }}>{club.name}</h3>
+                      </div>
+                      <Badge tone="neutral">{teams.length} team{teams.length === 1 ? "" : "s"}</Badge>
+                    </div>
+                    <div className="stack-sm mt-3">
+                      {teams.map((t) => (
+                        <div className="row-between small" key={t.id} style={{ gap: 8, flexWrap: "wrap" }}>
+                          <span>
+                            <strong>{t.name}</strong> <span className="muted">· {t.divisionName}</span>
+                          </span>
+                          <span className="muted">
+                            #{t.rank} · {t.wins}–{t.losses}{t.played ? ` · ${t.diff > 0 ? `+${t.diff}` : t.diff} diff` : ""}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <Link href={`/leagues/${league.slug}/clubs/${club.slug}`} className="btn btn-outline btn-sm mt-3">
+                      Club dashboard <ArrowRight size={14} />
+                    </Link>
+                  </div>
+                ))}
+              </div>
             </div>
           )
         ) : null}

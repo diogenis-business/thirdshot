@@ -13,11 +13,14 @@ import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
 import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
 import {
   addLeagueEntryAction,
+  approveLeagueApplicationAction,
   cancelLeagueRegAction,
   confirmLeagueRegAction,
+  declineLeagueApplicationAction,
   promoteLeagueWaitlistAction,
   refundCancelledLeagueRegAction,
 } from "@/app/actions/manage-registrations";
+import { rosterPlayers, substituteMembers } from "@/lib/roster";
 
 export const metadata = { title: "League registrations" };
 
@@ -48,7 +51,7 @@ export default async function LeagueRegistrationsPage({
       include: {
         division: true,
         user: { select: { id: true, firstName: true, lastName: true, username: true, email: true, profile: { select: { avatarUrl: true } } } },
-        team: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } } } },
+        team: { include: { club: { select: { name: true, slug: true } }, members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } } } },
         payment: true,
       },
     }),
@@ -62,9 +65,12 @@ export default async function LeagueRegistrationsPage({
   const statusFilter = firstParam(sp.status) || "";
   const divisionFilter = firstParam(sp.division) || "";
   const regs = rawRegs.filter((r) => (!statusFilter || r.status === statusFilter) && (!divisionFilter || r.divisionId === divisionFilter));
+  const interClub = league.format === "INTER_CLUB";
   const confirmed = rawRegs.filter((r) => r.status === "CONFIRMED").length;
   const pending = rawRegs.filter((r) => r.status === "PENDING_PAYMENT").length;
   const waitlisted = rawRegs.filter((r) => r.status === "WAITLISTED");
+  const applied = rawRegs.filter((r) => r.status === "APPLIED");
+  const declined = rawRegs.filter((r) => r.status === "DECLINED").length;
   const cancelled = rawRegs.filter((r) => r.status === "CANCELLED").length;
   const paidCents = rawRegs.reduce((sum, r) => sum + (r.payment?.status === "PAID" ? r.payment.amountCents : 0), 0);
   const refundedCount = rawRegs.filter((r) => r.payment?.status === "REFUNDED").length;
@@ -93,8 +99,66 @@ export default async function LeagueRegistrationsPage({
         <StatCard label="Confirmed" value={confirmed} hint={`${cancelled} cancelled entries`} icon={<Users />} tone="accent" />
         <StatCard label="Pending payment" value={pending} hint="Team spots held but unpaid" icon={<CreditCard />} tone="lime" />
         <StatCard label="Waitlisted" value={waitlisted.length} hint="No payment due until promoted" icon={<Users />} />
+        {interClub ? <StatCard label="Applications" value={applied.length} hint={declined ? `${declined} declined` : "Waiting for review"} icon={<Users />} tone="lime" /> : null}
         <StatCard label="Payments recorded" value={money(paidCents)} hint={`${refundedCount} refunded payment${refundedCount === 1 ? "" : "s"}`} icon={<CreditCard />} />
       </div>
+
+      {interClub && applied.length > 0 ? (
+        <div className="card card-pad mb-3">
+          <div className="card-head">
+            <div>
+              <span className="eyebrow">Commissioner review</span>
+              <h3 style={{ marginTop: 3 }}>Team applications</h3>
+            </div>
+            <Users size={18} className="muted" />
+          </div>
+          <p className="small muted mb-2" style={{ lineHeight: 1.5 }}>
+            Teams apply with their home club. Approve a team to confirm its place (the captain gets a checkout link if the league has a team fee), or decline it and tell the captain.
+          </p>
+          <div className="stack">
+            {applied.map((reg) => {
+              const players = rosterPlayers(reg.team.members);
+              return (
+                <div className="mini-item" key={reg.id} style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
+                  <div className="mini-item-main">
+                    <strong>
+                      {teamName(reg.team)}
+                      {reg.team.club ? ` · ${reg.team.club.name}` : ""}
+                    </strong>
+                    <span>
+                      {reg.division.name} · Captain {fullName(reg.user)} · {players.map((m) => `${fullName(m.user)} (${m.role.toLowerCase()})`).join(" · ")}
+                      {players.length < reg.division.teamSize ? ` · ${reg.division.teamSize - players.length} roster spot${reg.division.teamSize - players.length === 1 ? "" : "s"} open` : ""} · Applied {fmtDateTime(reg.createdAt)}
+                    </span>
+                  </div>
+                  <div className="action-row" style={{ gap: 8, alignItems: "center" }}>
+                    <ActionForm
+                      action={approveLeagueApplicationAction}
+                      submitLabel="Approve application"
+                      submitClassName="btn btn-primary btn-sm"
+                      pendingText="Approving…"
+                      actionsClassName=""
+                    >
+                      <input type="hidden" name="regId" value={reg.id} />
+                    </ActionForm>
+                    <ActionForm
+                      action={declineLeagueApplicationAction}
+                      submitLabel="Decline"
+                      submitClassName="btn btn-danger btn-sm"
+                      pendingText="Declining…"
+                      actionsClassName=""
+                      confirmTitle={`Decline ${teamName(reg.team)}'s application?`}
+                      confirmMessage={`This declines the team's application for ${reg.division.name} and tells the captain. No payment is involved.`}
+                      confirmLabel="Decline application"
+                    >
+                      <input type="hidden" name="regId" value={reg.id} />
+                    </ActionForm>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid grid-2 mb-3">
         <div className="card card-pad">
@@ -202,6 +266,8 @@ export default async function LeagueRegistrationsPage({
               <option value="CONFIRMED">Confirmed ({confirmed})</option>
               <option value="PENDING_PAYMENT">Pending payment ({pending})</option>
               <option value="WAITLISTED">Waitlisted ({waitlisted.length})</option>
+              {interClub ? <option value="APPLIED">Applied ({applied.length})</option> : null}
+              {interClub ? <option value="DECLINED">Declined ({declined})</option> : null}
               <option value="CANCELLED">Cancelled ({cancelled})</option>
             </select>
           </div>
@@ -266,6 +332,7 @@ export default async function LeagueRegistrationsPage({
                   <div className="grow" style={{ minWidth: 0 }}>
                     <div className="row-wrap" style={{ gap: 7 }}>
                       <strong style={{ fontSize: 15 }}>{teamName(reg.team)}</strong>
+                      {reg.team.club ? <Badge tone="outline">{reg.team.club.name}</Badge> : null}
                       <span className="small muted">Captain {fullName(reg.user)} · @{reg.user.username}</span>
                       <StatusBadge status={reg.status} />
                       <Badge tone="outline">{reg.division.name}</Badge>
@@ -277,10 +344,17 @@ export default async function LeagueRegistrationsPage({
                         )
                       ) : null}
                     </div>
-                    <div className="small muted mt-1">
-                      {reg.team.members.length > 0 ? reg.team.members.map((m) => `${fullName(m.user)} (${m.role.toLowerCase()})`).join(" · ") : "No players on roster yet"}
-                      {reg.team.members.length < reg.division.teamSize ? ` · ${reg.division.teamSize - reg.team.members.length} roster spot${reg.division.teamSize - reg.team.members.length === 1 ? "" : "s"} open` : ""}
-                    </div>
+                    {(() => {
+                      const players = rosterPlayers(reg.team.members);
+                      const subs = substituteMembers(reg.team.members);
+                      return (
+                        <div className="small muted mt-1">
+                          {players.length > 0 ? players.map((m) => `${fullName(m.user)} (${m.role.toLowerCase()})`).join(" · ") : "No players on roster yet"}
+                          {players.length < reg.division.teamSize ? ` · ${reg.division.teamSize - players.length} roster spot${reg.division.teamSize - players.length === 1 ? "" : "s"} open` : ""}
+                          {subs.length > 0 ? ` · Subs: ${subs.map((m) => fullName(m.user)).join(", ")}` : ""}
+                        </div>
+                      );
+                    })()}
                     <div className="tiny muted mt-1">
                       Entered {fmtDateTime(reg.createdAt)}
                       {reg.notes ? ` · Note: ${reg.notes}` : ""}
@@ -336,6 +410,10 @@ export default async function LeagueRegistrationsPage({
                       ) : null}
                     </span>
                   </div>
+                ) : reg.status === "APPLIED" ? (
+                  <p className="tiny muted mt-2">No payment is due until the commissioner approves this application.</p>
+                ) : reg.status === "DECLINED" ? (
+                  <p className="tiny muted mt-2">Application declined. No payment was involved.</p>
                 ) : reg.status !== "CANCELLED" ? (
                   <p className="tiny muted mt-2">
                     {reg.status === "WAITLISTED" ? "No payment is due while on the waitlist." : "No payment record — free league or comped entry."}
@@ -361,7 +439,7 @@ export default async function LeagueRegistrationsPage({
                     </ActionForm>
                     <ActionForm
                       action={cancelLeagueRegAction}
-                      submitLabel={reg.status !== "CANCELLED" ? "Cancel entry" : undefined}
+                      submitLabel={!["CANCELLED", "APPLIED", "DECLINED"].includes(reg.status) ? "Cancel entry" : undefined}
                       submitClassName="btn btn-danger btn-sm"
                       pendingText="Cancelling…"
                       actionsClassName=""

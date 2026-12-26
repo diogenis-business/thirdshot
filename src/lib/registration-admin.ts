@@ -6,6 +6,7 @@ import { buildQuote, refundCentsFor } from "./pricing";
 import { rulesAcceptanceText } from "./policies";
 import { money } from "./format";
 import { refundPolicySnapshotText } from "./refunds";
+import { rosterPlayers } from "./roster";
 
 export type EntryKind = "tournament" | "league";
 
@@ -41,9 +42,9 @@ export async function planTeamRemoval(kind: EntryKind, divisionId: string, teamI
 async function countCompleteTeams(where: { tournamentDivisionId: string } | { leagueDivisionId: string }, teamSize: number) {
   const active = await prisma.team.findMany({
     where: { ...where, status: "ACTIVE" },
-    select: { _count: { select: { members: true } } },
+    select: { members: { select: { role: true } } },
   });
-  return active.filter((t) => t._count.members >= teamSize).length;
+  return active.filter((t) => rosterPlayers(t.members).length >= teamSize).length;
 }
 
 /**

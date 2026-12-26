@@ -38,11 +38,16 @@ export const LEAGUE_FORMATS = [
     label: "Singles league",
     hint: "One player per team. Players play for themselves in a round-robin season.",
   },
+  {
+    value: "INTER_CLUB",
+    label: "Inter-club league",
+    hint: "Clubs enter teams that play other clubs. Teams apply with their club, the commissioner approves entries, and substitutes can come from other clubs.",
+  },
 ] as const;
 
-// Older leagues can still store ROUND_ROBIN or INTER_CLUB. Both run the same
-// fixed-team round-robin flow, so they are shown as the matching live format.
-export const LEGACY_LEAGUE_FORMATS = ["ROUND_ROBIN", "INTER_CLUB"] as const;
+// Older leagues can still store ROUND_ROBIN. It runs the fixed-team round-robin
+// flow, so it is shown as the matching live format.
+export const LEGACY_LEAGUE_FORMATS = ["ROUND_ROBIN"] as const;
 
 export const DIVISION_CATEGORIES = [
   { value: "DOUBLES", label: "Doubles" },
@@ -143,6 +148,8 @@ export const STATUS_LABELS: Record<string, string> = {
   PENDING_PAYMENT: "Pending payment",
   CONFIRMED: "Confirmed",
   WAITLISTED: "Waitlisted",
+  APPLIED: "Applied",
+  DECLINED: "Declined",
   PAID: "Paid",
   REFUNDED: "Refunded",
   FAILED: "Failed",

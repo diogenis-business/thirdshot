@@ -324,6 +324,7 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
   const partnerMode: PartnerMode = formData.get("partnerMode") === "solo" ? "solo" : "partner";
   const partnerQuery = String(formData.get("partnerQuery") || "");
   const teamName = String(formData.get("teamName") || "").trim().slice(0, 60) || null;
+  const clubIdInput = String(formData.get("clubId") || "");
   const agree = formData.get("agree") === "on";
   const discountCodeText = String(formData.get("discountCode") || "");
   let claimedCodeId: string | null = null;
@@ -392,6 +393,48 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
         const rangeError = ratingRangeError((primaryRating + partnerRating) / 2, division.ratingMin, division.ratingMax);
         if (rangeError) throw new AppError(`${rangeError} Choose another division or partner.`);
       }
+    }
+
+    // Inter-club leagues: teams apply on behalf of a club. The commissioner approves or declines
+    // each application; no payment is due until it is approved.
+    if (league.format === "INTER_CLUB") {
+      if (!clubIdInput) throw new AppError("Choose the club your team represents.");
+      const club = await prisma.club.findUnique({ where: { id: clubIdInput }, select: { id: true, name: true } });
+      if (!club) throw new AppError("Choose the club your team represents.");
+      const membership = await prisma.clubMembership.findFirst({ where: { clubId: club.id, userId: user.id, status: "ACTIVE" }, select: { id: true } });
+      if (!membership) throw new AppError("You can only apply for a club you belong to. Choose your own club, or join that club first.");
+      const members: Array<{ userId: string; role: string }> = [{ userId: user.id, role: "CAPTAIN" }];
+      if (partner) members.push({ userId: partner.id, role: "PARTNER" });
+      const needsRoster = teamSize > 1 && !partner;
+      const team = await prisma.team.create({
+        data: { name: teamName, captainId: user.id, status: "APPLIED", leagueDivisionId: divisionId, clubId: club.id, members: { create: members } },
+      });
+      await prisma.leagueRegistration.create({
+        data: { leagueId, divisionId, userId: user.id, teamId: team.id, status: "APPLIED", notes: needsRoster ? "Roster to be completed" : null },
+      });
+      await saveWaiverForEntry({
+        waiver, acceptance, user, eventType: "LEAGUE", eventId: leagueId, eventName: league.name, divisionName: division.name,
+        partnerIds: partner ? [partner.id] : [],
+      });
+      await prisma.notification.create({
+        data: {
+          userId: user.id, type: "REGISTRATION", title: "Application received",
+          body: `Your team application for ${league.name} · ${division.name} was sent to the commissioner for review.`,
+          link: "/my-leagues",
+        },
+      });
+      if (league.commissionerId && league.commissionerId !== user.id) {
+        await prisma.notification.create({
+          data: {
+            userId: league.commissionerId, type: "REGISTRATION", title: "New team application",
+            body: `${teamName} (${club.name}) applied to ${league.name} · ${division.name}. Review it in Manage → Registrations.`,
+            link: `/manage/leagues/${league.id}/registrations`,
+          },
+        });
+      }
+      revalidatePath("/my-leagues");
+      revalidatePath(`/leagues/${league.slug}`);
+      redirect("/my-leagues?notice=applied");
     }
 
     const activeCount = await prisma.leagueRegistration.count({

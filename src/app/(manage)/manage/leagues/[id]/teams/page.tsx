@@ -10,6 +10,7 @@ import { LeagueTabs } from "@/components/app/ManageNav";
 import { TeamsManager, type ManagedDivision } from "@/components/app/TeamsManager";
 import { refundRuleAt } from "@/lib/pricing";
 import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { rosterPlayers, substituteMembers } from "@/lib/roster";
 
 export const metadata = { title: "League teams" };
 
@@ -33,7 +34,13 @@ export default async function LeagueTeamsPage({
           teams: {
             orderBy: [{ seed: "asc" }, { createdAt: "asc" }],
             include: {
-              members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } },
+              club: { select: { name: true, slug: true } },
+              members: {
+                include: {
+                  club: { select: { name: true } },
+                  user: { select: { firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } } },
+                },
+              },
               leagueReg: { select: { status: true, notes: true, payment: { select: { status: true, amountCents: true } } } },
             },
           },
@@ -46,6 +53,8 @@ export default async function LeagueTeamsPage({
   const refundRate = refundRuleAt(league.priceTiers, new Date());
   const ratingCategory = ratingDisciplineForLeague(league.format);
   const ratingDiscipline = disciplineLabel(ratingCategory);
+  const interClub = league.format === "INTER_CLUB";
+  const allClubs = interClub ? await prisma.club.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
 
   const divisionFilter = firstParam(sp.division) || "";
   const divisions: ManagedDivision[] = league.divisions
@@ -58,7 +67,9 @@ export default async function LeagueTeamsPage({
       ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)),
       ratingDiscipline,
       teams: d.teams.map((t) => {
-        const average = t.members.length >= d.teamSize ? teamAverageRating(t.members.map((m) => disciplineRating(m.user.profile, ratingCategory))) : null;
+        const players = rosterPlayers(t.members);
+        const subs = substituteMembers(t.members);
+        const average = players.length >= d.teamSize ? teamAverageRating(players.map((m) => disciplineRating(m.user.profile, ratingCategory))) : null;
         const rangeError = average != null && hasRatingRange(d) ? ratingRangeError(average, d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) : null;
         return {
           id: t.id,
@@ -66,16 +77,24 @@ export default async function LeagueTeamsPage({
           seed: t.seed,
           status: t.status,
           captainId: t.captainId,
+          club: t.club,
           registration: t.leagueReg,
           payment: t.leagueReg?.payment ?? null,
           rating: average,
           ratingStatus: average == null || !hasRatingRange(d) ? null : rangeError ? "out" : "ok",
-          players: t.members.map((m) => ({
+          players: players.map((m) => ({
             memberId: m.id,
             userId: m.userId,
             name: fullName(m.user),
             username: m.user.username,
             role: m.role,
+          })),
+          subs: subs.map((m) => ({
+            memberId: m.id,
+            userId: m.userId,
+            name: fullName(m.user),
+            username: m.user.username,
+            clubName: m.club?.name ?? null,
           })),
         };
       }),
@@ -107,7 +126,15 @@ export default async function LeagueTeamsPage({
         </p>
       ) : null}
 
-      <TeamsManager divisions={divisions} emptyManageHref={`/manage/leagues/${league.id}/divisions`} kind="league" refundRate={refundRate} />
+      <TeamsManager
+        divisions={divisions}
+        emptyManageHref={`/manage/leagues/${league.id}/divisions`}
+        kind="league"
+        refundRate={refundRate}
+        interClub={interClub}
+        allClubs={allClubs}
+        clubDashboardBase={`/leagues/${league.slug}/clubs`}
+      />
     </>
   );
 }

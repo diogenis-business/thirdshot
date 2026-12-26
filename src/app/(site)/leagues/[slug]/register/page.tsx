@@ -30,6 +30,7 @@ export default async function LeagueRegisterPage({
     where: { slug },
     include: {
       club: true,
+      commissioner: { select: { firstName: true, lastName: true, username: true } },
       priceTiers: { orderBy: { endsAt: "asc" } },
       _count: { select: { sessions: true } },
       divisions: {
@@ -62,6 +63,17 @@ export default async function LeagueRegisterPage({
     : null;
   const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
   const singlesLeague = formatLabel === "Singles league";
+  const interClub = league.format === "INTER_CLUB";
+  // Inter-club leagues: a team applies on behalf of a club the captain belongs to.
+  const clubs = interClub
+    ? (
+        await prisma.clubMembership.findMany({
+          where: { userId: user.id, status: "ACTIVE" },
+          select: { club: { select: { id: true, name: true } } },
+          orderBy: { club: { name: "asc" } },
+        })
+      ).map((m) => m.club)
+    : [];
   const options: RegisterDivisionOption[] = league.divisions.map((d) => ({
     id: d.id,
     name: d.name,
@@ -97,10 +109,11 @@ export default async function LeagueRegisterPage({
             <span>/</span>
             <span className="current">Register</span>
           </div>
-          <span className="eyebrow eyebrow-lime">League entry</span>
-          <h1>Register for {league.name}.</h1>
+          <span className="eyebrow eyebrow-lime">{interClub ? "Inter-club application" : "League entry"}</span>
+          <h1>{interClub ? `Apply for ${league.name}.` : `Register for ${league.name}.`}</h1>
           <p>
             {fmtDateRange(league.startDate, league.endDate)} · {league.venueName || league.club.name}, {league.city}, {league.state}
+            {interClub ? " · Teams apply with their home club; the commissioner reviews each application." : ""}
           </p>
         </div>
       </section>
@@ -131,16 +144,36 @@ export default async function LeagueRegisterPage({
               This league has no open divisions. Contact the club for help.
             </EmptyState>
           </div>
+        ) : interClub && clubs.length === 0 ? (
+          <div className="card card-pad-lg">
+            <EmptyState
+              icon={<CalendarDays />}
+              title="You need a club to apply"
+              action={
+                <div className="row-wrap" style={{ justifyContent: "center" }}>
+                  <Link href="/clubs" className="btn btn-primary btn-sm">
+                    Find a club
+                  </Link>
+                  <Link href={`/leagues/${league.slug}`} className="btn btn-outline btn-sm">
+                    Back to league
+                  </Link>
+                </div>
+              }
+            >
+              Inter-club league teams apply with their home club. You are not an active member of a club yet. Join a club first, then come back to apply with your team.
+            </EmptyState>
+          </div>
         ) : (
           <div className="detail-grid">
             <div className="detail-main">
               <div className="card card-pad-lg">
                 <div className="row-between mb-3" style={{ flexWrap: "wrap" }}>
                   <div>
-                    <span className="eyebrow">Registration form</span>
-                    <h2 style={{ fontSize: 25, marginTop: 3 }}>{singlesLeague ? "Your player entry" : "Your team entry"}</h2>
+                    <span className="eyebrow">{interClub ? "Application form" : "Registration form"}</span>
+                    <h2 style={{ fontSize: 25, marginTop: 3 }}>{interClub ? "Your club's team application" : singlesLeague ? "Your player entry" : "Your team entry"}</h2>
                     <p className="small muted mt-1">
-                      Registering as captain with <strong>{fullName(user)}</strong> (@{user.username}).
+                      {interClub ? "Applying as captain with" : "Registering as captain with"} <strong>{fullName(user)}</strong> (@{user.username}).
+                      {interClub ? " The commissioner reviews every application." : ""}
                     </p>
                   </div>
                   <Link href={`/leagues/${league.slug}`} className="btn btn-outline btn-sm">
@@ -158,6 +191,8 @@ export default async function LeagueRegisterPage({
                   waiver={waiverState.waiver}
                   waiverSigned={waiverState.signed}
                   isMinor={minor}
+                  applyMode={interClub}
+                  clubs={clubs}
                 />
               </div>
             </div>
@@ -170,14 +205,25 @@ export default async function LeagueRegisterPage({
                   <span>Format</span>
                   <strong>{formatLabel}</strong>
                 </div>
+                {interClub && league.commissioner ? (
+                  <div className="price-row">
+                    <span>Commissioner</span>
+                    <strong>{fullName(league.commissioner)}</strong>
+                  </div>
+                ) : null}
                 <div className="price-row">
                   <span>{currentTier ? `${currentTier.label} ${singlesLeague ? "player" : "team"} fee` : singlesLeague ? "Player fee" : "Team fee"}</span>
                   <strong>{base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
                 </div>
                 <div className="price-row total">
-                  <span>Due at checkout</span>
-                  <strong>{base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
+                  <span>{interClub ? "Due to apply" : "Due at checkout"}</span>
+                  <strong>{interClub ? "Free" : base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}</strong>
                 </div>
+                {interClub ? (
+                  <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
+                    If the commissioner approves your team, the team fee ({base.quote.baseFeeCents === 0 ? "free" : money(base.quote.baseFeeCents)}) is due.
+                  </p>
+                ) : null}
                 {currentTier ? (
                   <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
                     {currentTier.label} price ends {fmtDateTime(currentTier.endsAt)}.
@@ -190,7 +236,11 @@ export default async function LeagueRegisterPage({
                 ) : null}
                 <div className="alert mt-2" style={{ background: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.16)", color: "#dbe9df", fontSize: 12.5 }}>
                   <ShieldCheck size={16} />
-                  <span>One fee covers {singlesLeague ? "your place" : "the team"} for the whole season. Your spot is held while you complete checkout.</span>
+                  <span>
+                    {interClub
+                      ? "Applications are free to submit. The commissioner reviews every team. If your team is approved and the league has a fee, the captain gets a checkout link."
+                      : `One fee covers ${singlesLeague ? "your place" : "the team"} for the whole season. Your spot is held while you complete checkout.`}
+                  </span>
                 </div>
               </div>
               <div className="side-box">

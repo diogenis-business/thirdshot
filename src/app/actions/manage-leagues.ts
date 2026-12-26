@@ -9,6 +9,7 @@ import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { RATING_LIMITS, disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { rosterPlayers } from "@/lib/roster";
 
 function isRedirectError(error: unknown) {
   const digest = (error as { digest?: string } | null)?.digest;
@@ -86,14 +87,17 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
 
   try {
     if (leagueId) {
-      const existing = await prisma.league.findUnique({ where: { id: leagueId }, include: { divisions: { select: { teamSize: true } } } });
+      const existing = await prisma.league.findUnique({ where: { id: leagueId }, include: { divisions: { select: { teamSize: true } }, _count: { select: { registrations: true } } } });
       if (!existing) return fail("League not found.");
       await assertCanManageLeague(user, existing);
       if (format === "SINGLES" && existing.divisions.some((d) => d.teamSize !== 1)) {
-        return fail("This league has divisions with more than one player per team. Change those divisions to 1 player first, or keep the Fixed-team league format.");
+        return fail("This league has divisions with more than one player per team. Change those divisions to 1 player first, or keep the Fixed-team or Inter-club format.");
       }
-      if (format === "FIXED_DOUBLES" && existing.divisions.some((d) => d.teamSize === 1)) {
+      if ((format === "FIXED_DOUBLES" || format === "INTER_CLUB") && existing.divisions.some((d) => d.teamSize === 1)) {
         return fail("This league has singles divisions (1-player teams). Change those divisions to 2 or more players first, or choose the Singles league format.");
+      }
+      if (format === "INTER_CLUB" && existing.format !== "INTER_CLUB" && existing._count.registrations > 0) {
+        return fail("This league already has entries, so it cannot change to an inter-club league. Create a new inter-club league instead.");
       }
       await prisma.league.update({
         where: { id: leagueId },
@@ -106,7 +110,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
     await assertClubArea(user, clubId, "leagues");
     const slug = await uniqueLeagueSlug(name);
     const created = await prisma.league.create({
-      data: { ...data, clubId, slug, status: "DRAFT", isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : false },
+      data: { ...data, clubId, slug, status: "DRAFT", commissionerId: format === "INTER_CLUB" ? user.id : null, isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : false },
     });
     bust();
     redirect(`/manage/leagues/${created.id}/divisions?notice=` + encodeURIComponent("League created. Add a division, then publish it."));
@@ -261,8 +265,8 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
     const league = await prisma.league.findUnique({ where: { id: leagueId } });
     if (!league) return fail("League not found.");
     await assertCanManageLeague(user, league);
-    if (league.format === "SINGLES" && teamSize !== 1) return fail("A singles league needs 1-player teams. Change the league format to Fixed-team league to use larger teams.");
-    if (league.format === "FIXED_DOUBLES" && teamSize === 1) return fail("This is a fixed-team league. Use 2 to 4 players per team, or change the league format to Singles league.");
+    if (league.format === "SINGLES" && teamSize !== 1) return fail("A singles league needs 1-player teams. Change the league format to Fixed-team league or Inter-club league to use larger teams.");
+    if ((league.format === "FIXED_DOUBLES" || league.format === "INTER_CLUB") && teamSize === 1) return fail(league.format === "INTER_CLUB" ? "This is an inter-club league. Use 2 to 4 players per team, or change the league format to Singles league." : "This is a fixed-team league. Use 2 to 4 players per team, or change the league format to Singles league.");
     if (divisionId) {
       const division = await prisma.leagueDivision.findUnique({
         where: { id: divisionId },
@@ -288,9 +292,10 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
           include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } },
         });
         for (const team of teams) {
-          if (team.members.length < division.teamSize) continue;
-          const label = team.name || team.members.map((m) => m.user.lastName).join(" / ") || "Team";
-          const average = teamAverageRating(team.members.map((m) => disciplineRating(m.user.profile, category)));
+          const players = rosterPlayers(team.members);
+          if (players.length < division.teamSize) continue;
+          const label = team.name || players.map((m) => m.user.lastName).join(" / ") || "Team";
+          const average = teamAverageRating(players.map((m) => disciplineRating(m.user.profile, category)));
           if (average == null) {
             return fail(`${label} has a player without a ${disc} rating. Add the rating to their profile or remove that team before setting a rating range.`);
           }

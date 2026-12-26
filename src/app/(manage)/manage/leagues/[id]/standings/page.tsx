@@ -12,6 +12,7 @@ import { Badge, EmptyState, Flash, InfoNote, PageHead, StatusBadge, firstParam }
 import { ActionForm } from "@/components/client/ActionForm";
 import { LeagueTabs } from "@/components/app/ManageNav";
 import { setLeagueStatusAction } from "@/app/actions/manage-leagues";
+import { rosterPlayers } from "@/lib/roster";
 
 export const metadata = { title: "League standings" };
 
@@ -64,7 +65,7 @@ export default async function LeagueStandingsPage({
     for (const { team, mine } of sides) {
       if (!team) continue;
       const won = match.winnerTeamId === team.id;
-      for (const m of team.members) {
+      for (const m of rosterPlayers(team.members)) {
         const entry = statMap.get(m.userId) || { id: m.userId, name: fullName(m.user), team: teamName(team), played: 0, wins: 0, losses: 0, ptsFor: 0, ptsAgainst: 0, gamesWon: 0, gamesLost: 0 };
         entry.name = fullName(m.user);
         entry.team = teamName(team);

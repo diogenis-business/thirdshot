@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, CalendarDays, ExternalLink, ListChecks, MapPin, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fmtDateRange, label as pretty, leagueFormatLabel, money } from "@/lib/format";
+import { fmtDate, fmtDateRange, fullName, label as pretty, leagueFormatLabel, money } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -38,6 +38,7 @@ export default async function LeagueOverviewPage({
     where: { id },
     include: {
       club: true,
+      commissioner: { select: { firstName: true, lastName: true, username: true } },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -206,6 +207,12 @@ export default async function LeagueOverviewPage({
             <div className="stack-sm small">
               <div className="row-between"><span className="muted">Season</span><strong>{fmtDateRange(league.startDate, league.endDate)}</strong></div>
               <div className="row-between"><span className="muted">Format</span><strong>{formatLabel}</strong></div>
+              {league.format === "INTER_CLUB" ? (
+                <div className="row-between">
+                  <span className="muted">Commissioner</span>
+                  <strong>{league.commissioner ? fullName(league.commissioner) : league.club.name}</strong>
+                </div>
+              ) : null}
               <div className="row-between"><span className="muted">{formatLabel === "Singles league" ? "Player fee" : "Team fee"}</span><strong>{league.feeCents ? money(league.feeCents) : "Free"}</strong></div>
               <div className="row-between"><span className="muted">Match rules</span><strong>To {league.gamesTo}, win by {league.winBy}{league.pointsCap ? `, cap ${league.pointsCap}` : ""}</strong></div>
               <div className="row-between"><span className="muted">Registration closes</span><strong>{league.regClosesAt ? fmtDate(league.regClosesAt, "long") : "Not set"}</strong></div>

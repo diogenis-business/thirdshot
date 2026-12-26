@@ -52,9 +52,13 @@ type Props = {
   waiver?: { title: string; body: string; version: number } | null;
   waiverSigned?: boolean;
   isMinor?: boolean;
+  /** Inter-club league: the team applies with a home club and the commissioner reviews it. */
+  applyMode?: boolean;
+  /** Clubs the captain belongs to, for the home club choice in apply mode. */
+  clubs?: Array<{ id: string; name: string }>;
 };
 
-export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, pricing, waiver, waiverSigned, isMinor }: Props) {
+export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, pricing, waiver, waiverSigned, isMinor, applyMode = false, clubs = [] }: Props) {
   const needsWaiver = !!waiver && !waiverSigned;
   const [state, formAction, pending] = useActionState(action, null);
   const initial = divisions.find((d) => d.id === defaultDivisionId)?.id || divisions[0]?.id || "";
@@ -68,7 +72,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
 
   if (!selected) return null;
 
-  const isFull = selected.registeredCount >= selected.maxTeams;
+  const isFull = !applyMode && selected.registeredCount >= selected.maxTeams;
   const activeQuote = applied && applied.divisionId === selected.id ? applied : null;
 
   // Prices before any code: the current tier price (already in totalFeeCents) plus the card fee when passed on.
@@ -174,7 +178,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
                   <div className="choice-main">
                     <div className="choice-title">
                       {d.name}
-                      {full ? <span className="badge badge-amber">Waitlist</span> : null}
+                      {full && !applyMode ? <span className="badge badge-amber">Waitlist</span> : null}
                     </div>
                     <div className="choice-sub">
                       {d.formatLabel} · {d.categoryLabel} · {d.teamSize === 1 ? "Singles entry" : `${d.teamSize}-player team`} · {d.registeredCount} / {d.maxTeams} teams
@@ -198,9 +202,24 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
         <div>
           <div className="form-section-head">
             <span className="eyebrow">Step 2</span>
-            <h3>Team & partner</h3>
-            <p>{selected.teamSize === 1 ? "This is a singles division, so no partner is needed." : selected.teamSize === 2 ? "Bring a partner or let the organizer help you find one." : "Register your team as captain. The organizer completes and confirms the full roster before the first session."}</p>
+            <h3>{applyMode ? "Home club, team & partner" : "Team & partner"}</h3>
+            <p>
+              {applyMode ? "Your team represents a club you belong to. " : ""}
+              {selected.teamSize === 1 ? "This is a singles division, so no partner is needed." : selected.teamSize === 2 ? applyMode ? "Add your partner now, or apply alone and the commissioner can help complete the roster." : "Bring a partner or let the organizer help you find one." : "Register your team as captain. The organizer completes and confirms the full roster before the first session."}
+            </p>
           </div>
+
+          {applyMode ? (
+            <div className="field mb-2">
+              <label className="label" htmlFor="clubId">Home club</label>
+              <select className="select" id="clubId" name="clubId" required defaultValue={clubs[0]?.id || ""}>
+                {clubs.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <span className="hint">Your team plays for this club and appears on its club dashboard. You can apply for any club you belong to.</span>
+            </div>
+          ) : null}
 
           {selected.teamSize === 2 ? (
             <div className="stack">
@@ -239,7 +258,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
               Team name {kind === "league" ? "" : <span className="opt">Optional — we&apos;ll use player names if blank</span>}
             </label>
             <input className="input" id="teamName" name="teamName" maxLength={60} placeholder={kind === "league" ? "e.g. Riverside Rallies" : "e.g. Kings County Kitchen"} required={kind === "league"} />
-            {kind === "league" ? <span className="hint">This name appears in the standings and schedule.</span> : null}
+            {kind === "league" ? <span className="hint">{applyMode ? "This name appears in the standings, schedule and your club's dashboard." : "This name appears in the standings and schedule."}</span> : null}
           </div>
         </div>
 
@@ -289,6 +308,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
           </div>
         ) : null}
 
+        {!applyMode ? (
         <div>
           <div className="form-section-head">
             <span className="eyebrow">Discount code</span>
@@ -339,13 +359,14 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
             </p>
           ) : null}
         </div>
+        ) : null}
 
         <label className="check">
           <input type="checkbox" name="agree" required />
           <span>{rulesAcceptanceText(kind, eventName)}</span>
         </label>
 
-        {!isFull ? (
+        {!applyMode && !isFull ? (
           <div className="stack-sm" style={{ border: "1px solid var(--line)", borderRadius: 12, padding: "12px 14px" }}>
             <div className="row-between small">
               <span className="muted">{kind === "tournament" ? "Entry fee" : "Team fee"}</span>
@@ -369,20 +390,28 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
         <div className="register-total">
           <div>
             <div className="eyebrow">Total due today</div>
-            <div className="small muted">{feeNote}</div>
+            <div className="small muted">
+              {applyMode
+                ? "Nothing is due to apply. The commissioner reviews your team first. If your team is approved and the league has a team fee, the captain gets a checkout link."
+                : feeNote}
+            </div>
           </div>
-          <strong>{isFull ? "Nothing due today" : dueTodayCents === 0 ? "Free" : money(dueTodayCents)}</strong>
+          <strong>{applyMode ? "Free" : isFull ? "Nothing due today" : dueTodayCents === 0 ? "Free" : money(dueTodayCents)}</strong>
         </div>
 
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={pending} aria-busy={pending}>
-          {pending ? <span className="spinner" aria-hidden="true" /> : !isFull && dueTodayCents > 0 ? <CreditCard size={17} /> : <Check size={17} />}
-          {pending ? (isFull ? "Joining the waitlist…" : "Saving your entry…") : isFull ? "Join the waitlist" : dueTodayCents > 0 ? `Continue to payment · ${money(dueTodayCents)}` : "Complete registration"}
+          {pending ? <span className="spinner" aria-hidden="true" /> : !applyMode && !isFull && dueTodayCents > 0 ? <CreditCard size={17} /> : <Check size={17} />}
+          {pending
+            ? applyMode ? "Sending application…" : isFull ? "Joining the waitlist…" : "Saving your entry…"
+            : applyMode ? "Submit application" : isFull ? "Join the waitlist" : dueTodayCents > 0 ? `Continue to payment · ${money(dueTodayCents)}` : "Complete registration"}
         </button>
         <p className="tiny muted center">
           <Users size={12} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
-          {isFull
-            ? "This division is currently full. Your entry will join the waitlist and no payment is due now."
-            : "Your spot is held while you complete checkout. Payment is recorded securely in the ThirdShot ledger."}
+          {applyMode
+            ? "The commissioner reviews every team application. You get a notice when your team is approved or declined."
+            : isFull
+              ? "This division is currently full. Your entry will join the waitlist and no payment is due now."
+              : "Your spot is held while you complete checkout. Payment is recorded securely in the ThirdShot ledger."}
         </p>
       </div>
     </form>

@@ -21,7 +21,7 @@ type DivisionValues = { id: string; name: string; description: string | null; te
 function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { leagueId: string; leagueFormat: string; division?: DivisionValues; submitLabel: string }) {
   const key = division?.id || "new";
   const defaultSize = leagueFormat === "SINGLES" ? 1 : division?.teamSize ?? 2;
-  // Live formats set the team size: singles is always 1, fixed-team is 2 to 4. Older leagues can still pick 1 to 4.
+  // Live formats set the team size: singles is always 1, fixed-team and inter-club are 2 to 4. Older leagues can still pick 1 to 4.
   const sizeOptions = LEAGUE_FORMATS.some((f) => f.value === leagueFormat)
     ? leagueFormat === "SINGLES"
       ? [1]
@@ -51,7 +51,7 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
               ))}
             </select>
           )}
-          <span className="hint">{leagueFormat === "SINGLES" ? "A singles league uses 1-player teams." : leagueFormat === "FIXED_DOUBLES" ? "Fixed-team leagues use 2 to 4 players per team." : "All players on a roster count toward the team size before scheduling."}</span>
+          <span className="hint">{leagueFormat === "SINGLES" ? "A singles league uses 1-player teams." : leagueFormat === "FIXED_DOUBLES" ? "Fixed-team leagues use 2 to 4 players per team." : leagueFormat === "INTER_CLUB" ? "Inter-club leagues use 2 to 4 players per team. Substitutes do not count toward team size." : "All players on a roster count toward the team size before scheduling."}</span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`ld-finals-${key}`}>Finals after the round robin</label>
