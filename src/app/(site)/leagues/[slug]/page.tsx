@@ -8,6 +8,7 @@ import {
   MapPin,
   ShieldCheck,
   Table2,
+  TriangleAlert,
   Trophy,
   Users,
 } from "lucide-react";
@@ -126,6 +127,22 @@ export default async function LeagueDetailPage({
       : [],
   );
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
+  // Inter-club divisions that are full while applications are still open. Shown on every tab.
+  const fullDivisions =
+    interClub && registrationOpen
+      ? league.divisions
+          .filter((d) => d.teams.length >= d.maxTeams)
+          .map((d) => ({
+            id: d.id,
+            name: d.name,
+            teams: d.teams.length,
+            maxTeams: d.maxTeams,
+            unit: d.teamSize === 1 ? "players" : "teams",
+            appliedCount: appliedCounts.get(d.id) ?? 0,
+          }))
+      : [];
+  const waitingText = (n: number) =>
+    n === 0 ? "No applications are waiting for review." : n === 1 ? "1 application is waiting for review." : `${n} applications are waiting for review.`;
   const completedMatches = league.matches.filter((m) => m.status === "COMPLETED").length;
   // Regular-season table from round-robin matches only. Playoff matches decide the finals.
   const divisionSummaries = league.divisions.map((division) => {
@@ -276,6 +293,19 @@ export default async function LeagueDetailPage({
               payment={unpaidEntry.payment}
               note={`Your team's place in ${unpaidEntry.division.name} is held until payment is complete.`}
             />
+          </div>
+        ) : null}
+
+        {tab !== "overview" && fullDivisions.length > 0 ? (
+          <div className="stack-sm mb-3" role="status">
+            {fullDivisions.map((d) => (
+              <InfoNote key={d.id} tone="warning">
+                <strong>
+                  {d.name} is full ({d.teams} / {d.maxTeams} {d.unit}).
+                </strong>{" "}
+                {waitingText(d.appliedCount)} You can still apply. Approval is not guaranteed.
+              </InfoNote>
+            ))}
           </div>
         ) : null}
 
@@ -439,6 +469,22 @@ export default async function LeagueDetailPage({
                       {league.regClosesAt ? `Closes ${fmtDate(league.regClosesAt, "long")}.` : interClub ? "Application review before the season starts." : "Register before the season starts."}{" "}
                       {interClub ? "Applications are free; the team fee is due if the commissioner approves your team." : singlesLeague ? "One fee covers your season." : "Team fee is split however you like."}
                     </p>
+                    {fullDivisions.map((d) => (
+                      <div
+                        key={d.id}
+                        className="alert"
+                        role="status"
+                        style={{ marginTop: 12, background: "rgba(253, 241, 216, 0.14)", borderColor: "rgba(244, 223, 177, 0.45)", color: "#f6e3b8", fontSize: 12.5 }}
+                      >
+                        <TriangleAlert size={16} />
+                        <span>
+                          <strong>
+                            {d.name} is full ({d.teams} / {d.maxTeams} {d.unit}).
+                          </strong>{" "}
+                          {waitingText(d.appliedCount)} You can still apply. Approval is not guaranteed.
+                        </span>
+                      </div>
+                    ))}
                   </>
                 ) : (
                   <>
