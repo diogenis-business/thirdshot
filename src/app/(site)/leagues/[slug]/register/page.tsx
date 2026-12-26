@@ -12,6 +12,7 @@ import { RegisterForm, type RegisterDivisionOption } from "@/components/client/R
 import { eventWaiverState, isMinorUser } from "@/lib/waivers";
 import { registerLeagueAction } from "@/app/actions/registrations";
 import { ratingRangeLabel, ratingSubject } from "@/lib/ratings";
+import { appliedCountsByDivision } from "@/lib/interclub-server";
 
 export const metadata = { title: "Register for league" };
 
@@ -44,17 +45,7 @@ export default async function LeagueRegisterPage({
   });
   if (!league || league.status === "DRAFT") notFound();
   // Inter-club leagues: applications waiting for review, per division.
-  const appliedCounts = new Map(
-    league.format === "INTER_CLUB"
-      ? (
-          await prisma.leagueRegistration.groupBy({
-            by: ["divisionId"],
-            where: { leagueId: league.id, status: "APPLIED" },
-            _count: { _all: true },
-          })
-        ).map((row) => [row.divisionId, row._count._all] as const)
-      : [],
-  );
+  const appliedCounts = league.format === "INTER_CLUB" ? await appliedCountsByDivision(league.id) : new Map<string, number>();
 
   const now = new Date();
   const closedReason =

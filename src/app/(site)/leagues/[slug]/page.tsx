@@ -8,7 +8,6 @@ import {
   MapPin,
   ShieldCheck,
   Table2,
-  TriangleAlert,
   Trophy,
   Users,
 } from "lucide-react";
@@ -24,6 +23,9 @@ import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForL
 import { rosterPlayers, substituteMembers } from "@/lib/roster";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
+import { FullDivisionNote } from "@/components/site/FullDivisionNote";
+import { isDivisionFull } from "@/lib/interclub";
+import { appliedCountsByDivision } from "@/lib/interclub-server";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 
@@ -115,34 +117,22 @@ export default async function LeagueDetailPage({
   const closedByDate = league.regClosesAt ? now > league.regClosesAt : false;
   const registrationOpen = league.status === "PUBLISHED" && !closedByDate;
   // Inter-club leagues: applications waiting for review, per division.
-  const appliedCounts = new Map(
-    interClub
-      ? (
-          await prisma.leagueRegistration.groupBy({
-            by: ["divisionId"],
-            where: { leagueId: league.id, status: "APPLIED" },
-            _count: { _all: true },
-          })
-        ).map((row) => [row.divisionId, row._count._all] as const)
-      : [],
-  );
+  const appliedCounts = interClub ? await appliedCountsByDivision(league.id) : new Map<string, number>();
   const teamCount = league.divisions.reduce((sum, d) => sum + d.teams.length, 0);
   // Inter-club divisions that are full while applications are still open. Shown on every tab.
   const fullDivisions =
     interClub && registrationOpen
       ? league.divisions
-          .filter((d) => d.teams.length >= d.maxTeams)
+          .filter((d) => isDivisionFull(d.teams.length, d.maxTeams))
           .map((d) => ({
             id: d.id,
             name: d.name,
             teams: d.teams.length,
             maxTeams: d.maxTeams,
-            unit: d.teamSize === 1 ? "players" : "teams",
+            teamSize: d.teamSize,
             appliedCount: appliedCounts.get(d.id) ?? 0,
           }))
       : [];
-  const waitingText = (n: number) =>
-    n === 0 ? "No applications are waiting for review." : n === 1 ? "1 application is waiting for review." : `${n} applications are waiting for review.`;
   const completedMatches = league.matches.filter((m) => m.status === "COMPLETED").length;
   // Regular-season table from round-robin matches only. Playoff matches decide the finals.
   const divisionSummaries = league.divisions.map((division) => {
@@ -297,14 +287,17 @@ export default async function LeagueDetailPage({
         ) : null}
 
         {tab !== "overview" && fullDivisions.length > 0 ? (
-          <div className="stack-sm mb-3" role="status">
+          <div className="stack-sm mb-3">
             {fullDivisions.map((d) => (
-              <InfoNote key={d.id} tone="warning">
-                <strong>
-                  {d.name} is full ({d.teams} / {d.maxTeams} {d.unit}).
-                </strong>{" "}
-                {waitingText(d.appliedCount)} You can still apply. Approval is not guaranteed.
-              </InfoNote>
+              <FullDivisionNote
+                key={d.id}
+                variant="warning"
+                divisionName={d.name}
+                registeredCount={d.teams}
+                maxTeams={d.maxTeams}
+                teamSize={d.teamSize}
+                appliedCount={d.appliedCount}
+              />
             ))}
           </div>
         ) : null}
@@ -349,7 +342,7 @@ export default async function LeagueDetailPage({
                 <div className="mt-2 stack-sm">
                   {league.divisions.map((d) => {
                     const appliedCount = appliedCounts.get(d.id) ?? 0;
-                    const full = interClub && d.teams.length >= d.maxTeams;
+                    const full = interClub && isDivisionFull(d.teams.length, d.maxTeams);
                     return (
                       <div className="division-card" key={d.id}>
                         <div>
@@ -365,21 +358,13 @@ export default async function LeagueDetailPage({
                             {d.description ? <span>{d.description}</span> : null}
                           </div>
                           {full && registrationOpen ? (
-                            <div className="alert alert-info" role="status" style={{ marginTop: 10, fontSize: 12.5 }}>
-                              <Users size={16} />
-                              <span>
-                                <strong>
-                                  This division is full ({d.teams.length} / {d.maxTeams} {d.teamSize === 1 ? "players" : "teams"}).
-                                </strong>{" "}
-                                You can still apply.{" "}
-                                {appliedCount === 0
-                                  ? "No applications are waiting for review."
-                                  : appliedCount === 1
-                                    ? "1 application is waiting for review."
-                                    : `${appliedCount} applications are waiting for review.`}{" "}
-                                The commissioner can approve a team only when a spot opens. Approval is not guaranteed.
-                              </span>
-                            </div>
+                            <FullDivisionNote
+                              style={{ marginTop: 10, fontSize: 12.5 }}
+                              registeredCount={d.teams.length}
+                              maxTeams={d.maxTeams}
+                              teamSize={d.teamSize}
+                              appliedCount={appliedCount}
+                            />
                           ) : null}
                         </div>
                         <div className="division-side">
@@ -470,20 +455,17 @@ export default async function LeagueDetailPage({
                       {interClub ? "Applications are free; the team fee is due if the commissioner approves your team." : singlesLeague ? "One fee covers your season." : "Team fee is split however you like."}
                     </p>
                     {fullDivisions.map((d) => (
-                      <div
+                      <FullDivisionNote
                         key={d.id}
-                        className="alert"
-                        role="status"
-                        style={{ marginTop: 12, background: "rgba(253, 241, 216, 0.14)", borderColor: "rgba(244, 223, 177, 0.45)", color: "#f6e3b8", fontSize: 12.5 }}
-                      >
-                        <TriangleAlert size={16} />
-                        <span>
-                          <strong>
-                            {d.name} is full ({d.teams} / {d.maxTeams} {d.unit}).
-                          </strong>{" "}
-                          {waitingText(d.appliedCount)} You can still apply. Approval is not guaranteed.
-                        </span>
-                      </div>
+                        variant="warning"
+                        tone="dark"
+                        style={{ marginTop: 12 }}
+                        divisionName={d.name}
+                        registeredCount={d.teams}
+                        maxTeams={d.maxTeams}
+                        teamSize={d.teamSize}
+                        appliedCount={d.appliedCount}
+                      />
                     ))}
                   </>
                 ) : (
