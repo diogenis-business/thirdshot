@@ -66,8 +66,8 @@ export default async function AdminTournamentsPage({
             </select>
           </div>
           <div className="search-submit">
-            <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Filter
+            <button type="submit" className="btn btn-primary" aria-label="Filter" title="Filter">
+              <Search size={18} aria-hidden="true" />
             </button>
           </div>
         </form>

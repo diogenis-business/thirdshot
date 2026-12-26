@@ -178,8 +178,8 @@ export default async function LeaguesPage({
               <DateField id="l-to" name="to" defaultValue={toRaw} />
             </div>
             <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Search
+              <button type="submit" className="btn btn-primary" aria-label="Search" title="Search">
+                <Search size={18} aria-hidden="true" />
               </button>
             </div>
           </form>

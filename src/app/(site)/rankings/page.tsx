@@ -156,8 +156,8 @@ export default async function RankingsPage({
               <div style={{ fontSize: 14, fontWeight: 600, padding: "2px 0" }}>Profile rating, then wins</div>
             </div>
             <div className="search-submit">
-              <button type="submit" className="btn btn-primary">
-                <Search size={16} /> Apply
+              <button type="submit" className="btn btn-primary" aria-label="Apply" title="Apply">
+                <Search size={18} aria-hidden="true" />
               </button>
             </div>
           </form>
