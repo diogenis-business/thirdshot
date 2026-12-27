@@ -100,7 +100,7 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
   }
 
   return (
-    <div className="filter-panel">
+    <div className={cn("filter-panel", layout)}>
       <form method="get" action={action} className={cn("search-bar", layout)} role={role}>
         {hidden
           ? Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)
@@ -138,7 +138,21 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
           </button>
         </div>
       </form>
-      {isActive && count ? <p className="filter-result">{resultText(count)}</p> : null}
+      {isActive && count ? (
+        <p className="filter-result">
+          <span>{resultText(count)}</span>
+          <Link href={clearTarget} className="filter-clear-under">
+            Clear filters
+          </Link>
+        </p>
+      ) : null}
+      {isActive && !count ? (
+        <p className="filter-result filter-clear-line">
+          <Link href={clearTarget} className="filter-clear-under">
+            Clear filters
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
