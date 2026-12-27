@@ -10,6 +10,8 @@ import { ActionForm } from "@/components/client/ActionForm";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { BracketBoard, type BracketLite } from "@/components/site/BracketBoard";
+import { FinalStandingsTable } from "@/components/site/FinalStandingsTable";
+import { computeFinalStandings, type FinalStandingsPool } from "@/lib/final-standings";
 import { generatePoolPlayoffsAction, generateTournamentDrawAction, resetTournamentDrawAction } from "@/app/actions/manage-draws";
 
 export const metadata = { title: "Tournament brackets" };
@@ -113,6 +115,21 @@ export default async function TournamentBracketsManagePage({
             const top4Ready =
               pools.length > 1 && pools.every((pool) => new Set(pool.matches.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean)).size >= 4);
             const waitingTeams = division.teams.length - eligible.length;
+            // Pool play with a playoff bracket: one table for every team, same as the public page.
+            const finalStandings =
+              division.format === "POOL_PLAY" && pools.length > 0 && playoffs.length > 0
+                ? computeFinalStandings(
+                    pools.map((pool): FinalStandingsPool => {
+                      const teamMap = new Map<string, NonNullable<(typeof pool.matches)[number]["teamA"]>>();
+                      for (const m of pool.matches) {
+                        if (m.teamA) teamMap.set(m.teamA.id, m.teamA);
+                        if (m.teamB) teamMap.set(m.teamB.id, m.teamB);
+                      }
+                      return { name: pool.poolName || pool.name, teams: [...teamMap.values()], matches: pool.matches };
+                    }),
+                    playoffs.flatMap((b) => b.matches),
+                  )
+                : null;
 
             return (
               <section key={division.id} id={`division-${division.id}`}>
@@ -275,6 +292,11 @@ export default async function TournamentBracketsManagePage({
                           <BracketBoard key={bracket.id} bracket={bracket} manage singles={division.category === "SINGLES"} />
                         ))}
                       </div>
+                      {finalStandings ? (
+                        <div className="mt-3">
+                          <FinalStandingsTable rows={finalStandings} />
+                        </div>
+                      ) : null}
                       <p className="tiny muted mt-2">
                         <Info size={12} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
                         Click any match card to open the score page. Winners and losers advance automatically; grand finals create a reset match when needed.
