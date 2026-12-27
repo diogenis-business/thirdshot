@@ -26,8 +26,8 @@ function StandingsTable({ rows }: { rows: ReturnType<typeof computeStandings> })
             <th className="num">Played</th>
             <th className="num">W</th>
             <th className="num">L</th>
-            <th className="num">Pts for</th>
-            <th className="num">Pts against</th>
+            <th className="num" title="Points for">PF</th>
+            <th className="num" title="Points against">PA</th>
             <th className="num">Diff</th>
             <th>Form</th>
           </tr>
