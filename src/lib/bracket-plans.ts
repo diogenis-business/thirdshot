@@ -305,20 +305,99 @@ export function buildLeaguePlayoffPlan(
   };
 }
 
+function permutations<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i++) {
+    for (const rest of permutations([...items.slice(0, i), ...items.slice(i + 1)])) out.push([items[i], ...rest]);
+  }
+  return out;
+}
+
+/** Seed numbers that meet in each round (first round first) when the higher seed wins every match. */
+function chalkRounds(size: number): Array<Array<[number, number]>> {
+  let alive = seedOrder(size);
+  const rounds: Array<Array<[number, number]>> = [];
+  while (alive.length > 1) {
+    const pairs: Array<[number, number]> = [];
+    const next: number[] = [];
+    for (let i = 0; i < alive.length; i += 2) {
+      pairs.push([alive[i], alive[i + 1]]);
+      next.push(Math.min(alive[i], alive[i + 1]));
+    }
+    rounds.push(pairs);
+    alive = next;
+  }
+  return rounds;
+}
+
 /**
  * Seed order for a pool-play playoff. `pools` lists each pool's teams in
- * standings order (winner first). One pool sends its top four; two to four
- * pools send the top two from each. The order keeps poolmates from meeting in
- * the first round of the bracket (1 vs 16, 8 vs 9, ... for a 16-team draw).
+ * standings order (winner first). One pool always sends its top four; two to
+ * four pools send the top `advance` teams from each pool (2 or 4). Seeds are
+ * grouped by pool place and ordered so poolmates do not meet in the first
+ * round (or earlier than needed) of the bracket.
  */
-export function poolPlayoffSeeds(pools: string[][]): string[] {
+export function poolPlayoffSeeds(pools: string[][], advance: 2 | 4 = 2): string[] {
+  if (pools.length === 0) throw new Error("No pools to seed.");
   if (pools.length === 1) return pools[0].slice(0, 4);
-  if (pools.length < 2 || pools.length > 4) throw new Error("Playoff generation supports one to four pools.");
-  const winners = pools.map((pool) => pool[0]);
-  const runnersUp = pools.map((pool) => pool[1]);
-  // Three pools: rotate the runners-up so C1 does not meet C2 in the first round.
-  const orderedRunnersUp = pools.length === 3 ? [runnersUp[1], runnersUp[2], runnersUp[0]] : runnersUp;
-  return [...winners, ...orderedRunnersUp];
+  if (pools.length > 4) throw new Error("Playoff generation supports one to four pools.");
+  if (advance !== 2 && advance !== 4) throw new Error("Teams advancing from each pool must be 2 or 4.");
+  if (pools.some((pool) => pool.length < advance)) {
+    throw new Error(`Each pool needs at least ${advance} teams for the playoff.`);
+  }
+
+  const poolOf = new Map<string, number>();
+  pools.forEach((pool, index) => pool.slice(0, advance).forEach((id) => poolOf.set(id, index)));
+  const orders = permutations(pools.map((_, index) => index));
+  const rounds = chalkRounds(nextPowerOfTwo(pools.length * advance));
+
+  const placeSeeds = (poolOrders: number[][]) => {
+    const seeds: string[] = [];
+    for (let place = 0; place < advance; place++) {
+      for (const poolIndex of poolOrders[place]) seeds.push(pools[poolIndex][place]);
+    }
+    return seeds;
+  };
+  // A poolmate meeting in the first round is worst; before the final is next. The final is fine.
+  const penalty = (seeds: string[]) => {
+    let bad = 0;
+    rounds.forEach((pairs, roundIndex) => {
+      for (const [a, b] of pairs) {
+        const teamA = seeds[a - 1];
+        const teamB = seeds[b - 1];
+        if (teamA && teamB && poolOf.get(teamA) === poolOf.get(teamB)) {
+          bad += roundIndex === 0 ? 1000 : roundIndex === rounds.length - 1 ? 0 : 10;
+        }
+      }
+    });
+    return bad;
+  };
+
+  // The first group keeps pool order, so the top seeds (and any byes) follow pool order.
+  // Each later place tries pool orders until no poolmates meet early.
+  const chosenOrders: number[][] = [orders[0]];
+  let bestPenalty = Infinity;
+  let bestSeeds: string[] = [];
+  const search = (place: number): void => {
+    if (bestPenalty === 0) return;
+    if (place === advance) {
+      const seeds = placeSeeds(chosenOrders);
+      const bad = penalty(seeds);
+      if (bad < bestPenalty) {
+        bestPenalty = bad;
+        bestSeeds = seeds;
+      }
+      return;
+    }
+    for (const order of orders) {
+      chosenOrders[place] = order;
+      search(place + 1);
+      if (bestPenalty === 0) return;
+    }
+  };
+  search(1);
+  return bestSeeds;
 }
 
 export function buildPoolPlayPlans(teamCount: number, poolCount: number): PlannedBracket[] {

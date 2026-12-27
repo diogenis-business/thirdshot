@@ -200,7 +200,17 @@ function RoundColumns({
   );
 }
 
-function PoolTable({ title, matches, manage, qualifiers = 2 }: { title: string; matches: MatchLite[]; manage?: boolean; qualifiers?: number }) {
+function PoolTable({
+  title,
+  matches,
+  manage,
+  qualifiers = 2,
+}: {
+  title: string;
+  matches: MatchLite[];
+  manage?: boolean;
+  qualifiers?: number | "choice";
+}) {
   const teamMap = new Map<string, TeamLite>();
   for (const m of matches) {
     if (m.teamA) teamMap.set(m.teamA.id, m.teamA);
@@ -214,7 +224,10 @@ function PoolTable({ title, matches, manage, qualifiers = 2 }: { title: string; 
       <div className="bracket-head">
         <div>
           <h3>{title}</h3>
-          <p>Round robin · top {qualifiers} advance when playoffs are generated</p>
+          <p>
+            Round robin · {qualifiers === "choice" ? "top 2 or top 4 from each pool" : `top ${qualifiers}`} advance when playoffs are
+            generated
+          </p>
         </div>
       </div>
       <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
@@ -291,7 +304,17 @@ function PoolTable({ title, matches, manage, qualifiers = 2 }: { title: string; 
  * match list. Elimination brackets show round columns, a grand final section
  * and a champion once the final is decided. Bye cards are left out.
  */
-export function BracketBoard({ bracket, manage, singles, qualifiers }: { bracket: BracketLite; manage?: boolean; singles?: boolean; qualifiers?: number }) {
+export function BracketBoard({
+  bracket,
+  manage,
+  singles,
+  qualifiers,
+}: {
+  bracket: BracketLite;
+  manage?: boolean;
+  singles?: boolean;
+  qualifiers?: number | "choice";
+}) {
   const isTable =
     bracket.stage === "POOL" ||
     bracket.format === "ROUND_ROBIN" ||

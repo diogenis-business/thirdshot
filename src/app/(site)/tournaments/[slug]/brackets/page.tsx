@@ -129,7 +129,7 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                           key={bracket.id}
                           bracket={bracket}
                           singles={division.category === "SINGLES"}
-                          qualifiers={pools.length === 1 ? 4 : 2}
+                          qualifiers={pools.length === 1 ? 4 : "choice"}
                         />
                       ))}
                     </div>

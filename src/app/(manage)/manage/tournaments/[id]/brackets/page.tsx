@@ -110,6 +110,8 @@ export default async function TournamentBracketsManagePage({
             const others = division.brackets.filter((b) => b.stage !== "POOL");
             const poolMatches = pools.flatMap((b) => b.matches);
             const poolsDone = poolMatches.length > 0 && poolMatches.every((m) => ["COMPLETED", "CANCELLED"].includes(m.status));
+            const top4Ready =
+              pools.length > 1 && pools.every((pool) => new Set(pool.matches.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean)).size >= 4);
             const waitingTeams = division.teams.length - eligible.length;
 
             return (
@@ -217,12 +219,28 @@ export default async function TournamentBracketsManagePage({
                                   <strong>Pool play is complete.</strong> Generate the playoff from the standings:{" "}
                                   {pools.length === 1
                                     ? "the top four teams, seeded 1 vs 4 and 2 vs 3."
-                                    : pools.length === 2
-                                      ? "top two from each pool (A1 vs B2, B1 vs A2)."
-                                      : pools.length === 3
-                                        ? "top two from each pool: six teams, and the top two seeds get a bye."
-                                        : "top two from each pool: eight teams."}
+                                    : "pick how many teams advance from each pool below."}
                                 </p>
+                                {pools.length > 1 ? (
+                                  <div className="form-grid">
+                                    <div className="field">
+                                      <label className="label" htmlFor={`advance-${division.id}`}>
+                                        Teams advancing from each pool
+                                      </label>
+                                      <select className="select" id={`advance-${division.id}`} name="advance" defaultValue="2">
+                                        <option value="2">Top 2 from each pool ({pools.length * 2} teams)</option>
+                                        <option value="4" disabled={!top4Ready}>
+                                          Top 4 from each pool ({pools.length * 4} teams)
+                                        </option>
+                                      </select>
+                                      <span className="hint">
+                                        {top4Ready
+                                          ? "Top 4 from each pool makes a larger playoff bracket. Top 2 is the default."
+                                          : "Top 4 needs at least four teams in every pool."}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ) : null}
                               </ActionForm>
                             </div>
                           ) : !poolsDone && playoffs.length === 0 ? (
@@ -241,7 +259,7 @@ export default async function TournamentBracketsManagePage({
                               bracket={bracket}
                               manage
                               singles={division.category === "SINGLES"}
-                              qualifiers={pools.length === 1 ? 4 : 2}
+                              qualifiers={pools.length === 1 ? 4 : "choice"}
                             />
                           ))}
                         </div>
