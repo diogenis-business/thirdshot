@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth";
 import { label as pretty } from "@/lib/format";
 import { requireTournamentManager } from "@/lib/manage";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
+import { computeFinalStandings, type FinalStandingsPool } from "@/lib/final-standings";
+import { FinalStandingsTable } from "@/components/site/FinalStandingsTable";
 import { Badge, EmptyState, Flash, InfoNote, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { TournamentTabs } from "@/components/app/ManageNav";
@@ -107,7 +109,25 @@ export default async function TournamentResultsPage({
       });
       const playoffMatches = bracketMatches.filter((m) => m.bracketId && division.brackets.some((b) => b.id === m.bracketId && b.stage === "PLAYOFF"));
       const elim = computeEliminationResult(playoffMatches);
-      return { division, kind: "pools" as const, pools, elim, done, total: active.length, finished, champion: elim.champion ? { name: elim.champion.name || elim.champion.members?.map((m) => m.user?.lastName).join(" / ") || "Champion" } : null };
+      // Same combined table as the bracket pages, once pools and a playoff exist.
+      const finalStandings =
+        pools.length > 0 && playoffMatches.length > 0
+          ? computeFinalStandings(
+              division.brackets
+                .filter((b) => b.stage === "POOL")
+                .map((b): FinalStandingsPool => {
+                  const matches = bracketMatches.filter((m) => m.bracketId === b.id);
+                  const teamIds = new Set(matches.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean));
+                  return {
+                    name: b.poolName || b.name,
+                    teams: division.teams.filter((t) => teamIds.has(t.id)),
+                    matches,
+                  };
+                }),
+              playoffMatches,
+            )
+          : null;
+      return { division, kind: "pools" as const, pools, elim, finalStandings, done, total: active.length, finished, champion: elim.champion ? { name: elim.champion.name || elim.champion.members?.map((m) => m.user?.lastName).join(" / ") || "Champion" } : null };
     }
     const elim = computeEliminationResult(bracketMatches);
     return { division, kind: "elim" as const, elim, done, total: active.length, finished, champion: elim.champion ? { name: elim.champion.name || elim.champion.members?.map((m) => m.user?.lastName).join(" / ") || "Champion" } : null };
@@ -236,6 +256,13 @@ export default async function TournamentResultsPage({
                       </div>
                     ))}
                   </div>
+                  {(divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).finalStandings ? (
+                    <div className="mt-3">
+                      <FinalStandingsTable
+                        rows={(divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).finalStandings!}
+                      />
+                    </div>
+                  ) : null}
                 </>
               )}
             </section>
