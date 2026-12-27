@@ -215,6 +215,14 @@ export function pct(value: number) {
   return `${Math.round(value)}%`;
 }
 
+/** Point difference as a share of all points in the games: 44–8 gives "+69.2%". */
+export function diffPct(pointsFor: number, pointsAgainst: number) {
+  const total = pointsFor + pointsAgainst;
+  if (total === 0) return "—";
+  const rounded = Math.round(((pointsFor - pointsAgainst) / total) * 1000) / 10 || 0;
+  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)}%`;
+}
+
 export function ordinal(n: number) {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;

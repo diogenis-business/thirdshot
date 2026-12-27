@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeFinalStandings, type FinalStandingsPlayoffMatch, type FinalStandingsPool } from "@/lib/final-standings";
+import { diffPct } from "@/lib/format";
 
 function team(id: string, seed: number) {
   return { id, name: `Team ${id.toUpperCase()}`, seed, members: [] };
@@ -64,6 +65,16 @@ const semifinals = [
 ];
 const final = playoffMatch(2, "WINNERS", "a1", "b1", "b1");
 const bronze = playoffMatch(2, "BRONZE", "b2", "a2", "a2");
+
+describe("diffPct", () => {
+  it("shows the point difference as a share of all points in the games", () => {
+    expect(diffPct(44, 8)).toBe("+69.2%");
+    expect(diffPct(36, 19)).toBe("+30.9%");
+    expect(diffPct(23, 27)).toBe("-8.0%");
+    expect(diffPct(11, 11)).toBe("0.0%");
+    expect(diffPct(0, 0)).toBe("—");
+  });
+});
 
 describe("computeFinalStandings", () => {
   it("orders every team by playoff finish, then by round-robin record", () => {

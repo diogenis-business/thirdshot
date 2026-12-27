@@ -16,6 +16,7 @@
     "test": "vitest run",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed-demo": "tsx scripts/seed-demo-tournaments.ts --demo",
     "admin:create": "tsx scripts/create-admin.ts",
     "db:geocode-clubs": "tsx scripts/geocode-clubs.ts",
     "db:studio": "prisma studio",

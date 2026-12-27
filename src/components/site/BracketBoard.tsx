@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Trophy } from "lucide-react";
-import { fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
+import { diffPct, fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
 import { disciplineRating } from "@/lib/ratings";
 import { playoffSeedMap } from "@/lib/bracket-plans";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
@@ -242,7 +242,7 @@ function PoolTable({
         </div>
       </div>
       <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
-        <table className="standing-table" style={{ minWidth: 480 }}>
+        <table className="standing-table" style={{ minWidth: 620 }}>
           <thead>
             <tr>
               <th>#</th>
@@ -250,7 +250,9 @@ function PoolTable({
               <th className="num">W</th>
               <th className="num">L</th>
               <th className="num">Pts for</th>
+              <th className="num">Pts against</th>
               <th className="num">Diff</th>
+              <th className="num">Diff %</th>
             </tr>
           </thead>
           <tbody>
@@ -265,7 +267,9 @@ function PoolTable({
                 <td className="num">{row.wins}</td>
                 <td className="num">{row.losses}</td>
                 <td className="num">{row.pointsFor}</td>
+                <td className="num">{row.pointsAgainst}</td>
                 <td className="num">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
+                <td className="num">{diffPct(row.pointsFor, row.pointsAgainst)}</td>
               </tr>
             ))}
           </tbody>
