@@ -95,8 +95,10 @@ export function computeFinalStandings(
   // Still playing: a playoff match with both teams that has no result yet.
   for (const m of played) {
     if (m.status === "COMPLETED" && m.winnerTeamId) continue;
-    set(m.teamAId, m.round + 0.9, "Still playing");
-    set(m.teamBId, m.round + 0.9, "Still playing");
+    // Bronze-match teams can only finish third or fourth: keep them below the finalists.
+    const value = m.bracketType === "BRONZE" ? finalRound + 0.2 : m.round + 0.9;
+    set(m.teamAId, value, "Still playing");
+    set(m.teamBId, value, "Still playing");
   }
 
   // Final result, then the bronze match.

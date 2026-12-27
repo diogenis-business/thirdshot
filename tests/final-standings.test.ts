@@ -109,6 +109,20 @@ describe("computeFinalStandings", () => {
     expect(rows.find((r) => r.teamId === "a1")).toMatchObject({ pool: "A", wins: 3, losses: 0, rank: 2 });
   });
 
+  it("keeps bronze-match teams below the runner-up until the bronze match is played", () => {
+    const rows = computeFinalStandings(pools, [
+      ...semifinals,
+      final,
+      playoffMatch(2, "BRONZE", "b2", "a2", null),
+    ]);
+    expect(rows.slice(0, 4).map((r) => [r.teamId, r.playoff])).toEqual([
+      ["b1", "Champion"],
+      ["a1", "Runner-up"],
+      ["b2", "Still playing"],
+      ["a2", "Still playing"],
+    ]);
+  });
+
   it("marks teams still in the playoff as still playing", () => {
     // Semifinals are done; the final and the bronze match are scheduled but not played.
     const rows = computeFinalStandings(pools, [
