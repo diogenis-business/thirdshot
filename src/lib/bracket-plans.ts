@@ -111,8 +111,8 @@ export function buildSingleEliminationPlan(
     }
   }
 
-  // Optional third-place match. It needs semifinals, so at least four teams.
-  if (opts.bronze && rounds >= 2) {
+  // Optional third-place match. It needs two real semifinals, so at least four teams.
+  if (opts.bronze && rounds >= 2 && seeds.filter((seed) => seed != null).length >= 4) {
     const semis = nodes.filter((node) => node.round === rounds - 1);
     semis.slice(0, 2).forEach((semi, index) => {
       semi.loserNext = { key: `${prefix}-bronze`, slot: index === 0 ? "A" : "B" };

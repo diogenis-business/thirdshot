@@ -190,6 +190,14 @@ export default async function TournamentBracketsManagePage({
                             </div>
                           </div>
                         ) : null}
+                        {division.format === "SINGLE_ELIMINATION" ? (
+                          <label className="check">
+                            <input type="checkbox" name="bronze" value="on" />
+                            <span>
+                              <strong>Add a bronze match.</strong> The two semifinal losers play for third place. Needs at least four teams.
+                            </span>
+                          </label>
+                        ) : null}
                       </ActionForm>
                     </>
                   ) : (

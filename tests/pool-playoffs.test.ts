@@ -108,6 +108,15 @@ describe("bronze match", () => {
     const plan = buildSingleEliminationPlan([0, 1], { stage: "PLAYOFF", bronze: true });
     expect(plan.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
   });
+
+  it("works in a main draw and is left out with fewer than four teams", () => {
+    const four = buildSingleEliminationPlan([0, 1, 2, 3], { bronze: true });
+    expect(four.nodes.filter((node) => node.bracketType === "BRONZE")).toHaveLength(1);
+    expect(four.nodes.filter((node) => node.round === 1).map((node) => node.loserNext?.slot)).toEqual(["A", "B"]);
+    // Three teams: one semifinal is a bye, so there is no third-place match.
+    const three = buildSingleEliminationPlan([0, 1, 2], { bronze: true });
+    expect(three.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
+  });
 });
 
 /** Seed label for each team, taken from the round 1 slots as the bracket page does. */

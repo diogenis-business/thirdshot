@@ -23,13 +23,14 @@ export async function generateTournamentDrawAction(_prev: ActionState, formData:
   const divisionId = String(formData.get("divisionId") || "");
   const poolRaw = String(formData.get("poolCount") || "").trim();
   const poolCount = poolRaw ? Number(poolRaw) : undefined;
+  const bronze = ["on", "1", "true"].includes(String(formData.get("bronze") || ""));
   try {
     const division = await prisma.division.findUnique({ where: { id: divisionId }, include: { tournament: true } });
     if (!division) return fail("Division not found.");
     await assertCanManageTournament(user, division.tournament);
     if (["CANCELLED", "DRAFT"].includes(division.tournament.status)) return fail("Publish the tournament before generating its draw.");
     if (poolCount !== undefined && (!Number.isInteger(poolCount) || poolCount < 1 || poolCount > 4)) return fail("Pool count must be a whole number between 1 and 4.");
-    const result = await generateTournamentDraw(divisionId, { poolCount });
+    const result = await generateTournamentDraw(divisionId, { poolCount, bronze });
     bust();
     return ok(`Draw generated: ${result.matches} match${result.matches === 1 ? "" : "es"} across ${result.brackets} bracket${result.brackets === 1 ? "" : "s"}. Set court times on the Schedule page.`);
   } catch (error) {
@@ -131,7 +132,9 @@ export async function resetTournamentDrawAction(formData: FormData) {
     const division = await prisma.division.findUnique({ where: { id: divisionId }, include: { tournament: true } });
     if (!division || division.tournamentId !== tournamentId) redirect(`${base}?error=Division%20not%20found.`);
     await assertCanManageTournament(user, division.tournament);
-    const result = await generateTournamentDraw(divisionId, { reset: true });
+    // A reset keeps the bronze match if the draw had one.
+    const hadBronze = await prisma.match.count({ where: { divisionId, bracketType: "BRONZE" } });
+    const result = await generateTournamentDraw(divisionId, { reset: true, bronze: hadBronze > 0 });
     bust();
     redirect(`${base}?notice=` + encodeURIComponent(`Draw reset for ${division.name}: ${result.matches} fresh matches created.`));
   } catch (error) {

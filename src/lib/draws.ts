@@ -103,10 +103,14 @@ async function persistPlans(
   return matchesCreated;
 }
 
-/** Generate a tournament division draw. Refuses to overwrite played matches. */
+/**
+ * Generate a tournament division draw. Refuses to overwrite played matches.
+ * With `bronze`, a single-elimination draw also gets a third-place match for
+ * the two semifinal losers.
+ */
 export async function generateTournamentDraw(
   divisionId: string,
-  opts: { poolCount?: number; reset?: boolean } = {},
+  opts: { poolCount?: number; reset?: boolean; bronze?: boolean } = {},
 ): Promise<{ matches: number; brackets: number }> {
   const division = await prisma.division.findUnique({
     where: { id: divisionId },
@@ -141,7 +145,7 @@ export async function generateTournamentDraw(
   let plans: PlannedBracket[];
   switch (division.format) {
     case "SINGLE_ELIMINATION":
-      plans = [buildSingleEliminationPlan(eligible.map((_, i) => i))];
+      plans = [buildSingleEliminationPlan(eligible.map((_, i) => i), { bronze: !!opts.bronze })];
       break;
     case "DOUBLE_ELIMINATION":
       plans = [buildDoubleEliminationPlan(eligible.map((_, i) => i))];
