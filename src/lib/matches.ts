@@ -291,12 +291,15 @@ export async function propagateTournamentDivision(divisionId: string): Promise<v
       if (m.status !== "SCHEDULED") continue;
       if (!["WINNERS", "LOSERS", "PLAYOFF"].includes(m.bracketType)) continue;
 
-      const feedersA = matches.filter((x) => x.nextMatchId === m.id && x.nextMatchSlot === "A");
-      const feedersB = matches.filter((x) => x.nextMatchId === m.id && x.nextMatchSlot === "B");
-      const resolvedA =
-        m.teamAId != null || feedersA.length === 0 || feedersA.every((f) => f.status === "COMPLETED" || f.status === "CANCELLED");
-      const resolvedB =
-        m.teamBId != null || feedersB.length === 0 || feedersB.every((f) => f.status === "COMPLETED" || f.status === "CANCELLED");
+      // A slot is fed by the winner of another match (nextMatch) or by its loser
+      // (loserNext, used by the losers bracket). Both count as feeders.
+      const feeders = (slot: "A" | "B") => [
+        ...matches.filter((x) => x.nextMatchId === m.id && x.nextMatchSlot === slot),
+        ...matches.filter((x) => x.loserNextMatchId === m.id && x.loserNextMatchSlot === slot),
+      ];
+      const isSettled = (f: { status: string }) => f.status === "COMPLETED" || f.status === "CANCELLED";
+      const resolvedA = m.teamAId != null || feeders("A").every(isSettled);
+      const resolvedB = m.teamBId != null || feeders("B").every(isSettled);
       if (!resolvedA || !resolvedB) continue;
       if (m.teamAId && m.teamBId) continue;
 
