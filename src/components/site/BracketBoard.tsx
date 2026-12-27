@@ -200,7 +200,7 @@ function RoundColumns({
   );
 }
 
-function PoolTable({ title, matches, manage }: { title: string; matches: MatchLite[]; manage?: boolean }) {
+function PoolTable({ title, matches, manage, qualifiers = 2 }: { title: string; matches: MatchLite[]; manage?: boolean; qualifiers?: number }) {
   const teamMap = new Map<string, TeamLite>();
   for (const m of matches) {
     if (m.teamA) teamMap.set(m.teamA.id, m.teamA);
@@ -214,7 +214,7 @@ function PoolTable({ title, matches, manage }: { title: string; matches: MatchLi
       <div className="bracket-head">
         <div>
           <h3>{title}</h3>
-          <p>Round robin · top two advance when playoffs are generated</p>
+          <p>Round robin · top {qualifiers} advance when playoffs are generated</p>
         </div>
       </div>
       <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
@@ -291,13 +291,20 @@ function PoolTable({ title, matches, manage }: { title: string; matches: MatchLi
  * match list. Elimination brackets show round columns, a grand final section
  * and a champion once the final is decided. Bye cards are left out.
  */
-export function BracketBoard({ bracket, manage, singles }: { bracket: BracketLite; manage?: boolean; singles?: boolean }) {
+export function BracketBoard({ bracket, manage, singles, qualifiers }: { bracket: BracketLite; manage?: boolean; singles?: boolean; qualifiers?: number }) {
   const isTable =
     bracket.stage === "POOL" ||
     bracket.format === "ROUND_ROBIN" ||
     (bracket.matches.some((m) => m.bracketType === "POOL") && !bracket.matches.some((m) => m.bracketType === "WINNERS"));
   if (isTable) {
-    return <PoolTable title={bracket.stage === "POOL" ? bracket.poolName || bracket.name : bracket.name} matches={bracket.matches} manage={manage} />;
+    return (
+      <PoolTable
+        title={bracket.stage === "POOL" ? bracket.poolName || bracket.name : bracket.name}
+        matches={bracket.matches}
+        manage={manage}
+        qualifiers={qualifiers}
+      />
+    );
   }
 
   const winners = bracket.matches.filter((m) => m.bracketType === "WINNERS");

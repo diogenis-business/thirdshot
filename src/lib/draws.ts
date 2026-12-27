@@ -4,6 +4,7 @@ import {
   buildDoubleEliminationPlan,
   buildLeaguePlayoffPlan,
   buildPoolPlayPlans,
+  poolPlayoffSeeds,
   buildRoundRobinNodes,
   buildRoundRobinPlan,
   buildSingleEliminationPlan,
@@ -169,7 +170,7 @@ export async function generateTournamentDraw(
   return { matches: matchesCreated, brackets: plans.length };
 }
 
-/** Create the knockout playoff from completed pool play (top two from each of two pools). */
+/** Create the knockout playoff from completed pool play (top four of one pool, or top two of each of two to four pools). */
 export async function generatePoolPlayoffs(divisionId: string): Promise<{ matches: number }> {
   const division = await prisma.division.findUnique({
     where: { id: divisionId },
@@ -199,31 +200,19 @@ export async function generatePoolPlayoffs(divisionId: string): Promise<{ matche
     throw new Error("Complete all pool matches before generating the playoff.");
   }
 
-  let seeds: Array<number | null> = [];
-  if (division.brackets.length === 2) {
-    const [poolA, poolB] = division.brackets;
-    const teamsA = eligible.filter((t) => poolA.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
-    const teamsB = eligible.filter((t) => poolB.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
-    const standingsA = computeStandings(teamsA, poolA.matches);
-    const standingsB = computeStandings(teamsB, poolB.matches);
-    const a1 = standingsA[0]?.teamId;
-    const a2 = standingsA[1]?.teamId;
-    const b1 = standingsB[0]?.teamId;
-    const b2 = standingsB[1]?.teamId;
-    if (!a1 || !a2 || !b1 || !b2) throw new Error("Each pool needs at least two teams with completed results.");
-    seeds = [a1, b2, b1, a2].map((id) => eligibleIndex.get(id) ?? null);
-  } else if (division.brackets.length === 1) {
-    const pool = division.brackets[0];
+  if (division.brackets.length > 4) throw new Error("Playoff generation supports one to four pools.");
+  const rankedPools = division.brackets.map((pool) => {
     const poolTeams = eligible.filter((t) => pool.matches.some((m) => m.teamAId === t.id || m.teamBId === t.id));
-    const standings = computeStandings(poolTeams, pool.matches);
-    const top = standings.slice(0, 4).map((s) => eligibleIndex.get(s.teamId) ?? null);
-    if (top.length < 4 || top.some((v) => v === null)) {
-      throw new Error("A single pool needs at least four teams for playoffs. Add teams or use two pools.");
-    }
-    seeds = [top[0], top[3], top[1], top[2]];
-  } else {
-    throw new Error("Playoff generation supports one or two pools.");
+    return computeStandings(poolTeams, pool.matches).map((row) => row.teamId);
+  });
+  if (rankedPools.length === 1 && rankedPools[0].length < 4) {
+    throw new Error("A single pool needs at least four teams for playoffs. Add teams or use two pools.");
   }
+  if (rankedPools.length > 1 && rankedPools.some((pool) => pool.length < 2)) {
+    throw new Error("Each pool needs at least two teams with completed results.");
+  }
+  const seeds: Array<number | null> = poolPlayoffSeeds(rankedPools).map((id) => eligibleIndex.get(id) ?? null);
+  if (seeds.some((v) => v === null)) throw new Error("Could not place every advancing team in the playoff.");
 
   const plan = buildSingleEliminationPlan(seeds, {
     format: "POOL_PLAY",

@@ -28,7 +28,7 @@ export async function generateTournamentDrawAction(_prev: ActionState, formData:
     if (!division) return fail("Division not found.");
     await assertCanManageTournament(user, division.tournament);
     if (["CANCELLED", "DRAFT"].includes(division.tournament.status)) return fail("Publish the tournament before generating its draw.");
-    if (poolCount !== undefined && (!Number.isInteger(poolCount) || poolCount < 1 || poolCount > 8)) return fail("Pool count must be a whole number between 1 and 8.");
+    if (poolCount !== undefined && (!Number.isInteger(poolCount) || poolCount < 1 || poolCount > 4)) return fail("Pool count must be a whole number between 1 and 4.");
     const result = await generateTournamentDraw(divisionId, { poolCount });
     bust();
     return ok(`Draw generated: ${result.matches} match${result.matches === 1 ? "" : "es"} across ${result.brackets} bracket${result.brackets === 1 ? "" : "s"}. Set court times on the Schedule page.`);

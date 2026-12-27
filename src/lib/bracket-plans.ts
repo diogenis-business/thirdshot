@@ -305,6 +305,22 @@ export function buildLeaguePlayoffPlan(
   };
 }
 
+/**
+ * Seed order for a pool-play playoff. `pools` lists each pool's teams in
+ * standings order (winner first). One pool sends its top four; two to four
+ * pools send the top two from each. The order keeps poolmates from meeting in
+ * the first round of the bracket (1 vs 16, 8 vs 9, ... for a 16-team draw).
+ */
+export function poolPlayoffSeeds(pools: string[][]): string[] {
+  if (pools.length === 1) return pools[0].slice(0, 4);
+  if (pools.length < 2 || pools.length > 4) throw new Error("Playoff generation supports one to four pools.");
+  const winners = pools.map((pool) => pool[0]);
+  const runnersUp = pools.map((pool) => pool[1]);
+  // Three pools: rotate the runners-up so C1 does not meet C2 in the first round.
+  const orderedRunnersUp = pools.length === 3 ? [runnersUp[1], runnersUp[2], runnersUp[0]] : runnersUp;
+  return [...winners, ...orderedRunnersUp];
+}
+
 export function buildPoolPlayPlans(teamCount: number, poolCount: number): PlannedBracket[] {
   const count = Math.max(1, Math.min(poolCount, Math.floor(teamCount / 2)));
   const pools = splitIntoPools(teamCount, count);

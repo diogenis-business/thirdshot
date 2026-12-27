@@ -125,7 +125,12 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                   {pools.length > 0 ? (
                     <div className="pool-grid">
                       {(pools as unknown as BracketLite[]).map((bracket) => (
-                        <BracketBoard key={bracket.id} bracket={bracket} singles={division.category === "SINGLES"} />
+                        <BracketBoard
+                          key={bracket.id}
+                          bracket={bracket}
+                          singles={division.category === "SINGLES"}
+                          qualifiers={pools.length === 1 ? 4 : 2}
+                        />
                       ))}
                     </div>
                   ) : null}
