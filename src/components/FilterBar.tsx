@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import DateField from "@/components/client/DateField";
 import LocationField from "@/components/client/LocationField";
 import { cn } from "@/lib/format";
@@ -44,84 +43,15 @@ type Props = {
 
 const layoutFor = (count: number): Props["layout"] => (count === 2 ? "two" : count === 3 ? "four" : count === 5 ? "six" : undefined);
 
-// Pause in typing before the keyword applies by itself.
-const AUTO_APPLY_MS = 450;
-
-/** Search field with our own round clear button in place of the browser's default "x".
- *  After a short pause in typing, the form applies itself and the URL updates in place. */
+/** Search field with our own round clear button in place of the browser's default "x". */
 function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name: string; defaultValue?: string; placeholder?: string }) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [hasText, setHasText] = useState(!!defaultValue);
-  const timerRef = useRef<number | null>(null);
-  // Last keyword value sent to the URL (or set by the server), so we do not apply the same text twice.
-  const appliedRef = useRef(defaultValue ?? "");
-
-  function clearTimer() {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }
-
-  /** Apply the whole form after a pause, the same way the Search button would, but without a page reload. */
-  function scheduleApply(value: string) {
-    clearTimer();
-    if (value === appliedRef.current) return;
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      const input = inputRef.current;
-      const form = input?.closest("form");
-      if (!input || !form) return;
-      if (input.value !== value) return;
-      const params = new URLSearchParams();
-      for (const [key, raw] of new FormData(form).entries()) {
-        if (typeof raw !== "string" || raw === "") continue;
-        params.set(key, raw);
-      }
-      const query = params.toString();
-      const base = form.getAttribute("action") ?? "";
-      appliedRef.current = value;
-      router.replace(`${base}${query ? `?${query}` : ""}`, { scroll: false });
-    }, AUTO_APPLY_MS);
-  }
-
-  // Keep the field in step with the URL when the page changes from outside the field (Back/Forward, a Clear link, a tab).
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const next = defaultValue ?? "";
-    appliedRef.current = next;
-    if (input.value === next || document.activeElement === input) return;
-    clearTimer();
-    input.value = next;
-    setHasText(next !== "");
-  }, [defaultValue]);
-
-  // Enter and the Search button still submit the form. Stop a pending auto-apply, and drop it when a link is pressed.
-  useEffect(() => {
-    const form = inputRef.current?.closest("form");
-    function onSubmit() {
-      clearTimer();
-    }
-    function onPointerDown(event: PointerEvent) {
-      const target = event.target;
-      if (target instanceof Element && target.closest("a[href]")) clearTimer();
-    }
-    form?.addEventListener("submit", onSubmit);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => {
-      form?.removeEventListener("submit", onSubmit);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      clearTimer();
-    };
-  }, []);
 
   function clear() {
     if (inputRef.current) inputRef.current.value = "";
     setHasText(false);
     inputRef.current?.focus();
-    scheduleApply("");
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -130,22 +60,6 @@ function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name
       event.preventDefault();
       clear();
     }
-  }
-
-  function onChange(event: ChangeEvent<HTMLInputElement>) {
-    const value = event.target.value;
-    setHasText(value !== "");
-    // Do not apply half-typed characters while an input method (for example for Chinese) is composing.
-    if ((event.nativeEvent as InputEvent).isComposing) return;
-    scheduleApply(value);
-  }
-
-  function onCompositionStart() {
-    clearTimer();
-  }
-
-  function onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
-    scheduleApply(event.currentTarget.value);
   }
 
   return (
@@ -158,9 +72,7 @@ function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name
         defaultValue={defaultValue}
         placeholder={placeholder}
         autoComplete="off"
-        onChange={onChange}
-        onCompositionStart={onCompositionStart}
-        onCompositionEnd={onCompositionEnd}
+        onChange={(e) => setHasText(e.target.value !== "")}
         onKeyDown={onKeyDown}
       />
       {hasText ? (
