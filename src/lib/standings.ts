@@ -140,6 +140,8 @@ type TeamRef = { id: string; name: string | null; members?: TeamLike["members"] 
 export type EliminationResult = {
   champion: TeamRef | null;
   runnerUp: TeamRef | null;
+  /** Winner of the bronze (third-place) match, when one was played. */
+  bronze: TeamRef | null;
   semifinalists: TeamRef[];
   finalMatchId: string | null;
 };
@@ -159,6 +161,10 @@ type BracketMatch = {
 
 /** Derive champion, runner-up and semifinalists from an elimination bracket. */
 export function computeEliminationResult(matches: BracketMatch[]): EliminationResult {
+  const bronzeMatch = matches.find((m) => m.bracketType === "BRONZE" && m.status === "COMPLETED" && m.winnerTeamId);
+  const bronze = bronzeMatch
+    ? (bronzeMatch.winnerTeamId === bronzeMatch.teamAId ? bronzeMatch.teamA : bronzeMatch.teamB) ?? null
+    : null;
   const elim = matches.filter((m) =>
     ["WINNERS", "LOSERS", "GRAND_FINAL", "GRAND_FINAL_RESET", "PLAYOFF"].includes(m.bracketType),
   );
@@ -174,7 +180,7 @@ export function computeEliminationResult(matches: BracketMatch[]): EliminationRe
     if (gf.status === "COMPLETED") {
       // If the losers-side team (teamB) won, a reset must exist before crowning a champion.
       if (gf.winnerTeamId && gf.winnerTeamId === gf.teamBId && gf.teamAId !== gf.teamBId) {
-        return { champion: null, runnerUp: null, semifinalists: [], finalMatchId: gf.id };
+        return { champion: null, runnerUp: null, bronze, semifinalists: [], finalMatchId: gf.id };
       }
       finalMatch = gf;
     } else {
@@ -182,14 +188,14 @@ export function computeEliminationResult(matches: BracketMatch[]): EliminationRe
     }
   } else {
     const main = elim.filter((m) => m.bracketType === "WINNERS" || m.bracketType === "PLAYOFF");
-    if (main.length === 0) return { champion: null, runnerUp: null, semifinalists: [], finalMatchId: null };
+    if (main.length === 0) return { champion: null, runnerUp: null, bronze, semifinalists: [], finalMatchId: null };
     const maxRound = Math.max(...main.map((m) => m.round));
     finalMatch = main.find((m) => m.round === maxRound);
     if (finalMatch && finalMatch.status !== "COMPLETED") finalMatch = null;
   }
 
   if (!finalMatch || !finalMatch.winnerTeamId) {
-    return { champion: null, runnerUp: null, semifinalists: [], finalMatchId: finalMatch?.id || null };
+    return { champion: null, runnerUp: null, bronze, semifinalists: [], finalMatchId: finalMatch?.id || null };
   }
 
   const winnerIsA = finalMatch.winnerTeamId === finalMatch.teamAId;
@@ -226,6 +232,7 @@ export function computeEliminationResult(matches: BracketMatch[]): EliminationRe
   return {
     champion: champion || null,
     runnerUp: runnerUp || null,
+    bronze,
     semifinalists: filteredSemis,
     finalMatchId: finalMatch.id,
   };

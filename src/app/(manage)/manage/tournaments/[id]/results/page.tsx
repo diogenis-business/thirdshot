@@ -222,7 +222,8 @@ export default async function TournamentResultsPage({
                 </>
               ) : (
                 <>
-                  {(divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).elim.champion ? (
+                  {(divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).elim.champion ||
+                  (divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).elim.bronze ? (
                     <EliminationSummary elim={(divisionsWithResults.find((d) => d.division.id === division.id) as Extract<(typeof divisionsWithResults)[number], { kind: "pools" }>).elim} />
                   ) : (
                     <p className="small muted mb-2">Pool tables below. The playoff champion appears once the playoff final is complete.</p>
@@ -256,7 +257,7 @@ function EliminationPlaceholder({ finished }: { finished: boolean }) {
 }
 
 function EliminationSummary({ elim }: { elim: ReturnType<typeof computeEliminationResult> }) {
-  if (!elim.champion) {
+  if (!elim.champion && !elim.bronze) {
     return <p className="small muted mb-2">Champion is decided when the final is complete. Semifinal and final slots fill automatically from earlier results.</p>;
   }
   const teamLabel = (team: { name: string | null; members?: Array<{ user?: { firstName?: string | null; lastName?: string | null } | null } | null> | null } | null) => {
@@ -268,9 +269,16 @@ function EliminationSummary({ elim }: { elim: ReturnType<typeof computeEliminati
     <div className="alert alert-success mb-2" style={{ background: "#eef8f2", borderColor: "#cbe6d6", color: "#155c3c", alignItems: "flex-start" }}>
       <Trophy size={18} />
       <div>
-        <strong>Champion: {teamLabel(elim.champion)}</strong>
+        {elim.champion ? <strong>Champion: {teamLabel(elim.champion)}</strong> : <strong>Final still to play.</strong>}
         {elim.runnerUp ? <div className="small">Runner-up: {teamLabel(elim.runnerUp)}</div> : null}
-        {elim.semifinalists.length > 0 ? <div className="small">Semifinalists: {elim.semifinalists.map((s) => teamLabel(s)).join(", ")}</div> : null}
+        {elim.bronze ? (
+          <div style={{ marginTop: 4 }}>
+            <Badge tone="outline">Bronze: {teamLabel(elim.bronze)}</Badge>
+          </div>
+        ) : null}
+        {!elim.bronze && elim.semifinalists.length > 0 ? (
+          <div className="small">Semifinalists: {elim.semifinalists.map((s) => teamLabel(s)).join(", ")}</div>
+        ) : null}
       </div>
     </div>
   );
