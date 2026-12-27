@@ -211,7 +211,7 @@ export default async function HomePage() {
         <div className="wrap">
           <SectionHead
             title="Tournaments"
-            description="Skill-bracketed draws, round robins and pool play from clubs that care about a good match day."
+            description="Skill-bracketed draws, round robins and pool play from clubs near you."
             link={{ href: "/tournaments", label: "All tournaments" }}
           />
           {upcoming.length > 0 ? (
@@ -249,7 +249,7 @@ export default async function HomePage() {
         <div className="wrap">
           <SectionHead
             title="Leagues"
-            description="Join a weekly league with real teams, real schedules and a table that updates as every score is posted."
+            description="Weekly league play with real teams, real schedules and a live table."
             link={{ href: "/leagues", label: "All leagues" }}
           />
           <div className="grid grid-3">
@@ -264,7 +264,7 @@ export default async function HomePage() {
         <div className="wrap">
           <SectionHead
             title="How it works"
-            description="No app to download. No spreadsheet to chase. Just a clear path from finding a game to seeing the result."
+            description="No app. No spreadsheets. Just a clear path from sign-up to results."
           />
           <div className="steps-grid">
             <div className="step-card">
@@ -295,7 +295,7 @@ export default async function HomePage() {
         <div className="wrap">
           <SectionHead
             title="Clubs"
-            description="Indoor warehouses, shaded outdoor courts and neighborhood racquet clubs. Every club page keeps its events and members together."
+            description="Indoor and outdoor courts, with events and members in one place."
             link={{ href: "/clubs", label: "All clubs" }}
           />
           <div className="grid grid-4">
