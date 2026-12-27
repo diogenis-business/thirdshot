@@ -242,7 +242,7 @@ function PoolTable({
         </div>
       </div>
       <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
-        <table className="standing-table" style={{ minWidth: 620 }}>
+        <table className="standing-table pool-table" style={{ minWidth: 520 }}>
           <thead>
             <tr>
               <th>#</th>

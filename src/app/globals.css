@@ -751,6 +751,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .standing-table td { padding: 9px 10px; border-bottom: 1px solid #edf0eb; }
 .standing-table tr:last-child td { border-bottom: 0; }
 .standing-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Pool tables have eight columns; tighter cells let them fit in a half-width card. */
+.standing-table.pool-table th, .standing-table.pool-table td { padding-left: 6px; padding-right: 6px; }
+.standing-table.pool-table th { letter-spacing: 0.06em; }
 .standing-table tr.qualify td { background: #f6faef; }
 .session-block + .session-block { margin-top: 22px; }
 .session-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
