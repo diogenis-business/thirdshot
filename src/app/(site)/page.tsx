@@ -93,8 +93,7 @@ export default async function HomePage() {
               Find your next <em>tournament.</em>
             </h1>
             <p className="hero-lede">
-              Discover tournaments and leagues near you, register with a partner in minutes, and follow every score from first serve
-              to final point.
+              Find tournaments and leagues near you, register in minutes, and follow every score from first serve to final point.
             </p>
             <div className="hero-actions">
               <Link href="/tournaments" className="btn btn-lime btn-lg btn-pill">
