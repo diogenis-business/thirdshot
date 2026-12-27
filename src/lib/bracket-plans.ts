@@ -135,8 +135,16 @@ export function buildSingleEliminationPlan(
  * Double elimination with winners bracket, losers bracket and grand final.
  * A bracket reset match is created at completion time if the losers-side
  * finalist wins the first grand final.
+ *
+ * With `bronze`, one more match is added for third place: the last two teams
+ * to leave the losers bracket meet. They are the losers of the last losers
+ * round before the losers final and the loser of the losers final itself.
+ * Needs at least four real teams.
  */
-export function buildDoubleEliminationPlan(seeds: Array<number | null>): PlannedBracket {
+export function buildDoubleEliminationPlan(
+  seeds: Array<number | null>,
+  opts: { bronze?: boolean } = {},
+): PlannedBracket {
   const size = Math.max(4, nextPowerOfTwo(Math.max(4, seeds.length)));
   const k = Math.log2(size);
   const order = seedOrder(size);
@@ -213,6 +221,13 @@ export function buildDoubleEliminationPlan(seeds: Array<number | null>): Planned
   }
 
   add({ key: "gf", bracketType: "GRAND_FINAL", round: k + 1, matchNumber: 1 });
+
+  // Optional third-place match between the last two teams out of the losers bracket.
+  if (opts.bronze && seeds.filter((seed) => seed != null).length >= 4) {
+    setLoserNext(`l-r${2 * k - 3}-m0`, "bronze", "A");
+    setLoserNext(`l-r${2 * k - 2}-m0`, "bronze", "B");
+    add({ key: "bronze", bracketType: "BRONZE", round: k + 1, matchNumber: 2 });
+  }
 
   return {
     key: "main",

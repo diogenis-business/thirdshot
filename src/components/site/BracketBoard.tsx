@@ -216,11 +216,13 @@ function PoolTable({
   matches,
   manage,
   qualifiers = 2,
+  playoffStarted = false,
 }: {
   title: string;
   matches: MatchLite[];
   manage?: boolean;
   qualifiers?: number | "choice";
+  playoffStarted?: boolean;
 }) {
   const teamMap = new Map<string, TeamLite>();
   for (const m of matches) {
@@ -229,6 +231,9 @@ function PoolTable({
   }
   const teams = [...teamMap.values()];
   const standings = computeStandings(teams, matches);
+  // Teams at or above this rank advance. Until the playoff is generated the
+  // public page cannot know the choice between top 2 and top 4, so it marks top 2.
+  const cut = qualifiers === "choice" ? 2 : qualifiers;
 
   return (
     <div className="bracket-block">
@@ -236,8 +241,10 @@ function PoolTable({
         <div>
           <h3>{title}</h3>
           <p>
-            Round robin · {qualifiers === "choice" ? "top 2 or top 4 from each pool" : `top ${qualifiers}`} advance when playoffs are
-            generated
+            Round robin ·{" "}
+            {qualifiers === "choice"
+              ? "top 2 or top 4 from each pool advance when playoffs are generated"
+              : `top ${qualifiers} advance${playoffStarted ? " to the playoff" : " when playoffs are generated"}`}
           </p>
         </div>
       </div>
@@ -257,9 +264,9 @@ function PoolTable({
           </thead>
           <tbody>
             {standings.map((row) => (
-              <tr key={row.teamId} className={row.rank <= 2 ? "qualify" : ""}>
+              <tr key={row.teamId} className={row.rank <= cut ? "qualify" : ""}>
                 <td>
-                  <span className={`rank-num${row.rank <= 2 ? " top" : ""}`}>{row.rank}</span>
+                  <span className={`rank-num${row.rank <= cut ? " top" : ""}`}>{row.rank}</span>
                 </td>
                 <td>
                   <strong>{row.teamName}</strong>
@@ -324,11 +331,13 @@ export function BracketBoard({
   manage,
   singles,
   qualifiers,
+  playoffStarted,
 }: {
   bracket: BracketLite;
   manage?: boolean;
   singles?: boolean;
   qualifiers?: number | "choice";
+  playoffStarted?: boolean;
 }) {
   const isTable =
     bracket.stage === "POOL" ||
@@ -341,6 +350,7 @@ export function BracketBoard({
         matches={bracket.matches}
         manage={manage}
         qualifiers={qualifiers}
+        playoffStarted={playoffStarted}
       />
     );
   }

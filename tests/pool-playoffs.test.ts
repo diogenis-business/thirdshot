@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSingleEliminationPlan, playoffSeedMap, poolPlayoffSeeds } from "@/lib/bracket-plans";
+import { buildDoubleEliminationPlan, buildSingleEliminationPlan, playoffSeedMap, poolPlayoffSeeds } from "@/lib/bracket-plans";
 
 function pool(letter: string, size = 4) {
   return Array.from({ length: size }, (_, i) => `${letter}${i + 1}`);
@@ -115,6 +115,34 @@ describe("bronze match", () => {
     expect(four.nodes.filter((node) => node.round === 1).map((node) => node.loserNext?.slot)).toEqual(["A", "B"]);
     // Three teams: one semifinal is a bye, so there is no third-place match.
     const three = buildSingleEliminationPlan([0, 1, 2], { bronze: true });
+    expect(three.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
+  });
+
+  it("in double elimination, takes the last two teams out of the losers bracket", () => {
+    // 8 teams: winners rounds 1-3, losers rounds 1-4 (round 4 is the losers final), grand final, bronze.
+    const plan = buildDoubleEliminationPlan([0, 1, 2, 3, 4, 5, 6, 7], { bronze: true });
+    const bronze = plan.nodes.filter((node) => node.bracketType === "BRONZE");
+    expect(bronze).toHaveLength(1);
+    expect(bronze[0]).toMatchObject({ key: "bronze", round: 4, matchNumber: 2 });
+    expect(bronze[0].next).toBeUndefined();
+    const beforeFinal = plan.nodes.find((node) => node.key === "l-r3-m0");
+    const losersFinal = plan.nodes.find((node) => node.key === "l-r4-m0");
+    expect(beforeFinal?.loserNext).toEqual({ key: "bronze", slot: "A" });
+    expect(losersFinal?.loserNext).toEqual({ key: "bronze", slot: "B" });
+    // The losers final still sends its winner to the grand final.
+    expect(losersFinal?.next).toEqual({ key: "gf", slot: "B" });
+  });
+
+  it("in double elimination, is left out without the option and with fewer than four teams", () => {
+    const plain = buildDoubleEliminationPlan([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(plain.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
+    expect(plain.nodes.some((node) => node.loserNext?.key === "bronze")).toBe(false);
+    const four = buildDoubleEliminationPlan([0, 1, 2, 3], { bronze: true });
+    const bronze = four.nodes.find((node) => node.bracketType === "BRONZE");
+    expect(bronze).toMatchObject({ round: 3, matchNumber: 2 });
+    expect(four.nodes.find((node) => node.key === "l-r1-m0")?.loserNext).toEqual({ key: "bronze", slot: "A" });
+    expect(four.nodes.find((node) => node.key === "l-r2-m0")?.loserNext).toEqual({ key: "bronze", slot: "B" });
+    const three = buildDoubleEliminationPlan([0, 1, 2, null], { bronze: true });
     expect(three.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
   });
 });

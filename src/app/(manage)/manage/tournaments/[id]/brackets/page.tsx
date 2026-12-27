@@ -114,6 +114,16 @@ export default async function TournamentBracketsManagePage({
             const poolsDone = poolMatches.length > 0 && poolMatches.every((m) => ["COMPLETED", "CANCELLED"].includes(m.status));
             const top4Ready =
               pools.length > 1 && pools.every((pool) => new Set(pool.matches.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean)).size >= 4);
+            // How many teams each pool sends to the playoff, read from the playoff bracket.
+            const playoffTeams = new Set(playoffs.flatMap((b) => b.matches.flatMap((m) => [m.teamAId, m.teamBId])).filter(Boolean)).size;
+            const poolQualifiers: number | "choice" =
+              playoffs.length > 0 && playoffTeams > 0
+                ? pools.length === 1
+                  ? Math.min(4, playoffTeams)
+                  : Math.max(1, Math.round(playoffTeams / pools.length))
+                : pools.length === 1
+                  ? 4
+                  : "choice";
             const waitingTeams = division.teams.length - eligible.length;
             // Pool play with a playoff bracket: one table for every team, same as the public page.
             const finalStandings =
@@ -190,11 +200,20 @@ export default async function TournamentBracketsManagePage({
                             </div>
                           </div>
                         ) : null}
-                        {division.format === "SINGLE_ELIMINATION" ? (
+                        {division.format === "SINGLE_ELIMINATION" || division.format === "DOUBLE_ELIMINATION" ? (
                           <label className="check">
                             <input type="checkbox" name="bronze" value="on" />
                             <span>
-                              <strong>Add a bronze match.</strong> The two semifinal losers play for third place. Needs at least four teams.
+                              {division.format === "DOUBLE_ELIMINATION" ? (
+                                <>
+                                  <strong>Add a bronze match.</strong> The last two teams out of the losers bracket play for third place. Needs at
+                                  least four teams.
+                                </>
+                              ) : (
+                                <>
+                                  <strong>Add a bronze match.</strong> The two semifinal losers play for third place. Needs at least four teams.
+                                </>
+                              )}
                             </span>
                           </label>
                         ) : null}
@@ -290,7 +309,8 @@ export default async function TournamentBracketsManagePage({
                               bracket={bracket}
                               manage
                               singles={division.category === "SINGLES"}
-                              qualifiers={pools.length === 1 ? 4 : "choice"}
+                              qualifiers={poolQualifiers}
+                              playoffStarted={playoffs.length > 0}
                             />
                           ))}
                         </div>

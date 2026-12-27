@@ -106,7 +106,8 @@ async function persistPlans(
 /**
  * Generate a tournament division draw. Refuses to overwrite played matches.
  * With `bronze`, a single-elimination draw also gets a third-place match for
- * the two semifinal losers.
+ * the two semifinal losers, and a double-elimination draw gets a third-place
+ * match for the last two teams out of the losers bracket.
  */
 export async function generateTournamentDraw(
   divisionId: string,
@@ -148,7 +149,7 @@ export async function generateTournamentDraw(
       plans = [buildSingleEliminationPlan(eligible.map((_, i) => i), { bronze: !!opts.bronze })];
       break;
     case "DOUBLE_ELIMINATION":
-      plans = [buildDoubleEliminationPlan(eligible.map((_, i) => i))];
+      plans = [buildDoubleEliminationPlan(eligible.map((_, i) => i), { bronze: !!opts.bronze })];
       break;
     case "ROUND_ROBIN":
       plans = [buildRoundRobinPlan(eligible.map((_, i) => i))];

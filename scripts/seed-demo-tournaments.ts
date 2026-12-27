@@ -5,7 +5,7 @@
 //   npx tsx scripts/seed-demo-tournaments.ts            uses DATABASE_URL
 //   npx tsx scripts/seed-demo-tournaments.ts --demo     uses DEMO_DATABASE_URL from .env.local
 //
-// Adds three events on the Baseline Athletic Club (Brooklyn):
+// Adds five events on the Baseline Athletic Club (Brooklyn):
 //   1. Harbor Point Team Championship (completed): 20 teams, 4 pools of 5, top 4
 //      from each pool, 16-team Round of 16, bronze match, combined final standings.
 //   2. Prospect Park Open 2027 (live): Open division pool play + playoff (final and
@@ -13,6 +13,10 @@
 //      (quarterfinals done, semifinals scheduled).
 //   3. Kings County Classic 2026 (completed): single elimination with bronze, one
 //      8-team draw and one 6-team draw with byes.
+//   4. Greenpoint Invitational 2026 (completed): like Harbor Point, 20 teams, 4
+//      pools of 5, top 4 from each pool, 16-team Round of 16, bronze match.
+//   5. Bushwick Back-Draw Classic 2026 (completed): 8-team double elimination
+//      with a bronze match.
 import fs from "fs";
 
 function demoDatabaseUrl() {
@@ -456,6 +460,160 @@ async function main() {
     console.log(`  Open matches played: ${openPlayed}; Mixed matches played: ${mixedPlayed}`);
   } else {
     console.log("Skipping Kings County Classic 2026 (already exists).");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Greenpoint Invitational 2026 — 20 teams, 4 pools of 5, top 4 → 16-team playoff + bronze
+  // ---------------------------------------------------------------------------
+  if (!(await prisma.tournament.findUnique({ where: { slug: "greenpoint-invitational-2026" } }))) {
+    console.log("Adding Greenpoint Invitational 2026 (4 pools of 5, top 4 advance, 16-team playoff + bronze)…");
+    const tournament = await prisma.tournament.create({
+      data: {
+        clubId: club.id,
+        slug: "greenpoint-invitational-2026",
+        name: "Greenpoint Invitational 2026",
+        summary: "Twenty teams in four pools of five. The top four from every pool move into a 16-team Round of 16 with a bronze match.",
+        description:
+          "The Greenpoint Invitational is a full one-day pool-play event: twenty teams, four pools of five, and the top four from each pool in a 16-team knockout playoff. The semifinal losers meet in the bronze match, and the combined final standings list all twenty teams with their pool, round-robin record, points and playoff finish.\n\nUse this event to review a complete 20-team pool-play draw: four pool tables, the Round of 16 bracket, the bronze match and the combined final standings.",
+        prizeInfo: "Champions: $1,000 team prize. Finalists: $500. Third place: $250 team credit.",
+        rulesInfo: "One game to 11, win by 2, 15-point cap. Pool standings by match wins, then point differential, then points for. The top four from each pool advance. Quarterfinal, semifinal and final ties are single games.",
+        startDate: d("2026-11-21T00:00:00.000Z"),
+        endDate: d("2026-11-22T00:00:00.000Z"),
+        regClosesAt: d("2026-11-14T23:59:00.000Z"),
+        status: "IN_PROGRESS",
+        venueName: "Baseline Athletic Club",
+        address: "88 Water Street",
+        city: "Brooklyn",
+        state: "NY",
+        prizePoolCents: 150000,
+        ball: "Franklin X-40",
+        contactName: "Mara Chen",
+        contactEmail: "tournaments@baselineathletic.com",
+        contactPhone: "(718) 555-0134",
+        registrationFeeCents: 2000,
+        directorId: director.id,
+      },
+    });
+    const division = await prisma.division.create({
+      data: {
+        tournamentId: tournament.id,
+        name: "Open Doubles — 4 Pools + Playoff",
+        category: "DOUBLES",
+        format: "POOL_PLAY",
+        gender: "ANY",
+        teamSize: 2,
+        maxTeams: 20,
+        entryFeeCents: 4000,
+        bestOf: 1,
+        gamesTo: 11,
+        winBy: 2,
+        pointsCap: 15,
+        sortOrder: 1,
+      },
+    });
+    const names = [
+      "Greenpoint Grit", "Franklin Street Fours", "McCarren Maulers", null, "Manhattan Ave Miners",
+      "Polish Club Picklers", "Nassau Nighthawks", "Java Street Jolt", null, "Calyer Court Kings",
+      "India Street Impact", "Dupont Dynamos", "Eagle Street Eagles", null, "Huron Hustlers",
+      "Commercial Street Crew", "Box Street Bangers", "Clay Street Closers", null, "West Street Winners",
+    ];
+    const teamPairs = pairs(10, 20);
+    for (let i = 0; i < names.length; i++) {
+      await addTeam({
+        tournamentId: tournament.id,
+        tournamentName: tournament.name,
+        divisionId: division.id,
+        divisionName: division.name,
+        seed: i + 1,
+        name: names[i],
+        pair: teamPairs[i],
+        feeCents: tournament.registrationFeeCents + division.entryFeeCents,
+        paidAt: "2026-11-10T15:00:00.000Z",
+      });
+    }
+    await draws.generateTournamentDraw(division.id, { poolCount: 4 });
+    const poolPlayed = await play(division.id);
+    const playoff = await draws.generatePoolPlayoffs(division.id, { advance: 4, bronze: true });
+    const playoffPlayed = await play(division.id);
+    await scheduleDivision(division.id, "2026-11-21T14:00:00.000Z", false);
+    await prisma.tournament.update({ where: { id: tournament.id }, data: { status: "COMPLETED" } });
+    console.log(`  pool matches played: ${poolPlayed}; playoff matches: ${playoff.matches} (played ${playoffPlayed})`);
+  } else {
+    console.log("Skipping Greenpoint Invitational 2026 (already exists).");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Bushwick Back-Draw Classic 2026 — 8-team double elimination with bronze
+  // ---------------------------------------------------------------------------
+  if (!(await prisma.tournament.findUnique({ where: { slug: "bushwick-back-draw-classic-2026" } }))) {
+    console.log("Adding Bushwick Back-Draw Classic 2026 (double elimination with bronze)…");
+    const tournament = await prisma.tournament.create({
+      data: {
+        clubId: club.id,
+        slug: "bushwick-back-draw-classic-2026",
+        name: "Bushwick Back-Draw Classic 2026",
+        summary: "An eight-team double-elimination draw. Lose once and drop to the losers bracket; lose twice and you are out. The last two teams out of the losers bracket meet in the bronze match.",
+        description:
+          "The Bushwick Back-Draw Classic is a straight double-elimination event with one division. Every team starts in the winners bracket. A first loss drops a team into the losers bracket, and a second loss ends its run. The losers-bracket winner meets the winners-bracket winner in the grand final; if the losers-side team wins that game, a reset match decides first place.\n\nThis draw also plays a bronze match: the loser of the last losers round before the losers final and the loser of the losers final meet for third place. Use this event to review a finished double-elimination bracket with the winners, losers, grand final, bronze match and champion banner.",
+        prizeInfo: "Champions: $600 team prize. Finalists: $300. Third place: $150 team credit.",
+        rulesInfo: "One game to 11, win by 2, 15-point cap. Standard seeding. The grand final is a single game, with a reset match if the losers-bracket team wins it.",
+        startDate: d("2026-11-28T00:00:00.000Z"),
+        endDate: d("2026-11-29T00:00:00.000Z"),
+        regClosesAt: d("2026-11-22T23:59:00.000Z"),
+        status: "IN_PROGRESS",
+        venueName: "Baseline Athletic Club",
+        address: "88 Water Street",
+        city: "Brooklyn",
+        state: "NY",
+        prizePoolCents: 60000,
+        ball: "Franklin X-40",
+        contactName: "Mara Chen",
+        contactEmail: "tournaments@baselineathletic.com",
+        contactPhone: "(718) 555-0134",
+        registrationFeeCents: 2000,
+        directorId: director.id,
+      },
+    });
+    const division = await prisma.division.create({
+      data: {
+        tournamentId: tournament.id,
+        name: "Open Doubles — Double Elimination",
+        category: "DOUBLES",
+        format: "DOUBLE_ELIMINATION",
+        gender: "ANY",
+        teamSize: 2,
+        maxTeams: 8,
+        entryFeeCents: 4000,
+        bestOf: 1,
+        gamesTo: 11,
+        winBy: 2,
+        pointsCap: 15,
+        sortOrder: 1,
+      },
+    });
+    const names = ["Bushwick Backhands", "Knickerbocker Knocks", "Maria Hernandez Mob", null, "Wyckoff Warriors", "Evergreen Erne", null, "Jefferson Street Jammers"];
+    const teamPairs = pairs(24, 8);
+    for (let i = 0; i < names.length; i++) {
+      await addTeam({
+        tournamentId: tournament.id,
+        tournamentName: tournament.name,
+        divisionId: division.id,
+        divisionName: division.name,
+        seed: i + 1,
+        name: names[i],
+        pair: teamPairs[i],
+        feeCents: tournament.registrationFeeCents + division.entryFeeCents,
+        paidAt: "2026-11-18T15:00:00.000Z",
+      });
+    }
+    await draws.generateTournamentDraw(division.id, { bronze: true });
+    const played = await play(division.id);
+    await scheduleDivision(division.id, "2026-11-28T15:00:00.000Z", false);
+    await prisma.tournament.update({ where: { id: tournament.id }, data: { status: "COMPLETED" } });
+    const bronzeMatch = await prisma.match.findFirst({ where: { divisionId: division.id, bracketType: "BRONZE" }, select: { status: true } });
+    console.log(`  matches played: ${played}; bronze match: ${bronzeMatch?.status ?? "missing"}`);
+  } else {
+    console.log("Skipping Bushwick Back-Draw Classic 2026 (already exists).");
   }
 
   console.log("Demo tournaments now:");

@@ -106,6 +106,16 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
               const pools = division.brackets.filter((b) => b.stage === "POOL");
               const others = division.brackets.filter((b) => b.stage !== "POOL");
               const playoffBrackets = others.filter((b) => b.stage === "PLAYOFF");
+              // How many teams each pool sends to the playoff, read from the playoff bracket.
+              const playoffTeams = new Set(playoffBrackets.flatMap((b) => b.matches.flatMap((m) => [m.teamAId, m.teamBId])).filter(Boolean)).size;
+              const poolQualifiers: number | "choice" =
+                playoffBrackets.length > 0 && playoffTeams > 0
+                  ? pools.length === 1
+                    ? Math.min(4, playoffTeams)
+                    : Math.max(1, Math.round(playoffTeams / pools.length))
+                  : pools.length === 1
+                    ? 4
+                    : "choice";
               // Pool play with a playoff bracket: one table for every team.
               const finalStandings =
                 division.format === "POOL_PLAY" && pools.length > 0 && playoffBrackets.length > 0
@@ -147,7 +157,8 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                           key={bracket.id}
                           bracket={bracket}
                           singles={division.category === "SINGLES"}
-                          qualifiers={pools.length === 1 ? 4 : "choice"}
+                          qualifiers={poolQualifiers}
+                          playoffStarted={playoffBrackets.length > 0}
                         />
                       ))}
                     </div>
