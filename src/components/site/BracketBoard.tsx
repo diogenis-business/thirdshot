@@ -366,6 +366,7 @@ export function BracketBoard({
           <span>
             Champion: <strong>{teamDisplayName(result.champion)}</strong>
             {result.runnerUp ? <span> · Runner-up: {teamDisplayName(result.runnerUp)}</span> : null}
+            {result.bronze ? <span> · Bronze: {teamDisplayName(result.bronze)}</span> : null}
           </span>
         </div>
       ) : null}
