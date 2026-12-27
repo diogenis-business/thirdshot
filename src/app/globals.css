@@ -314,6 +314,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-bar.six .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-bar.six .search-cell:nth-of-type(even)::after { display: none; }
   .search-bar.six .search-cell:nth-of-type(odd)::after { display: block; }
+  /* The fifth field fills the row, with no divider at the right edge. */
+  .search-bar.six > .search-cell:nth-of-type(odd):nth-last-of-type(2) { grid-column: 1 / -1; }
+  .search-bar.six > .search-cell:has(+ .search-submit)::after { display: none; }
   .search-bar.six .search-submit { grid-column: 1 / -1; padding: 10px; }
   .search-bar.six .search-submit .btn { width: 100%; }
 }
@@ -1134,6 +1137,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .search-cell { min-height: 0; padding: 12px 18px 13px; border-bottom: 1px solid var(--line); }
   .search-bar .search-cell:nth-of-type(even)::after { display: none; }
   .search-bar .search-cell:nth-of-type(odd)::after { display: block; }
+  /* A lone last field fills the full row in the two-column layout, with no divider at the right edge. */
+  .search-bar > .search-cell:nth-of-type(odd):nth-last-of-type(2) { grid-column: 1 / -1; }
+  .search-bar > .search-cell:has(+ .search-submit)::after { display: none; }
   .search-submit { grid-column: 1 / -1; padding: 10px; }
   .search-submit .btn { width: 100%; }
   .detail-grid { grid-template-columns: 1fr; }
