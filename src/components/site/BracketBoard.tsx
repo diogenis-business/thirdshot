@@ -331,6 +331,7 @@ export function BracketBoard({
   }
 
   const winners = bracket.matches.filter((m) => m.bracketType === "WINNERS");
+  const bronze = bracket.matches.filter((m) => m.bracketType === "BRONZE");
   const losers = bracket.matches.filter((m) => m.bracketType === "LOSERS");
   const grand = bracket.matches
     .filter((m) => m.bracketType === "GRAND_FINAL" || m.bracketType === "GRAND_FINAL_RESET")
@@ -357,6 +358,11 @@ export function BracketBoard({
       ) : null}
       <div className="bracket-scroll">
         {winners.some((m) => !isBye(m)) ? <RoundColumns matches={winners} bracketType="WINNERS" manage={manage} singles={singles} /> : null}
+        {bronze.some((m) => !isBye(m)) ? (
+          <div style={{ marginTop: 22 }}>
+            <RoundColumns matches={bronze} bracketType="BRONZE" manage={manage} singles={singles} />
+          </div>
+        ) : null}
         {losers.some((m) => !isBye(m)) ? (
           <div style={{ marginTop: 22 }}>
             <div className="eyebrow mb-2">Losers bracket</div>

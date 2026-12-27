@@ -44,14 +44,15 @@ export async function generatePoolPlayoffsAction(_prev: ActionState, formData: F
   if (!user) return fail("Please sign in again.");
   const divisionId = String(formData.get("divisionId") || "");
   const advance = Number(String(formData.get("advance") || "2"));
+  const bronze = ["on", "1", "true"].includes(String(formData.get("bronze") || ""));
   if (advance !== 2 && advance !== 4) return fail("Choose 2 or 4 teams from each pool to advance.");
   try {
     const division = await prisma.division.findUnique({ where: { id: divisionId }, include: { tournament: true } });
     if (!division) return fail("Division not found.");
     await assertCanManageTournament(user, division.tournament);
-    const result = await generatePoolPlayoffs(divisionId, { advance });
+    const result = await generatePoolPlayoffs(divisionId, { advance, bronze });
     bust();
-    return ok(`Playoff bracket created with ${result.matches} match${result.matches === 1 ? "" : "es"} using pool standings.`);
+    return ok(`Playoff bracket created with ${result.matches} match${result.matches === 1 ? "" : "es"} using pool standings${bronze ? ", including a bronze match" : ""}.`);
   } catch (error) {
     if (error instanceof AppError) return fail(error.message);
     console.error("generatePoolPlayoffsAction", error);

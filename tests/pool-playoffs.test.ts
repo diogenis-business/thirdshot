@@ -83,3 +83,29 @@ describe("poolPlayoffSeeds", () => {
     expect(() => poolPlayoffSeeds(small, 4)).toThrow(/at least 4 teams/);
   });
 });
+
+describe("bronze match", () => {
+  it("feeds the third-place match from the two semifinal losers", () => {
+    const seeds = poolPlayoffSeeds([pool("A"), pool("B"), pool("C"), pool("D")], 2);
+    const plan = buildSingleEliminationPlan(
+      seeds.map((_, i) => i),
+      { stage: "PLAYOFF", bronze: true },
+    );
+    // 8 teams: quarterfinals (round 1), semifinals (round 2), final and bronze (round 3).
+    const bronze = plan.nodes.filter((node) => node.bracketType === "BRONZE");
+    expect(bronze).toHaveLength(1);
+    expect(bronze[0]).toMatchObject({ round: 3, matchNumber: 2 });
+    const semis = plan.nodes.filter((node) => node.round === 2);
+    expect(semis).toHaveLength(2);
+    expect(semis.map((node) => node.loserNext)).toEqual([
+      { key: bronze[0].key, slot: "A" },
+      { key: bronze[0].key, slot: "B" },
+    ]);
+    expect(bronze[0].next).toBeUndefined();
+  });
+
+  it("is left out when there are no semifinals", () => {
+    const plan = buildSingleEliminationPlan([0, 1], { stage: "PLAYOFF", bronze: true });
+    expect(plan.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
+  });
+});

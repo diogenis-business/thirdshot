@@ -169,6 +169,7 @@ export function roundTitle(bracketType: string, round: number, totalRounds: numb
   if (bracketType === "LOSERS") return `Losers round ${round}`;
   if (bracketType === "GRAND_FINAL") return "Grand final";
   if (bracketType === "GRAND_FINAL_RESET") return "Reset match";
+  if (bracketType === "BRONZE") return "Bronze match";
   if (bracketType === "ROUND_ROBIN" || bracketType === "POOL") return `Round ${round}`;
   return `Round ${round}`;
 }

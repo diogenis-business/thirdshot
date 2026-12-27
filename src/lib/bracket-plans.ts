@@ -51,11 +51,12 @@ function teamFromSeeds(seeds: Array<number | null | undefined>, seedNumber: numb
 
 /**
  * Single elimination. `seeds` lists global team indexes in seed order
- * (#1 first). Missing seeds become byes.
+ * (#1 first). Missing seeds become byes. With `bronze`, the two semifinal
+ * losers meet in a third-place match in the same round as the final.
  */
 export function buildSingleEliminationPlan(
   seeds: Array<number | null>,
-  opts: { format?: string; stage?: "MAIN" | "PLAYOFF"; name?: string; sortOrder?: number } = {},
+  opts: { format?: string; stage?: "MAIN" | "PLAYOFF"; name?: string; sortOrder?: number; bronze?: boolean } = {},
 ): PlannedBracket {
   const size = Math.max(2, nextPowerOfTwo(Math.max(2, seeds.length)));
   const rounds = Math.log2(size);
@@ -82,6 +83,15 @@ export function buildSingleEliminationPlan(
       }
       nodes.push(node);
     }
+  }
+
+  // Optional third-place match. It needs semifinals, so at least four teams.
+  if (opts.bronze && rounds >= 2) {
+    const semis = nodes.filter((node) => node.round === rounds - 1);
+    semis.slice(0, 2).forEach((semi, index) => {
+      semi.loserNext = { key: `${prefix}-bronze`, slot: index === 0 ? "A" : "B" };
+    });
+    nodes.push({ key: `${prefix}-bronze`, bracketType: "BRONZE", round: rounds, matchNumber: 2 });
   }
 
   return {

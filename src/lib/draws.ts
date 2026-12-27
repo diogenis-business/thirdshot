@@ -173,8 +173,9 @@ export async function generateTournamentDraw(
 /**
  * Create the knockout playoff from completed pool play. One pool sends its top
  * four; two to four pools send the top 2 or top 4 from each pool (`advance`).
+ * With `bronze`, a third-place match is added for the two semifinal losers.
  */
-export async function generatePoolPlayoffs(divisionId: string, opts: { advance?: number } = {}): Promise<{ matches: number }> {
+export async function generatePoolPlayoffs(divisionId: string, opts: { advance?: number; bronze?: boolean } = {}): Promise<{ matches: number }> {
   const division = await prisma.division.findUnique({
     where: { id: divisionId },
     include: {
@@ -230,6 +231,7 @@ export async function generatePoolPlayoffs(divisionId: string, opts: { advance?:
     stage: "PLAYOFF",
     name: "Playoff bracket",
     sortOrder: 100,
+    bronze: !!opts.bronze,
   });
 
   const matchesCreated = await prisma.$transaction(async (tx) => {
