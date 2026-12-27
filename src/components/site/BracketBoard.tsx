@@ -1,13 +1,20 @@
 import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
+import { disciplineRating } from "@/lib/ratings";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
+
+type PlayerLite = {
+  firstName: string;
+  lastName: string;
+  profile?: { duprDoubles: number | null; duprSingles: number | null } | null;
+};
 
 type TeamLite = {
   id: string;
   name: string | null;
   seed?: number | null;
-  members: Array<{ user: { firstName: string; lastName: string } }>;
+  members: Array<{ user: PlayerLite }>;
 };
 
 type MatchLite = {
@@ -48,47 +55,106 @@ function teamScores(match: MatchLite) {
   return { a: seriesWins(match, "A"), b: seriesWins(match, "B") };
 }
 
-function MatchCard({ match, totalRounds, manage }: { match: MatchLite; totalRounds: number; manage?: boolean }) {
+/** A bye card: an auto-cancelled slot, or a slot a team advanced from with no games played. */
+function isBye(match: MatchLite) {
+  if (match.status === "CANCELLED") return true;
+  return match.status === "COMPLETED" && match.games.length === 0;
+}
+
+type TeamState = "" | "winner" | "lost" | "tbd";
+
+function TeamRow({
+  team,
+  score,
+  state,
+  singles,
+}: {
+  team: TeamLite | null;
+  score: number | null;
+  state: TeamState;
+  singles?: boolean;
+}) {
+  const players = (team?.members ?? []).map((m, i) => ({
+    key: i,
+    name: `${m.user.firstName || ""} ${m.user.lastName || ""}`.trim(),
+    rating: disciplineRating(m.user.profile, singles ? "SINGLES" : "DOUBLES"),
+  }));
+  const nickname = team?.name?.trim() || null;
+  const fallback = team && !nickname && players.length === 0 ? teamDisplayName(team) : null;
+
+  return (
+    <div className={`bracket-team${state ? ` ${state}` : ""}`}>
+      {team?.seed ? (
+        <span className="bracket-seed">Seed {team.seed}</span>
+      ) : (
+        <span className="bracket-seed none" aria-hidden="true" />
+      )}
+      <div className="bracket-players">
+        {!team ? (
+          <span className="bracket-player">
+            <span className="pname">To be decided</span>
+          </span>
+        ) : (
+          <>
+            {nickname ? <span className="bracket-team-name">{nickname}</span> : null}
+            {players.length > 0 ? (
+              players.map((p) => (
+                <span className="bracket-player" key={p.key}>
+                  <span className="pname">{p.name || "Player"}</span>
+                  {p.rating != null ? (
+                    <span
+                      className="bracket-rating"
+                      title={`${singles ? "Singles" : "Doubles"} rating ${p.rating.toFixed(2)}`}
+                    >
+                      {p.rating.toFixed(2)}
+                    </span>
+                  ) : null}
+                </span>
+              ))
+            ) : (
+              <span className="bracket-player">
+                <span className="pname">{fallback || "Player"}</span>
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      <span className="tscore">{score != null ? score : ""}</span>
+    </div>
+  );
+}
+
+function MatchCard({
+  match,
+  manage,
+  singles,
+}: {
+  match: MatchLite;
+  totalRounds: number;
+  manage?: boolean;
+  singles?: boolean;
+}) {
   const { a: aScore, b: bScore } = teamScores(match);
   const played = match.status === "COMPLETED" && match.games.length > 0;
   const aWinner = match.winnerTeamId && match.winnerTeamId === match.teamAId;
   const bWinner = match.winnerTeamId && match.winnerTeamId === match.teamBId;
   const timeNote = match.scheduledAt ? fmtDateTime(match.scheduledAt) : null;
-  const note = [match.court?.name, timeNote].filter(Boolean).join(" · ");
+  const statusLabel = match.status === "IN_PROGRESS" ? "Live" : match.status === "SCHEDULED" ? pretty(match.status) : null;
+  const details =
+    match.status === "COMPLETED"
+      ? match.games.length > 1
+        ? match.games.map((g) => `${g.teamAScore}–${g.teamBScore}`).join(", ")
+        : null
+      : [statusLabel, match.court?.name, timeNote].filter(Boolean).join(" · ") || null;
+
+  const aState: TeamState = aWinner ? "winner" : played && match.teamA ? "lost" : !match.teamA ? "tbd" : "";
+  const bState: TeamState = bWinner ? "winner" : played && match.teamB ? "lost" : !match.teamB ? "tbd" : "";
 
   const inner = (
     <div className="bracket-match">
-      <div className="bracket-match-head">
-        <span>{match.matchNumber > 0 ? `Match ${match.matchNumber}` : "Match"}</span>
-        <span>{match.status === "CANCELLED" ? "Bye" : match.status === "IN_PROGRESS" ? "Live" : match.status === "SCHEDULED" ? pretty(match.status) : match.games.length > 1 ? match.games.map((g) => `${g.teamAScore}–${g.teamBScore}`).join(", ") : roundTitle(match.bracketType, match.round, totalRounds)}</span>
-      </div>
-      <div className={`bracket-team${aWinner ? " winner" : played && match.teamA ? " lost" : ""}${!match.teamA ? " tbd" : ""}`}>
-        <span className="tname">
-          {match.teamA ? (
-            <>
-              {match.teamA.seed ? <span className="muted">#{match.teamA.seed} </span> : null}
-              {teamDisplayName(match.teamA)}
-            </>
-          ) : (
-            "To be decided"
-          )}
-        </span>
-        <span className="tscore">{played && match.teamA ? aScore : match.status === "CANCELLED" ? "—" : ""}</span>
-      </div>
-      <div className={`bracket-team${bWinner ? " winner" : played && match.teamB ? " lost" : ""}${!match.teamB ? " tbd" : ""}`}>
-        <span className="tname">
-          {match.teamB ? (
-            <>
-              {match.teamB.seed ? <span className="muted">#{match.teamB.seed} </span> : null}
-              {teamDisplayName(match.teamB)}
-            </>
-          ) : (
-            "To be decided"
-          )}
-        </span>
-        <span className="tscore">{played && match.teamB ? bScore : match.status === "CANCELLED" ? "—" : ""}</span>
-      </div>
-      {note && match.status !== "COMPLETED" ? <div className="bracket-note">{note}</div> : null}
+      <TeamRow team={match.teamA} score={played && match.teamA ? aScore : null} state={aState} singles={singles} />
+      <TeamRow team={match.teamB} score={played && match.teamB ? bScore : null} state={bState} singles={singles} />
+      {details ? <div className="bracket-note">{details}</div> : null}
     </div>
   );
 
@@ -102,19 +168,31 @@ function MatchCard({ match, totalRounds, manage }: { match: MatchLite; totalRoun
   return inner;
 }
 
-function RoundColumns({ matches, bracketType, manage }: { matches: MatchLite[]; bracketType: string; manage?: boolean }) {
-  const rounds = [...new Set(matches.map((m) => m.round))].sort((a, b) => a - b);
-  const totalRounds = Math.max(...rounds);
+function RoundColumns({
+  matches,
+  bracketType,
+  manage,
+  singles,
+}: {
+  matches: MatchLite[];
+  bracketType: string;
+  manage?: boolean;
+  singles?: boolean;
+}) {
+  const allRounds = [...new Set(matches.map((m) => m.round))].sort((a, b) => a - b);
+  const totalRounds = allRounds.length > 0 ? Math.max(...allRounds) : 0;
+  const shown = matches.filter((m) => !isBye(m));
+  const rounds = allRounds.filter((round) => shown.some((m) => m.round === round));
   return (
     <div className="bracket-rounds">
       {rounds.map((round) => (
         <div className="bracket-round" key={round}>
           <div className="bracket-round-title">{roundTitle(bracketType, round, totalRounds)}</div>
-          {matches
+          {shown
             .filter((m) => m.round === round)
             .sort((a, b) => a.matchNumber - b.matchNumber)
             .map((match) => (
-              <MatchCard key={match.id} match={match} totalRounds={totalRounds} manage={manage} />
+              <MatchCard key={match.id} match={match} totalRounds={totalRounds} manage={manage} singles={singles} />
             ))}
         </div>
       ))}
@@ -211,9 +289,9 @@ function PoolTable({ title, matches, manage }: { title: string; matches: MatchLi
 /**
  * Render one bracket. Round robin and pool brackets show a standings table plus
  * match list. Elimination brackets show round columns, a grand final section
- * and a champion once the final is decided.
+ * and a champion once the final is decided. Bye cards are left out.
  */
-export function BracketBoard({ bracket, manage }: { bracket: BracketLite; manage?: boolean }) {
+export function BracketBoard({ bracket, manage, singles }: { bracket: BracketLite; manage?: boolean; singles?: boolean }) {
   const isTable =
     bracket.stage === "POOL" ||
     bracket.format === "ROUND_ROBIN" ||
@@ -248,20 +326,20 @@ export function BracketBoard({ bracket, manage }: { bracket: BracketLite; manage
         </div>
       ) : null}
       <div className="bracket-scroll">
-        {winners.length > 0 ? <RoundColumns matches={winners} bracketType="WINNERS" manage={manage} /> : null}
-        {losers.length > 0 ? (
+        {winners.some((m) => !isBye(m)) ? <RoundColumns matches={winners} bracketType="WINNERS" manage={manage} singles={singles} /> : null}
+        {losers.some((m) => !isBye(m)) ? (
           <div style={{ marginTop: 22 }}>
             <div className="eyebrow mb-2">Losers bracket</div>
-            <RoundColumns matches={losers} bracketType="LOSERS" manage={manage} />
+            <RoundColumns matches={losers} bracketType="LOSERS" manage={manage} singles={singles} />
           </div>
         ) : null}
-        {grand.length > 0 ? (
+        {grand.some((m) => !isBye(m)) ? (
           <div style={{ marginTop: 22 }}>
             <div className="eyebrow mb-2">Grand final{grand.length > 1 ? " & reset" : ""}</div>
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-              {grand.map((match) => (
-                <div key={match.id} style={{ width: 240 }}>
-                  <RoundColumns matches={[match]} bracketType="GRAND_FINAL" manage={manage} />
+              {grand.filter((m) => !isBye(m)).map((match) => (
+                <div key={match.id} style={{ width: 256 }}>
+                  <RoundColumns matches={[match]} bracketType="GRAND_FINAL" manage={manage} singles={singles} />
                 </div>
               ))}
             </div>

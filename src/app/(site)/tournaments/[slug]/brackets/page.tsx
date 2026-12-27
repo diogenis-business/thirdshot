@@ -27,8 +27,8 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                 include: {
                   games: { orderBy: { gameNumber: "asc" } },
                   court: { select: { name: true } },
-                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } } },
-                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } } },
+                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
+                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
                 },
               },
             },
@@ -125,13 +125,13 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                   {pools.length > 0 ? (
                     <div className="pool-grid">
                       {(pools as unknown as BracketLite[]).map((bracket) => (
-                        <BracketBoard key={bracket.id} bracket={bracket} />
+                        <BracketBoard key={bracket.id} bracket={bracket} singles={division.category === "SINGLES"} />
                       ))}
                     </div>
                   ) : null}
                   <div className={pools.length > 0 ? "stack-lg mt-3" : "stack-lg"}>
                     {(others as unknown as BracketLite[]).map((bracket) => (
-                      <BracketBoard key={bracket.id} bracket={bracket} />
+                      <BracketBoard key={bracket.id} bracket={bracket} singles={division.category === "SINGLES"} />
                     ))}
                   </div>
                   {division.format === "POOL_PLAY" && pools.length > 0 && others.length === 0 ? (

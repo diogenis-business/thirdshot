@@ -723,18 +723,24 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .bracket-head p { font-size: 12.5px; color: var(--muted); }
 .bracket-scroll { overflow-x: auto; padding: 18px; background: #fbfbf7; }
 .bracket-rounds { display: flex; gap: 26px; align-items: flex-start; min-width: max-content; }
-.bracket-round { display: flex; flex-direction: column; gap: 12px; min-width: 215px; width: 215px; }
+.bracket-round { display: flex; flex-direction: column; gap: 12px; min-width: 256px; width: 256px; }
 .bracket-round-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 2px; }
 .bracket-match { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 36, 26, 0.05); flex: none; }
-.bracket-match-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 9px; background: #f4f6f1; border-bottom: 1px solid #e8ece5; font-size: 10px; color: var(--muted); font-weight: 600; }
-.bracket-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid #eef1ec; min-height: 34px; }
+.bracket-team { display: flex; align-items: center; gap: 8px; padding: 8px 9px; font-size: 12px; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid #eef1ec; min-height: 46px; }
 .bracket-team:last-child { border-bottom: 0; }
-.bracket-team .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bracket-team .tscore { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 20px; text-align: right; }
+.bracket-team .tscore { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; min-width: 20px; text-align: right; }
 .bracket-team.winner { background: #eff7ee; color: var(--forest); font-weight: 700; }
 .bracket-team.winner .tscore { color: var(--forest); }
+.bracket-team.winner .bracket-team-name { color: var(--forest); }
 .bracket-team.lost { color: var(--muted); }
 .bracket-team.tbd { color: var(--faint); font-weight: 500; font-style: italic; }
+.bracket-seed { flex: none; align-self: flex-start; margin-top: 1px; min-width: 46px; padding: 3px 5px; border-radius: 5px; background: #eaf5c8; color: var(--forest); font-size: 8.5px; font-weight: 800; letter-spacing: 0.06em; line-height: 1.3; text-align: center; text-transform: uppercase; white-space: nowrap; }
+.bracket-seed.none { background: transparent; visibility: hidden; }
+.bracket-players { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bracket-team-name { font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bracket-player { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.35; }
+.bracket-player .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bracket-rating { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 5px; background: var(--sky); color: var(--blue); font-size: 9.5px; font-weight: 800; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bracket-note { padding: 7px 9px; font-size: 11.5px; color: var(--muted); background: #fafaf6; }
 .bracket-champion { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: var(--lime); color: var(--lime-ink); font-size: 13.5px; }
 .bracket-champion svg { width: 18px; height: 18px; }
@@ -1221,7 +1227,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .match-time { display: flex; gap: 7px; align-items: center; }
   .match-time span { margin-top: 0; }
   .match-meta { justify-content: flex-start; }
-  .bracket-round { min-width: 190px; width: 190px; }
+  .bracket-round { min-width: 232px; width: 232px; }
   .game-row { grid-template-columns: 56px minmax(0, 1fr) 18px minmax(0, 1fr); gap: 6px; padding: 9px; }
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 22px 16px; }
   .topbar-inner { font-size: 11px; }

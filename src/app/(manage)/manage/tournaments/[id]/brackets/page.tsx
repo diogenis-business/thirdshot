@@ -39,8 +39,8 @@ export default async function TournamentBracketsManagePage({
                 include: {
                   games: { orderBy: { gameNumber: "asc" } },
                   court: { select: { name: true } },
-                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } } },
-                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true } } } } } },
+                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
+                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
                 },
               },
             },
@@ -230,13 +230,13 @@ export default async function TournamentBracketsManagePage({
                       {pools.length > 0 ? (
                         <div className="pool-grid mb-3">
                           {(pools as unknown as BracketLite[]).map((bracket) => (
-                            <BracketBoard key={bracket.id} bracket={bracket} manage />
+                            <BracketBoard key={bracket.id} bracket={bracket} manage singles={division.category === "SINGLES"} />
                           ))}
                         </div>
                       ) : null}
                       <div className={pools.length > 0 ? "stack-lg mt-3" : "stack-lg"}>
                         {(others as unknown as BracketLite[]).map((bracket) => (
-                          <BracketBoard key={bracket.id} bracket={bracket} manage />
+                          <BracketBoard key={bracket.id} bracket={bracket} manage singles={division.category === "SINGLES"} />
                         ))}
                       </div>
                       <p className="tiny muted mt-2">
