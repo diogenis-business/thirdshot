@@ -238,6 +238,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .date-pop-nav { display: flex; gap: 6px; }
 .date-pop-nav button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .date-pop-nav button:hover { background: var(--surface-2); border-color: var(--line-strong); }
+/* Quick date ranges for From/To pairs in the filter bar. */
+.date-pop-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.date-pop-quick-btn { min-height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 700; color: var(--forest); cursor: pointer; }
+.date-pop-quick-btn:hover { background: #f1f8f3; border-color: var(--forest-3); }
+.date-pop-quick-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+@media (max-width: 640px) { .date-pop-quick-btn { min-height: 40px; } }
 .date-pop-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .date-pop-wd { padding: 2px 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); text-align: center; }
 .date-pop-day { height: 44px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }

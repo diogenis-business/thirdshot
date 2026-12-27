@@ -39,6 +39,42 @@ const POP_WIDTH = 354;
 const SHEET_MAX_WIDTH = 640;
 // In a search bar, at this width or narrower the panel matches the search cell width.
 const PHONE_MAX_WIDTH = 640;
+// From and To fields in a filter bar keep each other in step through this event on their form.
+const DATE_SYNC_EVENT = "ts:datefield-sync";
+type DateSyncDetail = { name: string; value: string };
+
+type QuickPick = { label: string; from: string; to: string };
+
+function addDays(date: Date, days: number) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+/** Common date ranges for a From/To pair in a filter bar. */
+function quickPicks(): QuickPick[] {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekday = today.getDay();
+  // This weekend: today on Sunday, today and tomorrow on Saturday, else the next Saturday and Sunday.
+  const saturday = weekday === 0 ? today : addDays(today, (6 - weekday + 7) % 7);
+  const sunday = weekday === 0 ? today : addDays(saturday, 1);
+  return [
+    { label: "This weekend", from: toISO(saturday), to: toISO(sunday) },
+    { label: "Next 30 days", from: toISO(today), to: toISO(addDays(today, 30)) },
+    { label: "This month", from: toISO(new Date(today.getFullYear(), today.getMonth(), 1)), to: toISO(new Date(today.getFullYear(), today.getMonth() + 1, 0)) },
+  ];
+}
+
+function partnerInput(form: HTMLFormElement, name: string) {
+  return form.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`);
+}
+
+/** Set the other field of the pair, both in its React state and in its hidden input for a submit that follows at once. */
+function syncPartnerValue(form: HTMLFormElement | null, name: string, value: string) {
+  if (!form) return;
+  form.dispatchEvent(new CustomEvent<DateSyncDetail>(DATE_SYNC_EVENT, { detail: { name, value } }));
+  const input = partnerInput(form, name);
+  if (input) input.value = value;
+}
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -97,6 +133,9 @@ export default function DateField({
   const value = withTime ? (datePart && timePart ? `${datePart}T${timePart}` : "") : datePart;
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
+  // In a filter bar, the From and To fields form a pair: they share quick picks and keep From on or before To.
+  const pairedName = variant === "search" && !withTime && (name === "from" || name === "to") ? (name === "from" ? "to" : "from") : null;
+  const [hasPartner, setHasPartner] = useState(false);
   const [pos, setPos] = useState({ sheet: false, top: 0, left: 0, width: POP_WIDTH, maxHeight: 400, skirtTop: 0, skirtHeight: 0 });
   const base = parseISO(datePart) ?? new Date();
   const [viewYear, setViewYear] = useState(base.getFullYear());
@@ -212,6 +251,43 @@ export default function DateField({
   }, [open, place, id]);
 
   useEffect(() => {
+    if (!pairedName) return;
+    const form = btnRef.current?.closest("form");
+    if (!form) return;
+    setHasPartner(!!partnerInput(form, pairedName));
+  }, [pairedName]);
+
+  // Listen for changes sent by the other field of the pair.
+  useEffect(() => {
+    const form = btnRef.current?.closest("form");
+    if (!form) return;
+    function onSync(event: Event) {
+      const detail = (event as CustomEvent<DateSyncDetail>).detail;
+      if (!detail || detail.name !== name) return;
+      const next = splitValue(detail.value, withTime);
+      setDatePart(next.date);
+      setTimePart(next.time);
+      setMissing(false);
+    }
+    form.addEventListener(DATE_SYNC_EVENT, onSync);
+    return () => form.removeEventListener(DATE_SYNC_EVENT, onSync);
+  }, [name, withTime]);
+
+  // Final guard for a From after To typed in the URL: keep From and move To up to match it.
+  useEffect(() => {
+    if (!pairedName) return;
+    const form = btnRef.current?.closest("form");
+    if (!form) return;
+    function onSubmit() {
+      const from = partnerInput(form!, "from")?.value ?? "";
+      const to = partnerInput(form!, "to")?.value ?? "";
+      if (from && to && from > to) syncPartnerValue(form!, "to", from);
+    }
+    form.addEventListener("submit", onSubmit);
+    return () => form.removeEventListener("submit", onSubmit);
+  }, [pairedName]);
+
+  useEffect(() => {
     if (!required) return;
     const form = btnRef.current?.closest("form");
     if (!form) return;
@@ -255,6 +331,14 @@ export default function DateField({
   function chooseDay(iso: string) {
     setDatePart(iso);
     setMissing(false);
+    // Keep the range valid: a new From after To moves To to match, and a new To before From moves From to match.
+    if (pairedName) {
+      const form = btnRef.current?.closest("form") ?? null;
+      const partnerValue = form ? (splitValue(partnerInput(form, pairedName)?.value ?? "", false).date) : "";
+      if (form && partnerValue && ((name === "from" && iso > partnerValue) || (name === "to" && iso < partnerValue))) {
+        syncPartnerValue(form, pairedName, iso);
+      }
+    }
     if (withTime) {
       if (!timePart) setTimePart("09:00");
     } else {
@@ -275,13 +359,21 @@ export default function DateField({
   }
 
   function chooseToday() {
-    setDatePart(toISO(new Date()));
-    setMissing(false);
-    if (withTime) {
-      if (!timePart) setTimePart("09:00");
+    chooseDay(toISO(new Date()));
+  }
+
+  /** Fill both date fields of the pair from a quick pick. */
+  function applyQuickRange(fromISO: string, toISOValue: string) {
+    const form = btnRef.current?.closest("form") ?? null;
+    if (name === "from") {
+      setDatePart(fromISO);
+      syncPartnerValue(form, "to", toISOValue);
     } else {
-      close();
+      setDatePart(toISOValue);
+      syncPartnerValue(form, "from", fromISO);
     }
+    setMissing(false);
+    close();
   }
 
   function shiftMonth(delta: number) {
@@ -350,6 +442,15 @@ export default function DateField({
                 </button>
               </div>
             </div>
+            {pairedName && hasPartner ? (
+              <div className="date-pop-quick" role="group" aria-label="Quick date ranges">
+                {quickPicks().map((pick) => (
+                  <button key={pick.label} type="button" className="date-pop-quick-btn" onClick={() => applyQuickRange(pick.from, pick.to)}>
+                    {pick.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="date-pop-grid">
               {WEEKDAYS.map((weekday) => (
                 <span key={weekday} className="date-pop-wd">
