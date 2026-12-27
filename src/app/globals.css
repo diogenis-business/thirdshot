@@ -282,7 +282,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .search-submit { padding: 9px; display: flex; align-items: center; gap: 4px; }
 .search-submit .btn { height: 100%; border-radius: 10px; padding-inline: 22px; }
 .filter-result { margin-top: 10px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
-/* "Clear filters" link under the bar: always shown while a filter is set, at the right end of the result line. */
+/* "Remove filters" link under the bar: always shown while a filter is set, at the right end of the result line. */
 .filter-clear-under { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; padding: 0 2px; font-size: 12.5px; font-weight: 700; color: var(--forest); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .filter-clear-under:hover { color: var(--forest-3); }
 .hero-search-wrap .filter-panel { margin-bottom: 0; }

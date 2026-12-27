@@ -116,7 +116,7 @@ export default async function AdminUsersPage({
           <EmptyState
             icon={<Users />}
             title={hasFilters ? "No users match those filters" : "No users yet"}
-            action={hasFilters ? <Link href="/admin/users" className="btn btn-outline btn-sm">Clear filters</Link> : undefined}
+            action={hasFilters ? <Link href="/admin/users" className="btn btn-outline btn-sm">Remove filters</Link> : undefined}
           >
             {hasFilters ? "Try a different search, role or account status." : "New signups will appear here."}
           </EmptyState>

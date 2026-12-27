@@ -265,7 +265,7 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
         <p className="filter-result">
           {count ? <span>{resultText(count)}</span> : null}
           <Link href={clearTarget} className="filter-clear-under">
-            Clear filters
+            Remove filters
           </Link>
         </p>
       ) : null}

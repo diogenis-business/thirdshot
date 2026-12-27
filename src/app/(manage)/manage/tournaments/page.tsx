@@ -96,7 +96,7 @@ export default async function ManageTournamentsPage({
             title={q || status ? "No tournaments match those filters" : "No tournaments yet"}
             action={
               q || status ? (
-                <Link href="/manage/tournaments" className="btn btn-outline btn-sm">Clear filters</Link>
+                <Link href="/manage/tournaments" className="btn btn-outline btn-sm">Remove filters</Link>
               ) : (
                 <Link href="/manage/tournaments/new" className="btn btn-primary btn-sm">
                   <Plus size={14} /> Create your first tournament

@@ -247,7 +247,7 @@ export default async function RankingsPage({
             </table>
           </div>
         ) : (
-          <EmptyState icon={<Trophy />} title="No rated players in this view" action={<Link href="/rankings" className="btn btn-primary btn-sm">Clear filters</Link>}>
+          <EmptyState icon={<Trophy />} title="No rated players in this view" action={<Link href="/rankings" className="btn btn-primary btn-sm">Remove filters</Link>}>
             Try another club or discipline. Ratings appear here when players add their doubles or singles rating to their profile.
           </EmptyState>
         )}

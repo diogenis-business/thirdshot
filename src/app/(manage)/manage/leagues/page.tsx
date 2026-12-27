@@ -90,7 +90,7 @@ export default async function ManageLeaguesPage({
             title={q || status ? "No leagues match those filters" : "No leagues yet"}
             action={
               q || status ? (
-                <Link href="/manage/leagues" className="btn btn-outline btn-sm">Clear filters</Link>
+                <Link href="/manage/leagues" className="btn btn-outline btn-sm">Remove filters</Link>
               ) : (
                 <Link href="/manage/leagues/new" className="btn btn-primary btn-sm">
                   <Plus size={14} /> Create your first league

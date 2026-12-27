@@ -297,7 +297,7 @@ export default async function LeagueRegistrationsPage({
               rawRegs.length === 0 ? (
                 <Link href={`/leagues/${league.slug}`} className="btn btn-outline btn-sm">View public page</Link>
               ) : (
-                <Link href={`/manage/leagues/${league.id}/registrations`} className="btn btn-outline btn-sm">Clear filters</Link>
+                <Link href={`/manage/leagues/${league.id}/registrations`} className="btn btn-outline btn-sm">Remove filters</Link>
               )
             }
           >

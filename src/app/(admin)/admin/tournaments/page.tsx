@@ -75,7 +75,7 @@ export default async function AdminTournamentsPage({
           <EmptyState
             icon={<Trophy />}
             title={hasFilters ? "No tournaments match those filters" : "No tournaments yet"}
-            action={hasFilters ? <Link href="/admin/tournaments" className="btn btn-outline btn-sm">Clear filters</Link> : undefined}
+            action={hasFilters ? <Link href="/admin/tournaments" className="btn btn-outline btn-sm">Remove filters</Link> : undefined}
           >
             {hasFilters ? "Try a different search or status." : "Tournaments created by organizers appear here."}
           </EmptyState>

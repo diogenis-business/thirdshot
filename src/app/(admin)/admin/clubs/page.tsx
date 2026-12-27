@@ -83,7 +83,7 @@ export default async function AdminClubsPage({
           <EmptyState
             icon={<Building2 />}
             title={hasFilters ? "No clubs match those filters" : "No clubs yet"}
-            action={hasFilters ? <Link href="/admin/clubs" className="btn btn-outline btn-sm">Clear filters</Link> : undefined}
+            action={hasFilters ? <Link href="/admin/clubs" className="btn btn-outline btn-sm">Remove filters</Link> : undefined}
           >
             {hasFilters ? "Try a different search or visibility filter." : "Clubs appear here as soon as organizers create them."}
           </EmptyState>

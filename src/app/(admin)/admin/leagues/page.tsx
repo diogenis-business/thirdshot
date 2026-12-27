@@ -75,7 +75,7 @@ export default async function AdminLeaguesPage({
           <EmptyState
             icon={<ListChecks />}
             title={hasFilters ? "No leagues match those filters" : "No leagues yet"}
-            action={hasFilters ? <Link href="/admin/leagues" className="btn btn-outline btn-sm">Clear filters</Link> : undefined}
+            action={hasFilters ? <Link href="/admin/leagues" className="btn btn-outline btn-sm">Remove filters</Link> : undefined}
           >
             {hasFilters ? "Try a different search or status." : "Leagues created by organizers appear here."}
           </EmptyState>

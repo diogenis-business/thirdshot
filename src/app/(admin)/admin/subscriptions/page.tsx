@@ -114,7 +114,7 @@ export default async function AdminSubscriptionsPage({
           <EmptyState
             icon={<CreditCard />}
             title={hasFilters ? "No subscriptions match those filters" : "No subscriptions yet"}
-            action={hasFilters ? <Link href="/admin/subscriptions" className="btn btn-outline btn-sm">Clear filters</Link> : undefined}
+            action={hasFilters ? <Link href="/admin/subscriptions" className="btn btn-outline btn-sm">Remove filters</Link> : undefined}
           >
             {hasFilters ? "Try a different status or plan." : "Subscriptions are created when an organizer registers a club."}
           </EmptyState>

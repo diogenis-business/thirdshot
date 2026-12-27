@@ -235,7 +235,7 @@ export default async function TournamentRegistrationsPage({
               rawRegs.length === 0 ? (
                 <Link href={`/tournaments/${tournament.slug}`} className="btn btn-outline btn-sm">View public page</Link>
               ) : (
-                <Link href={`/manage/tournaments/${tournament.id}/registrations`} className="btn btn-outline btn-sm">Clear filters</Link>
+                <Link href={`/manage/tournaments/${tournament.id}/registrations`} className="btn btn-outline btn-sm">Remove filters</Link>
               )
             }
           >
