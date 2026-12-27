@@ -85,7 +85,6 @@ export default async function HomePage() {
         <div className="court-art" aria-hidden="true">
           <div className="kitchen" />
         </div>
-        <div className="court-ball" aria-hidden="true" />
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <span className="eyebrow eyebrow-lime">Pickleball, properly organised</span>
