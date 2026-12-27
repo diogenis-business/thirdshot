@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Search } from "lucide-react";
-import type { ChangeEvent } from "react";
+import { Search, X } from "lucide-react";
+import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import DateField from "@/components/client/DateField";
 import LocationField from "@/components/client/LocationField";
 import { cn } from "@/lib/format";
@@ -43,6 +43,47 @@ type Props = {
 
 const layoutFor = (count: number): Props["layout"] => (count === 2 ? "two" : count === 3 ? "four" : count === 5 ? "six" : undefined);
 
+/** Search field with our own round clear button in place of the browser's default "x". */
+function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name: string; defaultValue?: string; placeholder?: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [hasText, setHasText] = useState(!!defaultValue);
+
+  function clear() {
+    if (inputRef.current) inputRef.current.value = "";
+    setHasText(false);
+    inputRef.current?.focus();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // Chrome clears a search field on Escape; keep our button in step with it.
+    if (event.key === "Escape" && event.currentTarget.value) {
+      event.preventDefault();
+      clear();
+    }
+  }
+
+  return (
+    <div className={cn("search-input", hasText && "has-clear")}>
+      <input
+        ref={inputRef}
+        id={id}
+        name={name}
+        type="search"
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        autoComplete="off"
+        onChange={(e) => setHasText(e.target.value !== "")}
+        onKeyDown={onKeyDown}
+      />
+      {hasText ? (
+        <button type="button" className="search-clear-x" aria-label="Clear search text" onClick={clear}>
+          <X size={13} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function resultText(count: FilterCount) {
   if (count.total != null) return `Showing ${count.shown} of ${count.total} ${count.total === 1 ? count.one : count.many}.`;
   return `${count.shown} ${count.shown === 1 ? `${count.one} matches` : `${count.many} match`} your filters.`;
@@ -68,7 +109,7 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
           <div className="search-cell" key={f.type === "static" ? `static-${f.label}` : f.id}>
             <label htmlFor={f.type === "static" ? undefined : f.id}>{f.label}</label>
             {f.type === "search" ? (
-              <input id={f.id} name={f.name} type="search" defaultValue={f.defaultValue} placeholder={f.placeholder} />
+              <SearchInput id={f.id} name={f.name} defaultValue={f.defaultValue} placeholder={f.placeholder} />
             ) : f.type === "select" ? (
               <select id={f.id} name={f.name} defaultValue={f.defaultValue} onChange={applyOnChange}>
                 {f.options.map((o) => (

@@ -215,6 +215,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .search-cell input, .search-cell select { border: 0; background: transparent; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink); width: 100%; outline: none; min-height: 22px; }
 .search-cell input:focus, .search-cell select:focus { box-shadow: none; }
 .search-cell input::placeholder { color: var(--faint); opacity: 1; }
+/* Custom round clear button for search fields, in place of the browser's default "x". */
+.search-input { position: relative; display: flex; align-items: center; width: 100%; }
+.search-input.has-clear input { padding-right: 30px; }
+.search-input input::-webkit-search-cancel-button, .search-input input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-clear-x { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.search-clear-x:hover { background: var(--forest); color: #fff; }
+.search-clear-x:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .date-field { display: block; min-width: 0; }
 .date-field-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 22px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
 .date-field-btn.is-empty { color: var(--faint); }
