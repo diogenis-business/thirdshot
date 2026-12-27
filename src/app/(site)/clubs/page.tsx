@@ -120,7 +120,6 @@ export default async function ClubsPage({
               name: "sort",
               label: "Sort by",
               defaultValue: sort,
-              inactiveValue: "members",
               options: [
                 { value: "members", label: "Most members" },
                 { value: "name", label: "Name (A–Z)" },

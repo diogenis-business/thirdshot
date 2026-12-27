@@ -17,8 +17,6 @@ export type FilterField =
       defaultValue?: string;
       /** Full option list, including the "All ..." option (value "") when there is one. */
       options: Array<{ value: string; label: string }>;
-      /** Value that is not a filter (for example the default sort). It gets no chip and stays out of remove links. */
-      inactiveValue?: string;
     }
   | { type: "date"; name: string; id: string; label: string; defaultValue?: string; placeholder?: string }
   | { type: "location"; name: string; id: string; label: string; defaultValue?: string; defaultNear?: string; placeholder?: string }
@@ -91,49 +89,11 @@ function resultText(count: FilterCount) {
   return `${count.shown} ${count.shown === 1 ? `${count.one} matches` : `${count.many} match`} your filters.`;
 }
 
-/** True when a field holds a filter value that the user can remove. */
-function isFilterSet(f: FilterField): f is Exclude<FilterField, { type: "static" }> {
-  if (f.type === "static") return false;
-  const value = (f.defaultValue ?? "").trim();
-  if (!value) return false;
-  if (f.type === "select" && f.inactiveValue !== undefined && value === f.inactiveValue) return false;
-  return true;
-}
-
-/** 2027-01-15 to "Jan 15, 2027". Other text is returned as is. */
-function chipDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return value;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-}
-
-/** Short text shown on a chip: the option name for dropdowns, a readable date for dates, the raw text otherwise. */
-function chipValue(f: Exclude<FilterField, { type: "static" }>) {
-  const value = (f.defaultValue ?? "").trim();
-  if (f.type === "select") return (f.options.find((o) => o.value === value)?.label ?? value).replace(/\s*\(\d+\)$/, "");
-  if (f.type === "date") return chipDate(value);
-  return value;
-}
-
 /** Shared filter bar for list pages. A plain GET form: dropdowns apply as soon as they change, other fields apply with the button or Enter. */
 export function FilterBar({ action, fields, layout = layoutFor(fields.length), role = "search", submitLabel = "Filter", hidden, clearHref, active, count }: Props) {
   const hasValue = fields.some((f) => f.type !== "static" && !!f.defaultValue);
   const isActive = active ?? hasValue;
   const clearTarget = clearHref ?? action;
-
-  // One chip per set filter. Its link is the same page with that filter (and the page number) removed.
-  const chips = fields.filter(isFilterSet).map((f) => {
-    const params = new URLSearchParams();
-    for (const [name, value] of Object.entries(hidden ?? {})) if (value) params.set(name, value);
-    for (const other of fields) {
-      if (other === f || !isFilterSet(other)) continue;
-      params.set(other.name, (other.defaultValue ?? "").trim());
-      if (other.type === "location" && other.defaultNear) params.set("near", other.defaultNear);
-    }
-    const query = params.toString();
-    return { key: f.id, label: f.label, value: chipValue(f), removeHref: `${action}${query ? `?${query}` : ""}` };
-  });
 
   function applyOnChange(event: ChangeEvent<HTMLSelectElement>) {
     event.currentTarget.form?.requestSubmit();
@@ -178,19 +138,6 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
           </button>
         </div>
       </form>
-      {chips.length > 0 ? (
-        <div className="filter-chips" aria-label="Active filters">
-          {chips.map((chip) => (
-            <Link key={chip.key} href={chip.removeHref} className="filter-chip" aria-label={`Remove ${chip.label} filter: ${chip.value}`}>
-              <span className="filter-chip-label">{chip.label}:</span>
-              <span className="filter-chip-text">{chip.value}</span>
-              <span className="filter-chip-x" aria-hidden="true">
-                <X size={13} strokeWidth={2.5} />
-              </span>
-            </Link>
-          ))}
-        </div>
-      ) : null}
       {isActive && count ? (
         <p className="filter-result">
           <span>{resultText(count)}</span>

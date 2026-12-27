@@ -153,7 +153,6 @@ export default async function RankingsPage({
               name: "category",
               label: "Discipline",
               defaultValue: category,
-              inactiveValue: "doubles",
               options: [
                 { value: "doubles", label: "Doubles" },
                 { value: "singles", label: "Singles" },
