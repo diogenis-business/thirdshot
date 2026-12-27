@@ -4,6 +4,7 @@ import { diffPct, fmtDateTime, label as pretty, roundTitle, teamDisplayName } fr
 import { disciplineRating } from "@/lib/ratings";
 import { playoffSeedMap } from "@/lib/bracket-plans";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
+import { PoolMatchesToggle } from "@/components/client/PoolMatchesToggle";
 
 type PlayerLite = {
   firstName: string;
@@ -234,89 +235,83 @@ function PoolTable({
   // Teams at or above this rank advance. Until the playoff is generated the
   // public page cannot know the choice between top 2 and top 4, so it marks top 2.
   const cut = qualifiers === "choice" ? 2 : qualifiers;
+  const subtitle =
+    qualifiers === "choice"
+      ? "Round robin · top 2 or top 4 from each pool advance when playoffs are generated"
+      : `Round robin · top ${qualifiers} advance${playoffStarted ? " to the playoff" : " when playoffs are generated"}`;
+
+  const table = (
+    <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
+      <table className="standing-table pool-table" style={{ minWidth: 520 }}>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Team</th>
+            <th className="num">W</th>
+            <th className="num">L</th>
+            <th className="num" title="Points for">PF</th>
+            <th className="num" title="Points against">PA</th>
+            <th className="num">Diff</th>
+            <th className="num">Diff %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {standings.map((row) => (
+            <tr key={row.teamId} className={row.rank <= cut ? "qualify" : ""}>
+              <td>
+                <span className={`rank-num${row.rank <= cut ? " top" : ""}`}>{row.rank}</span>
+              </td>
+              <td>
+                <strong>{row.teamName}</strong>
+              </td>
+              <td className="num">{row.wins}</td>
+              <td className="num">{row.losses}</td>
+              <td className="num">{row.pointsFor}</td>
+              <td className="num">{row.pointsAgainst}</td>
+              <td className="num">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
+              <td className="num">{diffPct(row.pointsFor, row.pointsAgainst)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const matchList = [...matches]
+    .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber)
+    .map((match) => {
+      const { a: aScore, b: bScore } = teamScores(match);
+      const played = match.status === "COMPLETED" && match.games.length > 0;
+      const card = (
+        <div className="match-item compact">
+          <div className="match-teams">
+            <div className={`match-team-line${match.winnerTeamId === match.teamAId ? " winner" : played ? " lost" : ""}`}>
+              <span>{match.teamA ? teamDisplayName(match.teamA) : "TBD"}</span>
+              <span className="score">{played ? aScore : ""}</span>
+            </div>
+            <div className={`match-team-line${match.winnerTeamId === match.teamBId ? " winner" : played ? " lost" : ""}`}>
+              <span>{match.teamB ? teamDisplayName(match.teamB) : "TBD"}</span>
+              <span className="score">{played ? bScore : ""}</span>
+            </div>
+          </div>
+          <div className="match-meta">
+            <span className="badge badge-neutral">Round {match.round}</span>
+            {match.court?.name ? <span className="badge badge-neutral">{match.court.name}</span> : null}
+          </div>
+        </div>
+      );
+      return manage ? (
+        <Link key={match.id} href={`/manage/matches/${match.id}`}>
+          {card}
+        </Link>
+      ) : (
+        <div key={match.id}>{card}</div>
+      );
+    });
 
   return (
     <div className="bracket-block">
-      <div className="bracket-head">
-        <div>
-          <h3>{title}</h3>
-          <p>
-            Round robin ·{" "}
-            {qualifiers === "choice"
-              ? "top 2 or top 4 from each pool advance when playoffs are generated"
-              : `top ${qualifiers} advance${playoffStarted ? " to the playoff" : " when playoffs are generated"}`}
-          </p>
-        </div>
-      </div>
-      <div style={{ padding: "14px 18px 4px", overflowX: "auto" }}>
-        <table className="standing-table pool-table" style={{ minWidth: 520 }}>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Team</th>
-              <th className="num">W</th>
-              <th className="num">L</th>
-              <th className="num" title="Points for">PF</th>
-              <th className="num" title="Points against">PA</th>
-              <th className="num">Diff</th>
-              <th className="num">Diff %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {standings.map((row) => (
-              <tr key={row.teamId} className={row.rank <= cut ? "qualify" : ""}>
-                <td>
-                  <span className={`rank-num${row.rank <= cut ? " top" : ""}`}>{row.rank}</span>
-                </td>
-                <td>
-                  <strong>{row.teamName}</strong>
-                </td>
-                <td className="num">{row.wins}</td>
-                <td className="num">{row.losses}</td>
-                <td className="num">{row.pointsFor}</td>
-                <td className="num">{row.pointsAgainst}</td>
-                <td className="num">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
-                <td className="num">{diffPct(row.pointsFor, row.pointsAgainst)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="bracket-scroll" style={{ paddingTop: 14 }}>
-        <div className="match-list">
-          {[...matches]
-            .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber)
-            .map((match) => {
-              const { a: aScore, b: bScore } = teamScores(match);
-              const played = match.status === "COMPLETED" && match.games.length > 0;
-              const card = (
-                <div className="match-item compact">
-                  <div className="match-teams">
-                    <div className={`match-team-line${match.winnerTeamId === match.teamAId ? " winner" : played ? " lost" : ""}`}>
-                      <span>{match.teamA ? teamDisplayName(match.teamA) : "TBD"}</span>
-                      <span className="score">{played ? aScore : ""}</span>
-                    </div>
-                    <div className={`match-team-line${match.winnerTeamId === match.teamBId ? " winner" : played ? " lost" : ""}`}>
-                      <span>{match.teamB ? teamDisplayName(match.teamB) : "TBD"}</span>
-                      <span className="score">{played ? bScore : ""}</span>
-                    </div>
-                  </div>
-                  <div className="match-meta">
-                    <span className="badge badge-neutral">Round {match.round}</span>
-                    {match.court?.name ? <span className="badge badge-neutral">{match.court.name}</span> : null}
-                  </div>
-                </div>
-              );
-              return manage ? (
-                <Link key={match.id} href={`/manage/matches/${match.id}`}>
-                  {card}
-                </Link>
-              ) : (
-                <div key={match.id}>{card}</div>
-              );
-            })}
-        </div>
-      </div>
+      <PoolMatchesToggle title={title} subtitle={subtitle} matchCount={matches.length} table={table} matches={matchList} />
     </div>
   );
 }
