@@ -50,6 +50,32 @@ function teamFromSeeds(seeds: Array<number | null | undefined>, seedNumber: numb
 }
 
 /**
+ * Playoff seed of each team, read from the round 1 slots. The single-elimination
+ * plan fills round 1 in the standard seed order, so the slot of a team gives its
+ * seed (1..N) in the list passed to the plan. Pool playoffs pass the pool
+ * standings order, so this is the playoff seed from the pool standings, not the
+ * entry seed from registration.
+ */
+export function playoffSeedMap(
+  firstRound: Array<{ matchNumber: number; teamAId: string | null; teamBId: string | null }>,
+): Map<string, number> {
+  const teamIds = new Set<string>();
+  for (const m of firstRound) {
+    if (m.teamAId) teamIds.add(m.teamAId);
+    if (m.teamBId) teamIds.add(m.teamBId);
+  }
+  const map = new Map<string, number>();
+  if (teamIds.size === 0) return map;
+  const order = seedOrder(nextPowerOfTwo(teamIds.size));
+  for (const m of firstRound) {
+    const i = (m.matchNumber - 1) * 2;
+    if (m.teamAId && order[i] != null && !map.has(m.teamAId)) map.set(m.teamAId, order[i]);
+    if (m.teamBId && order[i + 1] != null && !map.has(m.teamBId)) map.set(m.teamBId, order[i + 1]);
+  }
+  return map;
+}
+
+/**
  * Single elimination. `seeds` lists global team indexes in seed order
  * (#1 first). Missing seeds become byes. With `bronze`, the two semifinal
  * losers meet in a third-place match in the same round as the final.

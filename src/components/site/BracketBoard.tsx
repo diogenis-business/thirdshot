@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
 import { disciplineRating } from "@/lib/ratings";
+import { playoffSeedMap } from "@/lib/bracket-plans";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 
 type PlayerLite = {
@@ -65,11 +66,13 @@ type TeamState = "" | "winner" | "lost" | "tbd";
 
 function TeamRow({
   team,
+  seed,
   score,
   state,
   singles,
 }: {
   team: TeamLite | null;
+  seed?: number | null;
   score: number | null;
   state: TeamState;
   singles?: boolean;
@@ -81,11 +84,12 @@ function TeamRow({
   }));
   const nickname = team?.name?.trim() || null;
   const fallback = team && !nickname && players.length === 0 ? teamDisplayName(team) : null;
+  const label = seed ?? team?.seed ?? null;
 
   return (
     <div className={`bracket-team${state ? ` ${state}` : ""}`}>
-      {team?.seed ? (
-        <span className="bracket-seed">Seed {team.seed}</span>
+      {team && label ? (
+        <span className="bracket-seed">Seed {label}</span>
       ) : (
         <span className="bracket-seed none" aria-hidden="true" />
       )}
@@ -126,11 +130,13 @@ function TeamRow({
 
 function MatchCard({
   match,
+  seeds,
   manage,
   singles,
 }: {
   match: MatchLite;
   totalRounds: number;
+  seeds?: Map<string, number> | null;
   manage?: boolean;
   singles?: boolean;
 }) {
@@ -150,10 +156,13 @@ function MatchCard({
   const aState: TeamState = aWinner ? "winner" : played && match.teamA ? "lost" : !match.teamA ? "tbd" : "";
   const bState: TeamState = bWinner ? "winner" : played && match.teamB ? "lost" : !match.teamB ? "tbd" : "";
 
+  // Pool playoff cards show the playoff seed from the pool standings; other
+  // brackets keep the entry seed.
+  const seedFor = (team: TeamLite | null) => (team && seeds ? seeds.get(team.id) ?? team.seed ?? null : null);
   const inner = (
     <div className="bracket-match">
-      <TeamRow team={match.teamA} score={played && match.teamA ? aScore : null} state={aState} singles={singles} />
-      <TeamRow team={match.teamB} score={played && match.teamB ? bScore : null} state={bState} singles={singles} />
+      <TeamRow team={match.teamA} seed={seedFor(match.teamA)} score={played && match.teamA ? aScore : null} state={aState} singles={singles} />
+      <TeamRow team={match.teamB} seed={seedFor(match.teamB)} score={played && match.teamB ? bScore : null} state={bState} singles={singles} />
       {details ? <div className="bracket-note">{details}</div> : null}
     </div>
   );
@@ -171,11 +180,13 @@ function MatchCard({
 function RoundColumns({
   matches,
   bracketType,
+  seeds,
   manage,
   singles,
 }: {
   matches: MatchLite[];
   bracketType: string;
+  seeds?: Map<string, number> | null;
   manage?: boolean;
   singles?: boolean;
 }) {
@@ -192,7 +203,7 @@ function RoundColumns({
             .filter((m) => m.round === round)
             .sort((a, b) => a.matchNumber - b.matchNumber)
             .map((match) => (
-              <MatchCard key={match.id} match={match} totalRounds={totalRounds} manage={manage} singles={singles} />
+              <MatchCard key={match.id} match={match} totalRounds={totalRounds} seeds={seeds} manage={manage} singles={singles} />
             ))}
         </div>
       ))}
@@ -337,6 +348,8 @@ export function BracketBoard({
     .filter((m) => m.bracketType === "GRAND_FINAL" || m.bracketType === "GRAND_FINAL_RESET")
     .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber);
   const result = computeEliminationResult(bracket.matches);
+  // Pool playoffs: seed labels come from the pool standings order, not registration.
+  const seeds = bracket.stage === "PLAYOFF" ? playoffSeedMap(winners.filter((m) => m.round === 1)) : null;
 
   return (
     <div className="bracket-block">
@@ -357,10 +370,10 @@ export function BracketBoard({
         </div>
       ) : null}
       <div className="bracket-scroll">
-        {winners.some((m) => !isBye(m)) ? <RoundColumns matches={winners} bracketType="WINNERS" manage={manage} singles={singles} /> : null}
+        {winners.some((m) => !isBye(m)) ? <RoundColumns matches={winners} bracketType="WINNERS" seeds={seeds} manage={manage} singles={singles} /> : null}
         {bronze.some((m) => !isBye(m)) ? (
           <div style={{ marginTop: 22 }}>
-            <RoundColumns matches={bronze} bracketType="BRONZE" manage={manage} singles={singles} />
+            <RoundColumns matches={bronze} bracketType="BRONZE" seeds={seeds} manage={manage} singles={singles} />
           </div>
         ) : null}
         {losers.some((m) => !isBye(m)) ? (

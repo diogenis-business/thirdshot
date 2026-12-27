@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSingleEliminationPlan, poolPlayoffSeeds } from "@/lib/bracket-plans";
+import { buildSingleEliminationPlan, playoffSeedMap, poolPlayoffSeeds } from "@/lib/bracket-plans";
 
 function pool(letter: string, size = 4) {
   return Array.from({ length: size }, (_, i) => `${letter}${i + 1}`);
@@ -107,5 +107,41 @@ describe("bronze match", () => {
   it("is left out when there are no semifinals", () => {
     const plan = buildSingleEliminationPlan([0, 1], { stage: "PLAYOFF", bronze: true });
     expect(plan.nodes.some((node) => node.bracketType === "BRONZE")).toBe(false);
+  });
+});
+
+/** Seed label for each team, taken from the round 1 slots as the bracket page does. */
+function seedLabels(seeds: string[]) {
+  const plan = buildSingleEliminationPlan(
+    seeds.map((_, i) => i),
+    { stage: "PLAYOFF" },
+  );
+  return playoffSeedMap(
+    plan.nodes
+      .filter((node) => node.round === 1)
+      .map((node) => ({
+        matchNumber: node.matchNumber,
+        teamAId: node.teamAIndex != null ? seeds[node.teamAIndex] : null,
+        teamBId: node.teamBIndex != null ? seeds[node.teamBIndex] : null,
+      })),
+  );
+}
+
+describe("playoffSeedMap", () => {
+  it("labels a 16-team pool playoff 1 to 16 in pool standings order", () => {
+    const pools = [pool("A", 5), pool("B", 5), pool("C", 5), pool("D", 5)];
+    const seeds = poolPlayoffSeeds(pools, 4);
+    expect(seeds).toHaveLength(16);
+    const labels = seedLabels(seeds);
+    expect(labels.size).toBe(16);
+    seeds.forEach((team, i) => expect(labels.get(team)).toBe(i + 1));
+  });
+
+  it("keeps seeds 1 to 12 when 12 teams have byes", () => {
+    const seeds = poolPlayoffSeeds([pool("A"), pool("B"), pool("C")], 4);
+    expect(seeds).toHaveLength(12);
+    const labels = seedLabels(seeds);
+    expect(labels.size).toBe(12);
+    seeds.forEach((team, i) => expect(labels.get(team)).toBe(i + 1));
   });
 });
