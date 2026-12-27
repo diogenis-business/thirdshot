@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type CompositionEvent, type KeyboardEvent } from "react";
 import DateField from "@/components/client/DateField";
 import LocationField from "@/components/client/LocationField";
 import { cn } from "@/lib/format";
@@ -56,6 +56,11 @@ function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name
   const timerRef = useRef<number | null>(null);
   // Last keyword value sent to the URL (or set by the server), so we do not apply the same text twice.
   const appliedRef = useRef(defaultValue ?? "");
+  const [isPending, startTransition] = useTransition();
+  // True while a keyword navigation is running; only one runs at a time.
+  const navigatingRef = useRef(false);
+  // Newest keyword typed while a navigation runs, sent as soon as that navigation ends.
+  const pendingRef = useRef<string | null>(null);
 
   function clearTimer() {
     if (timerRef.current !== null) {
@@ -64,27 +69,58 @@ function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name
     }
   }
 
-  /** Apply the whole form after a pause, the same way the Search button would, but without a page reload. */
+  /** Send the form to the URL for one keyword value. Call only when no other keyword navigation is running. */
+  function startNavigation(value: string) {
+    const input = inputRef.current;
+    const form = input?.closest("form");
+    if (!input || !form) return;
+    const params = new URLSearchParams();
+    for (const [key, raw] of new FormData(form).entries()) {
+      if (typeof raw !== "string" || raw === "") continue;
+      params.set(key, raw);
+    }
+    const query = params.toString();
+    const base = form.getAttribute("action") ?? "";
+    pendingRef.current = null;
+    appliedRef.current = value;
+    navigatingRef.current = true;
+    startTransition(() => router.replace(`${base}${query ? `?${query}` : ""}`, { scroll: false }));
+  }
+
+  /** Apply the whole form after a pause, the same way the Search button would, but without a page reload.
+   *  A newer keyword typed while a navigation is still running waits for it to end, so a slow older
+   *  response can never replace the result for the newest keyword. */
   function scheduleApply(value: string) {
     clearTimer();
-    if (value === appliedRef.current) return;
+    if (value === appliedRef.current) {
+      pendingRef.current = null;
+      return;
+    }
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       const input = inputRef.current;
       const form = input?.closest("form");
       if (!input || !form) return;
       if (input.value !== value) return;
-      const params = new URLSearchParams();
-      for (const [key, raw] of new FormData(form).entries()) {
-        if (typeof raw !== "string" || raw === "") continue;
-        params.set(key, raw);
+      if (navigatingRef.current) {
+        pendingRef.current = value;
+        return;
       }
-      const query = params.toString();
-      const base = form.getAttribute("action") ?? "";
-      appliedRef.current = value;
-      router.replace(`${base}${query ? `?${query}` : ""}`, { scroll: false });
+      startNavigation(value);
     }, AUTO_APPLY_MS);
   }
+
+  // When a navigation ends, apply the newest keyword that was typed while it ran.
+  useEffect(() => {
+    if (isPending) {
+      navigatingRef.current = true;
+      return;
+    }
+    navigatingRef.current = false;
+    const next = pendingRef.current;
+    if (next !== null && next !== appliedRef.current) startNavigation(next);
+    else pendingRef.current = null;
+  }, [isPending]);
 
   // Keep the field in step with the URL when the page changes from outside the field (Back/Forward, a Clear link, a tab).
   useEffect(() => {
@@ -103,10 +139,14 @@ function SearchInput({ id, name, defaultValue, placeholder }: { id: string; name
     const form = inputRef.current?.closest("form");
     function onSubmit() {
       clearTimer();
+      pendingRef.current = null;
     }
     function onPointerDown(event: PointerEvent) {
       const target = event.target;
-      if (target instanceof Element && target.closest("a[href]")) clearTimer();
+      if (target instanceof Element && target.closest("a[href]")) {
+        clearTimer();
+        pendingRef.current = null;
+      }
     }
     form?.addEventListener("submit", onSubmit);
     document.addEventListener("pointerdown", onPointerDown, true);
