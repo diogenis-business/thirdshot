@@ -42,9 +42,14 @@ function seriesWins(match: MatchLite, side: "A" | "B") {
   return match.games.filter((g) => (side === "A" ? g.teamAScore > g.teamBScore : g.teamBScore > g.teamAScore)).length;
 }
 
+/** Score shown beside each team: game points for a one-game match, games won for a multi-game match. */
+function teamScores(match: MatchLite) {
+  if (match.games.length === 1) return { a: match.games[0].teamAScore, b: match.games[0].teamBScore };
+  return { a: seriesWins(match, "A"), b: seriesWins(match, "B") };
+}
+
 function MatchCard({ match, totalRounds, manage }: { match: MatchLite; totalRounds: number; manage?: boolean }) {
-  const aWins = seriesWins(match, "A");
-  const bWins = seriesWins(match, "B");
+  const { a: aScore, b: bScore } = teamScores(match);
   const played = match.status === "COMPLETED" && match.games.length > 0;
   const aWinner = match.winnerTeamId && match.winnerTeamId === match.teamAId;
   const bWinner = match.winnerTeamId && match.winnerTeamId === match.teamBId;
@@ -68,7 +73,7 @@ function MatchCard({ match, totalRounds, manage }: { match: MatchLite; totalRoun
             "To be decided"
           )}
         </span>
-        <span className="tscore">{played && match.teamA ? aWins : match.status === "CANCELLED" ? "—" : ""}</span>
+        <span className="tscore">{played && match.teamA ? aScore : match.status === "CANCELLED" ? "—" : ""}</span>
       </div>
       <div className={`bracket-team${bWinner ? " winner" : played && match.teamB ? " lost" : ""}${!match.teamB ? " tbd" : ""}`}>
         <span className="tname">
@@ -81,7 +86,7 @@ function MatchCard({ match, totalRounds, manage }: { match: MatchLite; totalRoun
             "To be decided"
           )}
         </span>
-        <span className="tscore">{played && match.teamB ? bWins : match.status === "CANCELLED" ? "—" : ""}</span>
+        <span className="tscore">{played && match.teamB ? bScore : match.status === "CANCELLED" ? "—" : ""}</span>
       </div>
       {note && match.status !== "COMPLETED" ? <div className="bracket-note">{note}</div> : null}
     </div>
@@ -169,19 +174,18 @@ function PoolTable({ title, matches, manage }: { title: string; matches: MatchLi
           {[...matches]
             .sort((a, b) => a.round - b.round || a.matchNumber - b.matchNumber)
             .map((match) => {
-              const aWins = seriesWins(match, "A");
-              const bWins = seriesWins(match, "B");
+              const { a: aScore, b: bScore } = teamScores(match);
               const played = match.status === "COMPLETED" && match.games.length > 0;
               const card = (
                 <div className="match-item compact">
                   <div className="match-teams">
                     <div className={`match-team-line${match.winnerTeamId === match.teamAId ? " winner" : played ? " lost" : ""}`}>
                       <span>{match.teamA ? teamDisplayName(match.teamA) : "TBD"}</span>
-                      <span className="score">{played ? aWins : ""}</span>
+                      <span className="score">{played ? aScore : ""}</span>
                     </div>
                     <div className={`match-team-line${match.winnerTeamId === match.teamBId ? " winner" : played ? " lost" : ""}`}>
                       <span>{match.teamB ? teamDisplayName(match.teamB) : "TBD"}</span>
-                      <span className="score">{played ? bWins : ""}</span>
+                      <span className="score">{played ? bScore : ""}</span>
                     </div>
                   </div>
                   <div className="match-meta">

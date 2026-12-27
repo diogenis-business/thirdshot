@@ -155,19 +155,18 @@ export function leagueFormatLabel(format: string, teamSize?: number | null) {
   return "Fixed-team league";
 }
 
+/** Knockout round name from how many teams enter that round ("Round of 32", "Round of 16", ...). */
+function knockoutRoundName(round: number, totalRounds: number) {
+  const teams = 2 ** (totalRounds - round + 1);
+  if (teams <= 2) return "Final";
+  if (teams === 4) return "Semifinals";
+  if (teams === 8) return "Quarterfinals";
+  return `Round of ${teams}`;
+}
+
 export function roundTitle(bracketType: string, round: number, totalRounds: number) {
-  if (bracketType === "WINNERS") {
-    if (round === totalRounds) return "Final";
-    if (round === totalRounds - 1) return "Semifinals";
-    if (round === totalRounds - 2) return "Quarterfinals";
-    return `Round ${round}`;
-  }
+  if (bracketType === "WINNERS" || bracketType === "PLAYOFF") return knockoutRoundName(round, totalRounds);
   if (bracketType === "LOSERS") return `Losers round ${round}`;
-  if (bracketType === "PLAYOFF") {
-    if (round === totalRounds) return "Final";
-    if (round === totalRounds - 1) return "Semifinals";
-    return `Round ${round}`;
-  }
   if (bracketType === "GRAND_FINAL" || bracketType === "GRAND_FINAL_RESET") return "Grand final";
   if (bracketType === "ROUND_ROBIN" || bracketType === "POOL") return `Round ${round}`;
   return `Round ${round}`;
