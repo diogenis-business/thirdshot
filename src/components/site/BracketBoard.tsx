@@ -339,7 +339,7 @@ export function BracketBoard({ bracket, manage, singles }: { bracket: BracketLit
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
               {grand.filter((m) => !isBye(m)).map((match) => (
                 <div key={match.id} style={{ width: 256 }}>
-                  <RoundColumns matches={[match]} bracketType="GRAND_FINAL" manage={manage} singles={singles} />
+                  <RoundColumns matches={[match]} bracketType={match.bracketType} manage={manage} singles={singles} />
                 </div>
               ))}
             </div>
