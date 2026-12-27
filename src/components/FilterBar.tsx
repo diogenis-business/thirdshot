@@ -256,26 +256,14 @@ export function FilterBar({ action, fields, layout = layoutFor(fields.length), r
           </div>
         ))}
         <div className="search-submit">
-          {isActive ? (
-            <Link href={clearTarget} className="btn btn-ghost btn-sm filter-clear">
-              Clear
-            </Link>
-          ) : null}
           <button type="submit" className="btn btn-primary">
             <Search size={16} /> {submitLabel}
           </button>
         </div>
       </form>
-      {isActive && count ? (
+      {isActive ? (
         <p className="filter-result">
-          <span>{resultText(count)}</span>
-          <Link href={clearTarget} className="filter-clear-under">
-            Clear filters
-          </Link>
-        </p>
-      ) : null}
-      {isActive && !count ? (
-        <p className="filter-result filter-clear-line">
+          {count ? <span>{resultText(count)}</span> : null}
           <Link href={clearTarget} className="filter-clear-under">
             Clear filters
           </Link>
