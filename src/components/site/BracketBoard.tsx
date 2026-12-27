@@ -3,6 +3,7 @@ import { Trophy } from "lucide-react";
 import { diffPct, fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
 import { disciplineRating } from "@/lib/ratings";
 import { playoffSeedMap } from "@/lib/bracket-plans";
+import { buildKnockoutTree, type KnockoutNode } from "@/lib/bracket-tree";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { PoolMatchesToggle } from "@/components/client/PoolMatchesToggle";
 
@@ -212,6 +213,84 @@ function RoundColumns({
   );
 }
 
+/**
+ * One card of a knockout tree. A branch holds the feeders on the left and the
+ * card that they feed on the right, centered on the feeder group. Lines are
+ * drawn with CSS (see .bracket-tree rules in globals.css).
+ */
+function TreeNode({
+  node,
+  totalRounds,
+  seeds,
+  manage,
+  singles,
+}: {
+  node: KnockoutNode<MatchLite>;
+  totalRounds: number;
+  seeds?: Map<string, number> | null;
+  manage?: boolean;
+  singles?: boolean;
+}) {
+  const card = (
+    <div className="bracket-tree-card">
+      <MatchCard match={node.match} totalRounds={totalRounds} seeds={seeds} manage={manage} singles={singles} />
+    </div>
+  );
+  if (node.feeders.length === 0) return <div className="bracket-tree-leaf">{card}</div>;
+  return (
+    <div className="bracket-tree-branch">
+      <div className="bracket-tree-children" data-feeders={node.feeders.length}>
+        {node.feeders.map((feeder) => (
+          <TreeNode key={feeder.match.id} node={feeder} totalRounds={totalRounds} seeds={seeds} manage={manage} singles={singles} />
+        ))}
+      </div>
+      {card}
+    </div>
+  );
+}
+
+/**
+ * Knockout tree for a winners bracket or pool playoff: each next-round card is
+ * centered between its two feeder cards and thin lines join the cards. Bye
+ * cards are left out, so a card with one feeder gets a straight line.
+ */
+function TreeColumns({
+  matches,
+  bracketType,
+  seeds,
+  manage,
+  singles,
+}: {
+  matches: MatchLite[];
+  bracketType: string;
+  seeds?: Map<string, number> | null;
+  manage?: boolean;
+  singles?: boolean;
+}) {
+  const rounds = [...new Set(matches.map((m) => m.round))].sort((a, b) => a - b);
+  const totalRounds = rounds.length > 0 ? Math.max(...rounds) : 0;
+  const shown = matches.filter((m) => !isBye(m));
+  const shownRounds = rounds.filter((round) => shown.some((m) => m.round === round));
+  const roots = buildKnockoutTree(shown);
+  if (roots.length === 0) return null;
+  return (
+    <div className="bracket-elim-tree">
+      <div className="bracket-tree-heads">
+        {shownRounds.map((round) => (
+          <div className="bracket-round-title" key={round}>
+            {roundTitle(bracketType, round, totalRounds)}
+          </div>
+        ))}
+      </div>
+      <div className="bracket-tree">
+        {roots.map((root) => (
+          <TreeNode key={root.match.id} node={root} totalRounds={totalRounds} seeds={seeds} manage={manage} singles={singles} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PoolTable({
   title,
   matches,
@@ -380,7 +459,7 @@ export function BracketBoard({
         </div>
       ) : null}
       <div className="bracket-scroll">
-        {winners.some((m) => !isBye(m)) ? <RoundColumns matches={winners} bracketType="WINNERS" seeds={seeds} manage={manage} singles={singles} /> : null}
+        {winners.some((m) => !isBye(m)) ? <TreeColumns matches={winners} bracketType="WINNERS" seeds={seeds} manage={manage} singles={singles} /> : null}
         {bronze.some((m) => !isBye(m)) ? (
           <div style={{ marginTop: 22 }}>
             <RoundColumns matches={bronze} bracketType="BRONZE" seeds={seeds} manage={manage} singles={singles} />
