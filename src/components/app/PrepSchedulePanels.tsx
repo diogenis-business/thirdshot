@@ -314,8 +314,13 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
   const axisEnd = Math.max(axisStart + 60, Math.ceil(lastEnd / 15) * 15);
   const span = axisEnd - axisStart;
   const pct = (minute: number) => ((minute - axisStart) / span) * 100;
+  // Long days scroll sideways (2px per minute, within limits) so short blocks stay readable.
+  const innerWidth = Math.min(2400, Math.max(680, span * 2));
+  const trackPx = innerWidth - 140;
+  // Widest tick step that still leaves room between ruler labels.
+  const tickStep = [15, 30, 60, 120, 240].find((step) => step * (trackPx / span) >= 52) ?? 240;
   const ticks: number[] = [];
-  for (let t = Math.ceil(axisStart / 30) * 30; t <= axisEnd; t += 30) ticks.push(t);
+  for (let t = Math.ceil(axisStart / tickStep) * tickStep; t <= axisEnd; t += tickStep) ticks.push(t);
   const rows = sim.courts.map((court) => ({ court, slots: sim.slots.filter((s) => s.courtId === court.id) }));
   const legend = sim.divisions.filter((d) => d.matches > 0);
 
@@ -350,7 +355,7 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
             </div>
           ) : null}
           <div className="tl-scroll">
-            <div className="tl-inner">
+            <div className="tl-inner" style={{ minWidth: innerWidth }}>
               <div className="tl-row tl-ruler-row">
                 <span />
                 <div className="tl-ruler">
@@ -533,14 +538,14 @@ export function StartTimesPanel({ controls, sim }: { controls: PrepSimControlsDa
               <tbody>
                 {sim.divisions.map((d) => (
                   <tr key={d.divisionId}>
-                    <td>
+                    <td className="tight">
                       {d.startMinute != null ? (
                         <strong>{fmtClock(d.startMinute)}</strong>
                       ) : (
                         <span className="small muted">Needs 2 teams</span>
                       )}
                     </td>
-                    <td>{d.endMinute != null ? fmtClock(d.endMinute) : "—"}</td>
+                    <td className="tight">{d.endMinute != null ? fmtClock(d.endMinute) : "—"}</td>
                     <td>
                       <strong>{d.divisionName}</strong>
                     </td>

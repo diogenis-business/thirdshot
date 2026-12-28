@@ -1411,7 +1411,7 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 .tl-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .tl-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .tl-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.tl-inner { min-width: 820px; padding: 12px 14px 14px; }
+.tl-inner { padding: 12px 14px 14px; }
 .tl-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; }
 .tl-row + .tl-row { margin-top: 5px; }
 .tl-row-label { font-size: 12px; font-weight: 700; color: var(--ink-2); line-height: 1.2; }
