@@ -317,8 +317,8 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
   // Long days scroll sideways (2px per minute, within limits) so short blocks stay readable.
   const innerWidth = Math.min(2400, Math.max(680, span * 2));
   const trackPx = innerWidth - 140;
-  // Widest tick step that still leaves room between ruler labels.
-  const tickStep = [15, 30, 60, 120, 240].find((step) => step * (trackPx / span) >= 52) ?? 240;
+  // Widest tick step that still leaves room between ruler labels (the first label is left-aligned).
+  const tickStep = [15, 30, 60, 120, 240].find((step) => step * (trackPx / span) >= 70) ?? 240;
   const ticks: number[] = [];
   for (let t = Math.ceil(axisStart / tickStep) * tickStep; t <= axisEnd; t += tickStep) ticks.push(t);
   const rows = sim.courts.map((court) => ({ court, slots: sim.slots.filter((s) => s.courtId === court.id) }));
