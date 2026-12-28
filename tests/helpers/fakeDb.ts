@@ -1,7 +1,8 @@
 /**
  * In-memory stand-in for the Prisma client, used by the Stripe tests.
  * It covers the query shapes the payment, refund and registration code uses:
- * equality where clauses (AND / OR / NOT, in / notIn / not), create, createMany,
+ * equality where clauses (AND / OR / NOT, in / notIn / not, compound unique keys such as
+ * `divisionId_userId`), create, createMany,
  * update, updateMany (with atomic increment and decrement), delete, deleteMany,
  * findUnique, findUniqueOrThrow, findFirst, findMany, count, and $transaction.
  * There is no rollback: a failed callback leaves earlier writes in place.
@@ -52,6 +53,8 @@ function matches(row: Row, where: any): boolean {
       if ("notIn" in cond) return !(cond.notIn as any[]).includes(value);
       if ("not" in cond) return value !== cond.not;
       if ("equals" in cond) return value === cond.equals;
+      // A compound unique key, e.g. { divisionId_userId: { divisionId, userId } }: every field must match.
+      return Object.entries(cond).every(([field, expected]) => row[field] === expected);
     }
     return value === cond;
   });
