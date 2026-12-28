@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { ArrowRight, Bell, BellRing, Check, CheckCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateTime, label as pretty, timeAgo } from "@/lib/format";
 import { EmptyState, PageHead } from "@/components/ui";
 import { SubmitButton } from "@/components/client/SubmitButton";
-import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/actions/notifications";
+import { markAllNotificationsReadAction, markNotificationReadAction, openNotificationAction } from "@/app/actions/notifications";
 
 export const metadata = { title: "Notifications" };
 
@@ -88,9 +87,16 @@ export default async function NotificationsPage() {
                   <span className="tiny muted" title={fmtDateTime(n.createdAt)}>{timeAgo(n.createdAt)} · {fmtDateTime(n.createdAt)}</span>
                   <div className="row-wrap" style={{ gap: 7 }}>
                     {n.link ? (
-                      <Link href={n.link} className="link-arrow" style={{ fontSize: 12.5 }}>
-                        Open <ArrowRight size={13} />
-                      </Link>
+                      <form action={openNotificationAction}>
+                        <input type="hidden" name="id" value={n.id} />
+                        <button
+                          type="submit"
+                          className="link-arrow"
+                          style={{ fontSize: 12.5, background: "none", border: 0, padding: 0, cursor: "pointer" }}
+                        >
+                          Open <ArrowRight size={13} />
+                        </button>
+                      </form>
                     ) : null}
                     {!n.isRead ? (
                       <form action={markNotificationReadAction}>
