@@ -159,8 +159,12 @@ export async function cancelPendingPaymentAndRelease(payment: {
       }
     }
     if (payment.leagueNightSignupId) {
-      const signup = await tx.leagueNightSignup.findUnique({ where: { id: payment.leagueNightSignupId } });
-      if (signup && signup.status === "PENDING_PAYMENT") {
+      const signup = await tx.leagueNightSignup.findUnique({
+        where: { id: payment.leagueNightSignupId },
+        include: { payments: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true } } },
+      });
+      // Only the newest payment of the sign-up can cancel it; an older one belongs to a past attempt.
+      if (signup && signup.status === "PENDING_PAYMENT" && signup.payments[0]?.id === payment.id) {
         await tx.leagueNightSignup.update({ where: { id: signup.id }, data: { status: "CANCELLED" } });
       }
     }

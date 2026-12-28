@@ -568,7 +568,7 @@ model LeagueNightSignup {
   division LeagueDivision     @relation(fields: [divisionId], references: [id], onDelete: Cascade)
   user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   picks    LeagueNightPick[]
-  payment  Payment?
+  payments Payment[]
 
   @@unique([divisionId, userId])
   @@index([leagueId])
@@ -733,7 +733,7 @@ model Payment {
   providerPaymentId       String?
   tournamentRegistrationId String?  @unique
   leagueRegistrationId    String?   @unique
-  leagueNightSignupId     String?   @unique
+  leagueNightSignupId     String?
   clubEventRegistrationId String?   @unique
   subscriptionId          String?
   metadata                String?
@@ -752,6 +752,7 @@ model Payment {
   @@index([userId])
   @@index([status])
   @@index([subscriptionId])
+  @@index([leagueNightSignupId])
 }
 
 model Subscription {

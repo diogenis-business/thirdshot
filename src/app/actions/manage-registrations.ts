@@ -413,7 +413,7 @@ async function nightSignupWithPicks(signupId: string) {
     include: {
       league: true,
       division: true,
-      payment: true,
+      payments: { orderBy: { createdAt: "desc" }, take: 1 },
       user: true,
       picks: { include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
     },
@@ -443,7 +443,7 @@ export async function cancelLeagueNightSignupAction(_prev: ActionState, formData
 
     const firstStart = firstNightStart(signup.picks);
     const refundPercent = firstStart ? nightSignupRefundPercent(firstStart, new Date()) : 0;
-    const outcome = await settleCancelledEntryPayment(signup.payment, withRefund, refundPercent);
+    const outcome = await settleCancelledEntryPayment(signup.payments[0] ?? null, withRefund, refundPercent);
     const nights = signup.picks.length;
     await prisma.$transaction([
       prisma.leagueNightSignup.update({ where: { id: signup.id }, data: { status: "CANCELLED" } }),
@@ -474,7 +474,7 @@ export async function refundCancelledLeagueNightSignupAction(_prev: ActionState,
     if (!signup) return fail("Sign-up not found.");
     await assertCanManageLeague(user, signup.league);
     if (signup.status !== "CANCELLED") return fail("This sign-up is not cancelled. Cancel it to refund its payment.");
-    const payment = signup.payment;
+    const payment = signup.payments[0] ?? null;
     if (!payment) return fail("This sign-up has no payment to refund.");
     if (payment.status !== "PAID") return fail("This payment is not waiting for a refund.");
 

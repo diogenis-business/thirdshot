@@ -66,7 +66,7 @@ export default async function LeagueRegistrationsPage({
         division: { select: { name: true } },
         user: { select: { id: true, firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true } } } },
         picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
-        payment: true,
+        payments: { orderBy: { createdAt: "desc" }, take: 1 },
       },
     }),
   ]);
@@ -89,7 +89,10 @@ export default async function LeagueRegistrationsPage({
   const paidCents = rawRegs.reduce((sum, r) => sum + (r.payment?.status === "PAID" ? r.payment.amountCents : 0), 0);
   const refundedCount = rawRegs.filter((r) => r.payment?.status === "REFUNDED").length;
   const nightSignups = rawNightSignups.filter((s) => (!divisionFilter || s.divisionId === divisionFilter) && (!statusFilter || s.status === statusFilter));
-  const nightDropInCents = rawNightSignups.reduce((sum, s) => sum + (s.payment?.status === "PAID" ? s.payment.amountCents : 0), 0);
+  const nightDropInCents = rawNightSignups.reduce((sum, s) => {
+    const latest = s.payments[0];
+    return sum + (latest?.status === "PAID" ? latest.amountCents : 0);
+  }, 0);
   const nightConfirmed = rawNightSignups.filter((s) => s.status === "CONFIRMED").length;
 
   return (
@@ -293,7 +296,7 @@ export default async function LeagueRegistrationsPage({
           ) : (
             <div className="stack-sm">
               {nightSignups.map((s) => {
-                const pay = s.payment;
+                const pay = s.payments[0];
                 const first = [...s.picks].sort((a, b) => a.session.date.getTime() - b.session.date.getTime())[0];
                 const firstStart = first ? nightStartDate(first.session.date, first.session.startTime) : null;
                 const rulePercent = firstStart ? nightSignupRefundPercent(firstStart, ruleNow) : 0;

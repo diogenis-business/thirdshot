@@ -43,7 +43,7 @@ export default async function MyLeaguesPage({
         league: { include: { club: { select: { name: true } } } },
         division: { select: { name: true } },
         picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
-        payment: true,
+        payments: { orderBy: { createdAt: "desc" }, take: 1 },
       },
     }),
     regs.length
@@ -238,7 +238,8 @@ export default async function MyLeaguesPage({
               </div>
               <div className="stack">
                 {nightSignups.map((s) => {
-                  const pending = s.status === "PENDING_PAYMENT" && s.payment?.status === "PENDING";
+                  const pay = s.payments[0];
+                  const pending = s.status === "PENDING_PAYMENT" && pay?.status === "PENDING";
                   return (
                     <div className="card card-pad" key={s.id} style={{ opacity: s.status === "CANCELLED" ? 0.72 : 1 }}>
                       <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
@@ -257,8 +258,8 @@ export default async function MyLeaguesPage({
                         </div>
                         <div className="row-wrap">
                           <StatusBadge status={s.status} />
-                          {s.payment ? (
-                            <Link href={`/receipts/${s.payment.id}`} className="btn btn-outline btn-sm">
+                          {pay ? (
+                            <Link href={`/receipts/${pay.id}`} className="btn btn-outline btn-sm">
                               Receipt
                             </Link>
                           ) : null}
@@ -272,28 +273,28 @@ export default async function MyLeaguesPage({
                           </span>
                         ))}
                       </div>
-                      {pending && s.payment ? (
+                      {pending && pay ? (
                         <div className="alert alert-warning mt-3" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
                           <span className="row" style={{ gap: 8 }}>
                             <CreditCard size={16} />
                             <span>
-                              <strong>{money(s.payment.amountCents)} is still due.</strong> Your nights are held until payment is complete.{" "}
-                              <PaymentBreakdownLine payment={s.payment} />
+                              <strong>{money(pay.amountCents)} is still due.</strong> Your nights are held until payment is complete.{" "}
+                              <PaymentBreakdownLine payment={pay} />
                             </span>
                           </span>
                           <span className="row" style={{ gap: 8 }}>
-                            <Link href={`/receipts/${s.payment.id}`} className="btn btn-outline btn-sm">
+                            <Link href={`/receipts/${pay.id}`} className="btn btn-outline btn-sm">
                               Receipt
                             </Link>
-                            <Link href={`/checkout/${s.payment.id}`} className="btn btn-primary btn-sm">
+                            <Link href={`/checkout/${pay.id}`} className="btn btn-primary btn-sm">
                               Complete payment <ArrowRight size={14} />
                             </Link>
                           </span>
                         </div>
-                      ) : s.payment && (s.payment.status === "PAID" || s.payment.status === "REFUNDED") ? (
+                      ) : pay && (pay.status === "PAID" || pay.status === "REFUNDED") ? (
                         <p className="tiny muted mt-2">
-                          {s.payment.status === "REFUNDED" ? "Refunded" : "Paid"} {money(s.payment.amountCents)} · Ref {s.payment.reference} ·{" "}
-                          <Link href={`/receipts/${s.payment.id}`} className="link">
+                          {pay.status === "REFUNDED" ? "Refunded" : "Paid"} {money(pay.amountCents)} · Ref {pay.reference} ·{" "}
+                          <Link href={`/receipts/${pay.id}`} className="link">
                             View receipt
                           </Link>
                         </p>
