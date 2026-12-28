@@ -189,6 +189,11 @@ export function courtCallReport(c: CourtCallCounts): string {
   return text;
 }
 
+/** The next few queue matches shown on the TV board, in queue order. */
+export function nextUp(queue: QueueEntry[], limit = 5): QueueEntry[] {
+  return queue.slice(0, Math.max(0, limit));
+}
+
 /**
  * Console banner text for an auto-assign run: what went to which court, plus the
  * court-call summary. With no assignments it says why nothing went out.

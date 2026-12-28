@@ -214,6 +214,8 @@ model Tournament {
   dayStart           String?
   /// Match-day console: send ready queue matches to open courts automatically.
   autoAssign         Boolean   @default(false)
+  /// TV display: random key for the public read-only court board (`/live/<key>`). Null means the TV display is off.
+  tvKey              String?   @unique
   regOpensAt         DateTime?
   regClosesAt        DateTime?
   status             String    @default("DRAFT") // DRAFT | PUBLISHED | REGISTRATION_CLOSED | IN_PROGRESS | COMPLETED | CANCELLED

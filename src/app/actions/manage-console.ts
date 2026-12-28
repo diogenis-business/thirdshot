@@ -19,6 +19,7 @@ import {
   type ConsoleMatch,
 } from "@/lib/match-console";
 import { autoAssignTournament, notifyCourtCall } from "@/lib/court-calls";
+import { newTvKey } from "@/lib/tv";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -193,6 +194,39 @@ export async function runAutoAssignAction(_prev: ActionState, formData: FormData
     if (error instanceof AppError) return fail(error.message);
     console.error("runAutoAssignAction", error);
     return fail("Could not run auto-assign.");
+  }
+}
+
+/**
+ * TV display: turn the keyed public court board on, make a new link, or turn it off.
+ * mode = "on" | "rotate" | "off".
+ */
+export async function setTvDisplayAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const tournamentId = String(formData.get("tournamentId") || "");
+  const mode = String(formData.get("mode") || "");
+  try {
+    const tournament = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, clubId: true } });
+    if (!tournament) return fail("Tournament not found.");
+    await assertCanManageTournament(user, { clubId: tournament.clubId });
+    if (mode === "off") {
+      await prisma.tournament.update({ where: { id: tournamentId }, data: { tvKey: null } });
+      bust();
+      consoleNotice(tournamentId, "TV display is off. The old TV address no longer works.");
+    }
+    if (mode !== "on" && mode !== "rotate") return fail("Choose on, new link or off.");
+    const key = newTvKey();
+    await prisma.tournament.update({ where: { id: tournamentId }, data: { tvKey: key } });
+    bust();
+    const origin = await requestOrigin();
+    const lead = mode === "rotate" ? "New TV link made. The old link no longer works." : "TV display is on.";
+    consoleNotice(tournamentId, `${lead} Open this address on the TV: ${origin}/live/${key}`);
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    if (error instanceof AppError) return fail(error.message);
+    console.error("setTvDisplayAction", error);
+    return fail("Could not change the TV display.");
   }
 }
 

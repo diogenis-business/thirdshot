@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarClock, ChevronDown, ChevronUp, Clock, ListOrdered, Play, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, ChevronDown, ChevronUp, Clock, ListOrdered, Play, RotateCcw, Trophy, Tv } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { requireTournamentManager } from "@/lib/manage";
 import { fmtDateTime } from "@/lib/format";
@@ -8,6 +9,7 @@ import { loadTournamentConsole } from "@/lib/match-console-data";
 import { elapsedMinutes, liveMatchOnCourt, matchLabel, matchStage, openCourts, queueEntries } from "@/lib/match-console";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ElapsedTimer } from "@/components/app/ConsoleTimer";
+import { CopyField } from "@/components/client/CopyField";
 import { Badge, Flash, InfoNote, PageHead, StatCard, firstParam } from "@/components/ui";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import {
@@ -16,6 +18,7 @@ import {
   returnMatchToQueueAction,
   runAutoAssignAction,
   setAutoAssignAction,
+  setTvDisplayAction,
 } from "@/app/actions/manage-console";
 
 export const metadata = { title: "Match day" };
@@ -46,12 +49,18 @@ export default async function TournamentConsolePage({
   const done = matches.filter((m) => m.status === "COMPLETED").length;
   const waitingTeams = matches.filter((m) => m.status === "SCHEDULED" && (!m.teamA || !m.teamB)).length;
 
+  // Public TV address for this tournament (the key is the only secret).
+  const hdrs = await headers();
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
+  const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  const tvUrl = tournament.tvKey ? (host ? `${proto}://${host}/live/${tournament.tvKey}` : `/live/${tournament.tvKey}`) : null;
+
   return (
     <>
       <PageHead
         eyebrow={`${tournament.name} · Match day`}
         title="Match-day console"
-        description="See what is live on each court, pick the next match from the queue across every division and pool, send it to an open court, and watch the court timer."
+        description="See what is live on each court, pick the next match from the queue across every division and pool, send it to an open court, watch the court timer, and show the board on a TV."
         actions={
           <>
             <Link href={`/manage/tournaments/${tournament.id}`} className="btn btn-outline btn-sm">
@@ -108,6 +117,69 @@ export default async function TournamentConsolePage({
             </ActionForm>
           ) : null}
         </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 18 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+          <div>
+            <div className="row-wrap" style={{ gap: 8, alignItems: "center" }}>
+              <strong>TV display</strong>
+              {tournament.tvKey ? <Badge tone="lime">On</Badge> : <Badge tone="neutral">Off</Badge>}
+            </div>
+            <p className="small muted mt-1" style={{ marginBottom: 0, maxWidth: 640 }}>
+              {tournament.tvKey
+                ? "Read-only board with the live courts and the next matches from the queue. It updates by itself every 5 seconds. Anyone with this address can see it, so turn it off after the event."
+                : "Off. Turn it on to get an address for the TV browser. The address is the only key, so the TV does not need a sign-in."}
+            </p>
+          </div>
+          <div className="row-wrap" style={{ gap: 8, alignItems: "flex-start" }}>
+            <Link href={`/manage/tournaments/${tournament.id}/console/tv`} className="btn btn-outline btn-sm">
+              <Tv size={14} /> Open TV mode
+            </Link>
+            {tournament.tvKey ? (
+              <>
+                <ActionForm
+                  action={setTvDisplayAction}
+                  submitLabel="New link"
+                  pendingText="Making…"
+                  submitClassName="btn btn-outline btn-sm"
+                  actionsClassName=""
+                  confirmTitle="Make a new TV link?"
+                  confirmMessage="The old TV address stops working at once. The TV needs the new address."
+                  confirmLabel="Make a new link"
+                >
+                  <input type="hidden" name="tournamentId" value={tournament.id} />
+                  <input type="hidden" name="mode" value="rotate" />
+                </ActionForm>
+                <ActionForm
+                  action={setTvDisplayAction}
+                  submitLabel="Turn off TV display"
+                  pendingText="Turning off…"
+                  submitClassName="btn btn-ghost btn-sm"
+                  actionsClassName=""
+                  confirmTitle="Turn off the TV display?"
+                  confirmMessage="The TV address stops working at once. You can turn it on again later to get a new address."
+                  confirmLabel="Turn off TV display"
+                >
+                  <input type="hidden" name="tournamentId" value={tournament.id} />
+                  <input type="hidden" name="mode" value="off" />
+                </ActionForm>
+              </>
+            ) : (
+              <ActionForm
+                action={setTvDisplayAction}
+                submitLabel="Turn on TV display"
+                pendingText="Starting…"
+                submitClassName="btn btn-primary btn-sm"
+                actionsClassName=""
+              >
+                <input type="hidden" name="tournamentId" value={tournament.id} />
+                <input type="hidden" name="mode" value="on" />
+              </ActionForm>
+            )}
+          </div>
+        </div>
+        {tvUrl ? <CopyField value={tvUrl} label="TV display address" /> : null}
       </div>
 
       {courts.length === 0 ? (
@@ -323,8 +395,8 @@ export default async function TournamentConsolePage({
 
       <p className="tiny muted mt-3">
         <RotateCcw size={12} style={{ verticalAlign: "-1px", marginRight: 4 }} />
-        Live matches on a court without a number can be assigned on the match page. The TV display, audio court calls and the
-        referee kiosk come in later phases.
+        Live matches on a court without a number can be assigned on the match page. Audio court calls and the referee kiosk come in
+        later phases.
         <Link href={`/manage/tournaments/${tournament.id}/prep`} className="link" style={{ marginLeft: 6 }}>
           Plan the day in the Prep Wizard <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />
         </Link>

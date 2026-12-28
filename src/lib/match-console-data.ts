@@ -50,6 +50,8 @@ export type TournamentConsole = {
     status: string;
     clubId: string;
     autoAssign: boolean;
+    /** TV display key, or null when the TV display is off. */
+    tvKey: string | null;
     divisions: Array<{ id: string; name: string; sortOrder: number }>;
   };
   courts: ConsoleCourt[];
@@ -70,6 +72,7 @@ export async function loadTournamentConsole(tournamentId: string): Promise<Tourn
       status: true,
       clubId: true,
       autoAssign: true,
+      tvKey: true,
       divisions: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, sortOrder: true } },
     },
   });
@@ -88,4 +91,15 @@ export async function loadTournamentConsole(tournamentId: string): Promise<Tourn
     courts,
     matches: rows.map((r) => toConsoleMatch(r, r.divisionId ? divisionById.get(r.divisionId) : undefined)),
   };
+}
+
+/**
+ * TV display load: find the tournament by its TV key and return the same console data.
+ * Returns null when the key is unknown or the TV display is off.
+ */
+export async function loadTournamentConsoleByTvKey(key: string): Promise<TournamentConsole | null> {
+  if (!key || key.length > 100) return null;
+  const row = await prisma.tournament.findUnique({ where: { tvKey: key }, select: { id: true } });
+  if (!row) return null;
+  return loadTournamentConsole(row.id);
 }

@@ -4,7 +4,12 @@ Status: Phase 1 built (28 December 2026): the Match day tab
 (`/manage/tournaments/[id]/console`), the live court board with the court timer, the match
 queue across divisions and pools, sending a ready match to an open court, and returning a
 live match to the queue. Migration `20261228030000_match_started_at` adds
-`Match.startedAt`. Tests in `tests/console.test.ts`.
+`Match.startedAt`. Phase 2 built (28 December 2026): auto-assign switch, queue order and
+running auto-assign when a final score frees a court (migration
+`20261228040000_console_auto_assign`). Phase 3 TV display built (28 December 2026): keyed
+public read-only board (`/live/<key>`), full-screen console TV mode (no key), live courts
+with timers and the next 5 queue matches; refreshes every 5 seconds (migration
+`20261228050000_console_tv_key`). Tests in `tests/console.test.ts`.
 Written: 28 December 2026. Backlog item 9 in `docs/PLAN.md`.
 
 Reference: CourtCut's Match Day pages (Live Console, Match Queue, event dashboard and TV
@@ -75,15 +80,44 @@ written to matches; the Prep Wizard stays a plan.
 - Server helpers in `src/lib/court-calls.ts` (`notifyCourtCall`, `autoAssignTournament`),
   shared by the console actions, the auto-assign run and match completion.
 
-## 4. Later phases (not built)
+## 4. Phase 3 — TV display (done 28 December 2026)
 
-- Phase 3 — TV display, audio court calls, referee kiosk, player calls by email/SMS
-  (backlog item 2).
+- Migration `20261228050000_console_tv_key`: `Tournament.tvKey` (nullable, unique).
+  The key is 24 random bytes as base64url text (32 characters); the TV digest is the text,
+  without a sign-in. A null key means the TV display is off.
+- **TV display card** on the console: **On** or **Off**. While off: **Turn on TV display**
+  makes a new key and shows the address (`<origin>/live/<key>`) with a Copy link button.
+  While on: **New link** replaces the key (the old address stops at once), **Turn off TV
+  display** clears it, and the address is shown. **Open TV mode** opens the console TV mode.
+- **Public keyed page** `/live/<key>` (outside the manage sign-in): read-only board for one
+  tournament; an unknown or turned-off key shows the 404 page. The page says `noindex` and
+  shows only public match data: court, teams, player names on court, division, pool/round,
+  match number and timer. No emails, no buttons that change anything.
+- **Console TV mode** `/manage/tournaments/[id]/console/tv`: the same board in full screen,
+  needs the manager sign-in and no key. Has a **Full screen** button and an **Exit TV mode**
+  link back to the console.
+- Board (shared `TvBoard`): active courts in court name order; a live court shows the timer,
+  division and stage, both teams and their players; an open court says it is free. **Next
+  up** lists the first 5 queue matches in queue order (pure `nextUp`), labelled **Ready** or
+  **Waiting for <Court>**.
+- Refresh: client `TvRefresh` calls `router.refresh()` every 5 seconds while the tab is
+  visible; court timers tick on their own.
+- Banner notices after on/new link/off give the address or confirm the old one stopped.
+
+## 5. Later phases (not built)
+
+- Phase 3 (rest) — audio court calls, referee kiosk, player calls by email/SMS (backlog
+  item 2).
 - Phase 4 — same console for leagues and club events; club-wide court board across events
   on the same day.
 
-## 5. Open choices
+## 6. Open choices
 
+- The TV board shows only the active courts of the club. A tournament that uses only some
+  club courts would show the other active courts as open; a per-tournament court list is
+  not built yet.
+- The board shows player names on court. If a club wants team names only on a public TV,
+  that is a small change.
 - The queue treats "player is still playing" across the whole tournament. Other events at
   the same club on the same day are not checked yet.
 - Live matches without a court number (started from the match page) show on no court card;

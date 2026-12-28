@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TV_KEY_LENGTH, newTvKey } from "@/lib/tv";
 import {
   assignProblem,
   autoAssignPlan,
@@ -9,6 +10,7 @@ import {
   elapsedMinutes,
   fmtElapsed,
   liveMatchOnCourt,
+  nextUp,
   openCourts,
   queueEntries,
   type ConsoleCourt,
@@ -322,6 +324,34 @@ describe("auto-assign", () => {
     expect(autoAssignReport("Auto-assign is on.", { assigned: [{ label: "A vs B", courtName: "Court 1" }], calls, noticeFailed: true })).toBe(
       "Auto-assign is on. 1 match sent: Court 1: A vs B. Player notices could not be sent.",
     );
+  });
+});
+
+describe("TV display", () => {
+  it("shows the next few queue matches in queue order", () => {
+    const list = Array.from({ length: 7 }, (_, i) => match({ id: `m${i + 1}`, matchNumber: i + 1, queueOrder: i === 0 ? 7 : i }));
+    const queue = queueEntries(list, courts);
+    expect(queue.map((q) => q.match.id)).toEqual(["m2", "m3", "m4", "m5", "m6", "m7", "m1"]);
+    expect(nextUp(queue).map((q) => q.match.id)).toEqual(["m2", "m3", "m4", "m5", "m6"]);
+    expect(nextUp(queue, 2).map((q) => q.match.id)).toEqual(["m2", "m3"]);
+    expect(nextUp(queue, 0)).toEqual([]);
+  });
+
+  it("marks waiting matches on the TV list with the court that holds their player", () => {
+    const live = match({ id: "live", status: "IN_PROGRESS", courtId: "c1", teamA: team("x1", "Lee / Ito", [{ id: "u1", name: "Ann Lee" }, { id: "u2", name: "Bo Kim" }]), teamB: team("x2", "Ju / Kay", [{ id: "u7", name: "Gil Hall" }, { id: "u8", name: "Hal Ju" }]) });
+    const waiting = match({ id: "waiting", matchNumber: 2, teamA: team("w1", "Lee / Park", [{ id: "u1", name: "Ann Lee" }, { id: "u3", name: "Cy Park" }]) });
+    const up = nextUp(queueEntries([live, waiting], courts), 5);
+    expect(up).toHaveLength(1);
+    expect(up[0]!.waitingOn.map((w) => w.courtName)).toEqual(["Court 1"]);
+  });
+
+  it("makes long random TV keys that are safe in a web address", () => {
+    const keys = new Set(Array.from({ length: 50 }, () => newTvKey()));
+    expect(keys.size).toBe(50);
+    for (const key of keys) {
+      expect(key).toHaveLength(TV_KEY_LENGTH);
+      expect(key).toMatch(/^[A-Za-z0-9_-]+$/);
+    }
   });
 });
 
