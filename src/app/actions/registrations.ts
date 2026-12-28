@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { createPendingPayment } from "@/lib/payments";
 import { claimDiscountCode, quoteForEvent, releaseDiscountCode } from "@/lib/pricing-server";
 import type { RegistrationQuote } from "@/lib/pricing";
+import { nightSignupQuote } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { refundPolicySnapshotText } from "@/lib/refunds";
 import { AppError } from "@/lib/rbac";
@@ -544,6 +545,129 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     if (error instanceof AppError) return fail(error.message);
     console.error("registerLeagueAction", error);
     return fail("We could not complete your league registration. Please try again.");
+  }
+}
+
+/**
+ * Single-night sign-up for a league season: the player picks one or more nights and pays the
+ * drop-in fee for each night. One sign-up per player and division.
+ */
+export async function registerLeagueNightsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in to register. Your session may have expired.");
+
+  const leagueId = String(formData.get("leagueId") || "");
+  const divisionId = String(formData.get("divisionId") || "");
+  const sessionIds = [...new Set(formData.getAll("sessionIds").map((v) => String(v)).filter(Boolean))];
+  const agree = formData.get("agree") === "on";
+
+  try {
+    if (!agree) throw new AppError("Please agree to the league rules and refund policy before registering.");
+    const league = await prisma.league.findUnique({
+      where: { id: leagueId },
+      include: {
+        divisions: { where: { id: divisionId } },
+        sessions: { orderBy: { sessionNumber: "asc" } },
+      },
+    });
+    if (!league) throw new AppError("League not found.");
+    const division = league.divisions[0];
+    if (!division) throw new AppError("Choose a division to enter.");
+    if (league.status !== "PUBLISHED") throw new AppError("Registration is not open for this league.");
+    if (!league.nightSignupEnabled) throw new AppError("Single-night sign-ups are not open for this league.");
+    const now = new Date();
+    if (league.regClosesAt && now > league.regClosesAt) throw new AppError("Registration has closed for this league.");
+
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const openIds = new Set(
+      league.sessions.filter((s) => s.status !== "CANCELLED" && s.date >= todayStart).map((s) => s.id),
+    );
+    const chosen = league.sessions.filter((s) => sessionIds.includes(s.id) && openIds.has(s.id));
+    if (chosen.length === 0) throw new AppError("Pick at least one league night.");
+    if (chosen.length !== sessionIds.length) throw new AppError("One of those nights is not open for sign-up. Refresh the page and pick again.");
+
+    // A whole-season entry already covers every night in this division.
+    const seasonEntry = await prisma.leagueRegistration.findUnique({
+      where: { divisionId_userId: { divisionId, userId: user.id } },
+    });
+    if (seasonEntry && !["CANCELLED", "DECLINED"].includes(seasonEntry.status)) {
+      throw new AppError("You already have a whole-season entry in this division. Check My leagues to view it.");
+    }
+    const existingSignup = await prisma.leagueNightSignup.findUnique({
+      where: { divisionId_userId: { divisionId, userId: user.id } },
+    });
+    if (existingSignup && existingSignup.status !== "CANCELLED") {
+      throw new AppError("You already have single-night sign-ups in this division. Check My leagues to view them.");
+    }
+
+    const { waiver, acceptance } = await waiverCheck({
+      required: league.waiverRequired,
+      clubId: league.clubId,
+      eventType: "LEAGUE",
+      eventId: leagueId,
+      user,
+      formData,
+    });
+
+    const quote = nightSignupQuote({ dropInFeeCents: league.dropInFeeCents, nightCount: chosen.length, passFees: league.passFees });
+    const status = quote.totalCents > 0 ? "PENDING_PAYMENT" : "CONFIRMED";
+    const pickData = { create: chosen.map((s) => ({ sessionId: s.id })) };
+    const data = { leagueId, divisionId, userId: user.id, status, totalCents: quote.totalCents };
+    // A cancelled sign-up can be replaced with a new pick.
+    const signup = existingSignup
+      ? await prisma.leagueNightSignup.update({
+          where: { id: existingSignup.id },
+          data: { ...data, picks: { deleteMany: {}, ...pickData } },
+        })
+      : await prisma.leagueNightSignup.create({ data: { ...data, picks: pickData } });
+
+    await saveWaiverForEntry({
+      waiver,
+      acceptance,
+      user,
+      eventType: "LEAGUE",
+      eventId: leagueId,
+      eventName: league.name,
+      divisionName: division.name,
+      partnerIds: [],
+    });
+
+    const nightWord = chosen.length === 1 ? "night" : "nights";
+    if (quote.totalCents > 0) {
+      const payment = await createPendingPayment({
+        userId: user.id,
+        purpose: "LEAGUE_NIGHT",
+        description: `${league.name} · ${division.name} · ${chosen.length} single ${nightWord}`,
+        amountCents: quote.totalCents,
+        subtotalCents: quote.entryCents,
+        discountCents: 0,
+        discountCode: null,
+        discountCodeId: null,
+        processingFeeCents: quote.processingFeeCents,
+        passFees: league.passFees,
+        policyText: rulesAcceptanceText("league", league.name),
+        policyAcceptedAt: new Date(),
+        refundPolicyText: "Single nights: full refund if you cancel before the first night you picked starts.",
+        leagueNightSignupId: signup.id,
+      });
+      redirect(`/checkout/${payment.id}`);
+    }
+
+    await prisma.notification.create({
+      data: {
+        userId: user.id, type: "REGISTRATION", title: "Night sign-ups confirmed",
+        body: `You're signed up for ${chosen.length} single ${nightWord} in ${league.name} · ${division.name}.`,
+        link: "/my-leagues",
+      },
+    });
+    revalidatePath("/my-leagues");
+    revalidatePath(`/leagues/${league.slug}`);
+    redirect("/my-leagues?notice=nights");
+  } catch (error) {
+    if (isRedirect(error)) throw error;
+    if (error instanceof AppError) return fail(error.message);
+    console.error("registerLeagueNightsAction", error);
+    return fail("We could not complete your night sign-up. Please try again.");
   }
 }
 

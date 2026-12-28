@@ -35,6 +35,13 @@ export async function loadReceipt(paymentId: string) {
           division: { select: { name: true } },
         },
       },
+      leagueNightSignup: {
+        include: {
+          league: { include: { club: { select: { name: true, city: true, state: true } } } },
+          division: { select: { name: true } },
+          picks: { include: { session: { select: { name: true, date: true, sessionNumber: true } } } },
+        },
+      },
       clubEventRegistration: {
         include: { event: { include: { club: { select: { name: true, city: true, state: true } } } } },
       },
@@ -81,6 +88,19 @@ export async function loadReceipt(paymentId: string) {
     waiverEventId = reg.leagueId;
     policyKind = "league";
     policyEventName = reg.league.name;
+  } else if (payment.leagueNightSignup) {
+    const signup = payment.leagueNightSignup;
+    kind = "league";
+    clubId = signup.league.clubId;
+    clubName = signup.league.club.name;
+    where = `${signup.league.city}, ${signup.league.state}`;
+    title = signup.league.name;
+    subtitle = `${signup.division.name} · ${signup.picks.length} single night${signup.picks.length === 1 ? "" : "s"}`;
+    link = `/leagues/${signup.league.slug}`;
+    waiverEventType = "LEAGUE";
+    waiverEventId = signup.leagueId;
+    policyKind = "league";
+    policyEventName = signup.league.name;
   } else if (payment.clubEventRegistration) {
     const reg = payment.clubEventRegistration;
     kind = "clubEvent";

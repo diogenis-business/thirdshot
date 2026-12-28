@@ -34,6 +34,7 @@ export default async function CheckoutSuccessPage({
     include: {
       tournamentRegistration: { include: { tournament: { select: { name: true, slug: true } }, division: { select: { name: true } } } },
       leagueRegistration: { include: { league: { select: { name: true, slug: true } }, division: { select: { name: true } } } },
+      leagueNightSignup: { include: { league: { select: { name: true, slug: true } }, division: { select: { name: true } }, picks: true } },
       clubEventRegistration: { include: { event: { select: { title: true, id: true } } } },
       subscription: { include: { club: { select: { name: true } } } },
     },
@@ -66,7 +67,7 @@ export default async function CheckoutSuccessPage({
   const reg = payment.tournamentRegistration || payment.leagueRegistration;
   const nextHref = payment.tournamentRegistration
     ? "/my-tournaments"
-    : payment.leagueRegistration
+    : payment.leagueRegistration || payment.leagueNightSignup
       ? "/my-leagues"
       : payment.clubEventRegistration
         ? `/events/${payment.clubEventRegistration.eventId}`
@@ -75,7 +76,7 @@ export default async function CheckoutSuccessPage({
           : "/dashboard";
   const nextLabel = payment.tournamentRegistration
     ? "View my tournaments"
-    : payment.leagueRegistration
+    : payment.leagueRegistration || payment.leagueNightSignup
       ? "View my leagues"
       : payment.clubEventRegistration
         ? "View event"
@@ -95,7 +96,9 @@ export default async function CheckoutSuccessPage({
           ? `Your place in ${payment.tournamentRegistration.tournament.name} · ${payment.tournamentRegistration.division.name} is confirmed.`
           : payment.leagueRegistration
             ? `Your team in ${payment.leagueRegistration.league.name} · ${payment.leagueRegistration.division.name} is confirmed.`
-            : payment.clubEventRegistration
+            : payment.leagueNightSignup
+              ? `Your single nights in ${payment.leagueNightSignup.league.name} · ${payment.leagueNightSignup.division.name} are confirmed.`
+              : payment.clubEventRegistration
               ? `Your spot at ${payment.clubEventRegistration.event.title} is confirmed.`
               : payment.subscription
                 ? `${payment.subscription.club.name} is now on its new plan.`

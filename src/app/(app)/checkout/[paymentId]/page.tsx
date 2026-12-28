@@ -32,6 +32,7 @@ export default async function CheckoutPage({
       user: { select: { firstName: true, lastName: true, email: true } },
       tournamentRegistration: { include: { tournament: true, division: true } },
       leagueRegistration: { include: { league: true, division: true } },
+      leagueNightSignup: { include: { league: true, division: true, picks: true } },
       clubEventRegistration: { include: { event: true } },
       subscription: { include: { club: true } },
     },
@@ -196,7 +197,7 @@ export default async function CheckoutPage({
               </div>
               <div className="row-between">
                 <span className="muted">Purpose</span>
-                <span>{payment.purpose === "TOURNAMENT_REGISTRATION" ? "Tournament entry" : payment.purpose === "LEAGUE_REGISTRATION" ? "League entry" : payment.purpose === "CLUB_EVENT" ? "Club event" : "Club subscription"}</span>
+                <span>{payment.purpose === "TOURNAMENT_REGISTRATION" ? "Tournament entry" : payment.purpose === "LEAGUE_REGISTRATION" ? "League entry" : payment.purpose === "LEAGUE_NIGHT" ? "League night sign-ups" : payment.purpose === "CLUB_EVENT" ? "Club event" : "Club subscription"}</span>
               </div>
             </div>
             {payment.tournamentRegistration ? (
@@ -205,6 +206,10 @@ export default async function CheckoutPage({
               </Link>
             ) : payment.leagueRegistration ? (
               <Link href={`/leagues/${payment.leagueRegistration.league.slug}`} className="btn btn-outline btn-sm btn-block mt-3">
+                View league page
+              </Link>
+            ) : payment.leagueNightSignup ? (
+              <Link href={`/leagues/${payment.leagueNightSignup.league.slug}`} className="btn btn-outline btn-sm btn-block mt-3">
                 View league page
               </Link>
             ) : payment.clubEventRegistration ? (

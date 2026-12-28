@@ -3,14 +3,16 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fmtDateRange, fmtDateTime, fullName, leagueFormatLabel, money } from "@/lib/format";
+import { cn, fmtDate, fmtDateRange, fmtDateTime, fullName, leagueFormatLabel, money } from "@/lib/format";
 import { activePriceTier, nextPriceTier } from "@/lib/pricing";
+import { seasonSavingsLabel } from "@/lib/night-signup";
 import { quoteForEvent } from "@/lib/pricing-server";
 import { refundPolicySnapshotText } from "@/lib/refunds";
 import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
+import { NightSignupForm, type NightSignupSessionOption } from "@/components/client/NightSignupForm";
 import { eventWaiverState, isMinorUser } from "@/lib/waivers";
-import { registerLeagueAction } from "@/app/actions/registrations";
+import { registerLeagueAction, registerLeagueNightsAction } from "@/app/actions/registrations";
 import { ratingRangeLabel, ratingSubject } from "@/lib/ratings";
 import { appliedCountsByDivision } from "@/lib/interclub-server";
 
@@ -34,6 +36,10 @@ export default async function LeagueRegisterPage({
       commissioner: { select: { firstName: true, lastName: true, username: true } },
       priceTiers: { orderBy: { endsAt: "asc" } },
       _count: { select: { sessions: true } },
+      sessions: {
+        orderBy: { sessionNumber: "asc" },
+        select: { id: true, name: true, date: true, startTime: true, endTime: true, venue: true, status: true },
+      },
       divisions: {
         orderBy: { sortOrder: "asc" },
         include: {
@@ -101,6 +107,23 @@ export default async function LeagueRegisterPage({
   const minor = waiverState.waiver && !waiverState.signed ? await isMinorUser(user.id) : false;
   const requested = firstParam(sp.division);
   const defaultDivisionId = options.find((o) => o.id === requested)?.id || options[0]?.id;
+
+  // Season vs. night sign-up: single-night drop-ins are available on non-inter-club leagues.
+  const nightSignupAllowed = league.nightSignupEnabled && !interClub;
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const nightOptions: NightSignupSessionOption[] = league.sessions
+    .filter((s) => s.status !== "CANCELLED" && s.date >= todayStart)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      dateLabel: fmtDate(s.date, "long"),
+      timeLabel: s.startTime ? `${s.startTime}${s.endTime ? `–${s.endTime}` : ""}` : null,
+      venue: s.venue,
+    }));
+  const nightsMode = nightSignupAllowed && nightOptions.length > 0 && firstParam(sp.mode) === "nights";
+  const seasonSavingsNote = nightSignupAllowed
+    ? seasonSavingsLabel({ seasonCents: base.quote.baseFeeCents, dropInCents: league.dropInFeeCents, nightCount: league.sessions.filter((s) => s.status !== "CANCELLED").length }, money)
+    : null;
 
   return (
     <>
@@ -184,20 +207,57 @@ export default async function LeagueRegisterPage({
                     <ArrowLeft size={14} /> League page
                   </Link>
                 </div>
-                <RegisterForm
-                  action={registerLeagueAction}
-                  kind="league"
-                  eventId={league.id}
-                  eventName={league.name}
-                  divisions={options}
-                  defaultDivisionId={defaultDivisionId}
-                  pricing={{ tierNote, passFees: league.passFees, refundNote }}
-                  waiver={waiverState.waiver}
-                  waiverSigned={waiverState.signed}
-                  isMinor={minor}
-                  applyMode={interClub}
-                  clubs={clubs}
-                />
+                {nightSignupAllowed && nightOptions.length > 0 ? (
+                  <div className="choice-grid mb-3" role="navigation" aria-label="Sign-up type">
+                    <Link href={`/leagues/${league.slug}/register`} className={cn("choice-card", !nightsMode && "selected")} aria-current={!nightsMode ? "true" : undefined}>
+                      <div className="choice-main">
+                        <div className="choice-title">Whole season</div>
+                        <div className="choice-sub">
+                          {singlesLeague ? "Your place" : "Your team's place"} for every night · {base.quote.baseFeeCents === 0 ? "Free" : money(base.quote.baseFeeCents)}
+                        </div>
+                      </div>
+                    </Link>
+                    <Link href={`/leagues/${league.slug}/register?mode=nights`} className={cn("choice-card", nightsMode && "selected")} aria-current={nightsMode ? "true" : undefined}>
+                      <div className="choice-main">
+                        <div className="choice-title">Single nights</div>
+                        <div className="choice-sub">
+                          Pick the nights you can play · {league.dropInFeeCents === 0 ? "Free" : `${money(league.dropInFeeCents)} per night`}
+                        </div>
+                      </div>
+                    </Link>
+                  </div>
+                ) : null}
+                {nightsMode ? (
+                  <NightSignupForm
+                    action={registerLeagueNightsAction}
+                    leagueId={league.id}
+                    eventName={league.name}
+                    divisions={league.divisions.map((d) => ({ id: d.id, name: d.name }))}
+                    defaultDivisionId={defaultDivisionId}
+                    sessions={nightOptions}
+                    dropInFeeCents={league.dropInFeeCents}
+                    seasonFeeCents={base.quote.baseFeeCents}
+                    passFees={league.passFees}
+                    waiver={waiverState.waiver}
+                    waiverSigned={waiverState.signed}
+                    isMinor={minor}
+                  />
+                ) : (
+                  <RegisterForm
+                    action={registerLeagueAction}
+                    kind="league"
+                    eventId={league.id}
+                    eventName={league.name}
+                    divisions={options}
+                    defaultDivisionId={defaultDivisionId}
+                    pricing={{ tierNote, passFees: league.passFees, refundNote }}
+                    waiver={waiverState.waiver}
+                    waiverSigned={waiverState.signed}
+                    isMinor={minor}
+                    applyMode={interClub}
+                    clubs={clubs}
+                  />
+                )}
               </div>
             </div>
             <aside className="detail-side">
@@ -231,6 +291,17 @@ export default async function LeagueRegisterPage({
                 {currentTier ? (
                   <p className="tiny" style={{ opacity: 0.8, marginTop: 4 }}>
                     {currentTier.label} price ends {fmtDateTime(currentTier.endsAt)}.
+                  </p>
+                ) : null}
+                {nightSignupAllowed ? (
+                  <div className="price-row">
+                    <span>Single night (drop-in)</span>
+                    <strong>{league.dropInFeeCents === 0 ? "Free" : money(league.dropInFeeCents)}</strong>
+                  </div>
+                ) : null}
+                {seasonSavingsNote ? (
+                  <p className="tiny" style={{ opacity: 0.85, marginTop: 4 }}>
+                    Whole season: {seasonSavingsNote.toLowerCase()}.
                   </p>
                 ) : null}
                 {league.passFees ? (

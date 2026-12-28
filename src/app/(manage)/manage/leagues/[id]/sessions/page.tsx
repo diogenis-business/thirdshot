@@ -3,15 +3,16 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, Plus, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, toDateInput } from "@/lib/format";
+import { fmtDate, fullName, toDateInput } from "@/lib/format";
 import { requireLeagueManager } from "@/lib/manage";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import DateField from "@/components/client/DateField";
 import TimeField from "@/components/client/TimeField";
 import { ConfirmSubmit } from "@/components/client/ConfirmSubmit";
+import { SubmitButton } from "@/components/client/SubmitButton";
 import { LeagueTabs } from "@/components/app/ManageNav";
-import { deleteSessionAction, saveSessionAction } from "@/app/actions/manage-leagues";
+import { addSessionSubAction, deleteSessionAction, removeSessionSubAction, saveSessionAction } from "@/app/actions/manage-leagues";
 
 export const metadata = { title: "League sessions" };
 
@@ -103,12 +104,47 @@ export default async function LeagueSessionsPage({
     where: { id },
     include: {
       club: { select: { name: true } },
-      sessions: { orderBy: { sessionNumber: "asc" }, include: { _count: { select: { matches: true } }, matches: { select: { status: true } } } },
+      sessions: {
+        orderBy: { sessionNumber: "asc" },
+        include: {
+          _count: { select: { matches: true } },
+          matches: { select: { status: true } },
+          subs: {
+            orderBy: { createdAt: "asc" },
+            include: {
+              team: { select: { id: true, name: true, leagueDivision: { select: { name: true } }, members: { where: { role: { not: "SUB" } }, include: { user: { select: { firstName: true, lastName: true } } } } } },
+              user: { select: { firstName: true, lastName: true, username: true } },
+            },
+          },
+          nightPicks: {
+            orderBy: { createdAt: "asc" },
+            include: { signup: { select: { status: true, user: { select: { firstName: true, lastName: true, username: true } } } } },
+          },
+        },
+      },
+      divisions: {
+        orderBy: { sortOrder: "asc" },
+        select: {
+          name: true,
+          teams: {
+            where: { status: "ACTIVE" },
+            orderBy: { name: "asc" },
+            select: { id: true, name: true, members: { where: { role: { not: "SUB" } }, include: { user: { select: { firstName: true, lastName: true } } } } },
+          },
+        },
+      },
       _count: { select: { divisions: true } },
     },
   });
   if (!league) notFound();
   await requireLeagueManager(user, league.clubId);
+  // Every active team in this league, for the substitute picker.
+  const teamOptions = league.divisions.flatMap((d) =>
+    d.teams.map((t) => {
+      const players = t.members.map((m) => `${m.user.firstName} ${m.user.lastName}`).join(" / ");
+      return { id: t.id, label: `${t.name || players || "Team"} · ${d.name}` };
+    }),
+  );
 
   const nextNumber = (league.sessions.reduce((max, s) => Math.max(max, s.sessionNumber), 0) || 0) + 1;
   // A session's stored status can lag behind its matches; show what the matches say.
@@ -194,6 +230,74 @@ export default async function LeagueSessionsPage({
                       <span className="tiny muted">Has {s._count.matches} match{s._count.matches === 1 ? "" : "es"} — move or delete them before removing the session.</span>
                     )}
                   </div>
+                  {(() => {
+                    const dropIns = s.nightPicks.filter((p) => p.signup.status !== "CANCELLED");
+                    return (
+                      <div className="mt-3" style={{ background: "var(--surface-2)", borderRadius: 12, padding: "12px 14px" }}>
+                        <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+                          <strong style={{ fontSize: 14 }}>Drop-ins &amp; substitutes</strong>
+                          <span className="tiny muted">
+                            {dropIns.length} single-night sign-up{dropIns.length === 1 ? "" : "s"} · {s.subs.length} substitute{s.subs.length === 1 ? "" : "s"} set
+                          </span>
+                        </div>
+                        <p className="small muted" style={{ marginTop: 6, lineHeight: 1.5 }}>
+                          {dropIns.length === 0
+                            ? league.nightSignupEnabled
+                              ? "No single-night sign-ups for this night yet."
+                              : "Single-night sign-ups are off for this league. Turn them on in the league details to let players pick nights."
+                            : `Signed up for this night: ${dropIns.map((p) => `${fullName(p.signup.user)} (@${p.signup.user.username})`).join(", ")}.`}
+                        </p>
+                        {s.subs.length > 0 ? (
+                          <div className="stack-sm mt-2">
+                            {s.subs.map((sub) => {
+                              const players = sub.team.members.map((m) => fullName(m.user)).join(" / ");
+                              return (
+                                <div key={sub.id} className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+                                  <span className="small">
+                                    <strong>{sub.team.name || players || "Team"}</strong>
+                                    {sub.team.leagueDivision ? ` (${sub.team.leagueDivision.name})` : ""} — sub: {fullName(sub.user)} (@{sub.user.username})
+                                  </span>
+                                  <form action={removeSessionSubAction}>
+                                    <input type="hidden" name="subId" value={sub.id} />
+                                    <input type="hidden" name="leagueId" value={league.id} />
+                                    <SubmitButton className="btn btn-ghost btn-sm" pendingText="Removing…">
+                                      <Trash2 size={13} /> Remove
+                                    </SubmitButton>
+                                  </form>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                        {teamOptions.length === 0 ? (
+                          <p className="tiny muted mt-2">Add team entries before setting substitutes.</p>
+                        ) : (
+                          <div className="mt-2">
+                            <ActionForm action={addSessionSubAction} submitLabel="Set substitute" submitClassName="btn btn-outline btn-sm" pendingText="Saving…">
+                              <input type="hidden" name="leagueId" value={league.id} />
+                              <input type="hidden" name="sessionId" value={s.id} />
+                              <div className="form-grid">
+                                <div className="field">
+                                  <label className="label" htmlFor={`sub-team-${s.id}`}>Team</label>
+                                  <select className="select" id={`sub-team-${s.id}`} name="teamId" required defaultValue="">
+                                    <option value="" disabled>Choose a team</option>
+                                    {teamOptions.map((t) => (
+                                      <option key={t.id} value={t.id}>{t.label}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="field">
+                                  <label className="label" htmlFor={`sub-player-${s.id}`}>Substitute username or email</label>
+                                  <input className="input" id={`sub-player-${s.id}`} name="player" required maxLength={120} placeholder="@username or email" autoComplete="off" />
+                                </div>
+                              </div>
+                              <p className="tiny muted" style={{ marginTop: 6 }}>One substitute per team per night. Setting a new substitute replaces the old one. The substitute must have a free account and gets a notice.</p>
+                            </ActionForm>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <details className="faq-item mt-3" style={{ background: "var(--surface-2)" }}>
                     <summary style={{ fontSize: 14 }}>Edit session</summary>
                     <div style={{ marginTop: 14 }}>

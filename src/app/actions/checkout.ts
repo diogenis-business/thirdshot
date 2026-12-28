@@ -22,6 +22,7 @@ async function loadOwnedPayment(paymentId: string) {
     include: {
       tournamentRegistration: { select: { status: true } },
       leagueRegistration: { select: { status: true } },
+      leagueNightSignup: { select: { status: true } },
       clubEventRegistration: { select: { status: true } },
     },
   });

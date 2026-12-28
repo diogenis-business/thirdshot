@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, CreditCard, ListOrdered, Search, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, CreditCard, ListOrdered, Search, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
+import { fmtDate, fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { Flash, PageHead, StatusBadge, firstParam } from "@/components/ui";
 import { signatureKeys, waiverKey, waiverSignHref } from "@/lib/waivers";
 import { PaymentBreakdownLine } from "@/components/app/PaymentBreakdown";
@@ -13,6 +13,7 @@ const NOTICES: Record<string, string> = {
   waitlisted: "That division is full, so your team joined the waitlist. No payment is due unless a spot opens.",
   applied: "Application received. The commissioner will review your team.",
   waiver: "Waiver signed. Thanks — your team entry is complete.",
+  nights: "Your single-night sign-ups are confirmed.",
 };
 
 export default async function MyLeaguesPage({
@@ -33,6 +34,30 @@ export default async function MyLeaguesPage({
     },
   });
   const signedKeys = await signatureKeys(user.id, "LEAGUE", regs.map((r) => r.leagueId));
+  // Season vs. night sign-up: nights the player picked, and substitutes set for their teams.
+  const [nightSignups, teamSubs] = await Promise.all([
+    prisma.leagueNightSignup.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        league: { include: { club: { select: { name: true } } } },
+        division: { select: { name: true } },
+        picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
+        payment: true,
+      },
+    }),
+    regs.length
+      ? prisma.leagueSessionSub.findMany({
+          where: { teamId: { in: regs.map((r) => r.teamId) } },
+          orderBy: { session: { sessionNumber: "asc" } },
+          include: {
+            team: { select: { id: true } },
+            session: { select: { name: true, date: true } },
+            user: { select: { firstName: true, lastName: true, username: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
   const now = new Date();
   const closedStatuses = ["CANCELLED", "DECLINED"];
   const active = regs.filter((r) => !closedStatuses.includes(r.status) && r.league.endDate >= now);
@@ -108,6 +133,13 @@ export default async function MyLeaguesPage({
           ) : null}
           {duplicateRegIds.length > 0 ? <span className="badge badge-neutral">Also on another team in this division</span> : null}
         </div>
+        {teamSubs
+          .filter((s) => s.teamId === reg.teamId)
+          .map((s) => (
+            <p key={s.id} className="tiny muted mt-1">
+              Substitute for {s.session.name} ({fmtDate(s.session.date, "monthDay")}): {fullName(s.user)} (@{s.user.username})
+            </p>
+          ))}
         {reg.status === "APPLIED" ? (
           <p className="tiny muted mt-2">
             Waiting for the commissioner to review this application{reg.team.club ? ` (home club: ${reg.team.club.name})` : ""}. You get a notice when your team is approved or declined.
@@ -197,6 +229,81 @@ export default async function MyLeaguesPage({
               </div>
             )}
           </section>
+
+          {nightSignups.length > 0 ? (
+            <section>
+              <div className="section-head" style={{ marginBottom: 12 }}>
+                <h2 style={{ fontSize: 22 }}>Night sign-ups <span className="badge badge-neutral">{nightSignups.length}</span></h2>
+                <p>Single nights you picked instead of the whole season.</p>
+              </div>
+              <div className="stack">
+                {nightSignups.map((s) => {
+                  const pending = s.status === "PENDING_PAYMENT" && s.payment?.status === "PENDING";
+                  return (
+                    <div className="card card-pad" key={s.id} style={{ opacity: s.status === "CANCELLED" ? 0.72 : 1 }}>
+                      <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+                        <div className="row" style={{ alignItems: "flex-start" }}>
+                          <span className="mini-item-icon">
+                            <CalendarDays size={16} />
+                          </span>
+                          <div>
+                            <Link href={`/leagues/${s.league.slug}`} style={{ fontFamily: "var(--font-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>
+                              {s.league.name}
+                            </Link>
+                            <div className="small muted mt-1">
+                              {s.division.name} · {s.league.club.name} · {s.picks.length} night{s.picks.length === 1 ? "" : "s"} · {s.totalCents === 0 ? "Free" : money(s.totalCents)}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="row-wrap">
+                          <StatusBadge status={s.status} />
+                          {s.payment ? (
+                            <Link href={`/receipts/${s.payment.id}`} className="btn btn-outline btn-sm">
+                              Receipt
+                            </Link>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="divider" />
+                      <div className="row-wrap" style={{ gap: 8 }}>
+                        {s.picks.map((p) => (
+                          <span key={p.id} className="badge badge-neutral">
+                            {p.session.name} · {fmtDate(p.session.date, "monthDay")}{p.session.startTime ? ` · ${p.session.startTime}` : ""}
+                          </span>
+                        ))}
+                      </div>
+                      {pending && s.payment ? (
+                        <div className="alert alert-warning mt-3" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                          <span className="row" style={{ gap: 8 }}>
+                            <CreditCard size={16} />
+                            <span>
+                              <strong>{money(s.payment.amountCents)} is still due.</strong> Your nights are held until payment is complete.{" "}
+                              <PaymentBreakdownLine payment={s.payment} />
+                            </span>
+                          </span>
+                          <span className="row" style={{ gap: 8 }}>
+                            <Link href={`/receipts/${s.payment.id}`} className="btn btn-outline btn-sm">
+                              Receipt
+                            </Link>
+                            <Link href={`/checkout/${s.payment.id}`} className="btn btn-primary btn-sm">
+                              Complete payment <ArrowRight size={14} />
+                            </Link>
+                          </span>
+                        </div>
+                      ) : s.payment && (s.payment.status === "PAID" || s.payment.status === "REFUNDED") ? (
+                        <p className="tiny muted mt-2">
+                          {s.payment.status === "REFUNDED" ? "Refunded" : "Paid"} {money(s.payment.amountCents)} · Ref {s.payment.reference} ·{" "}
+                          <Link href={`/receipts/${s.payment.id}`} className="link">
+                            View receipt
+                          </Link>
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           {past.length > 0 ? (
             <section>

@@ -16,6 +16,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getClubPermissions } from "@/lib/rbac";
 import { fmtDate, fmtDateRange, fmtDateTime, fmtTime, fullName, label as pretty, leagueFormatLabel, money, teamName } from "@/lib/format";
 import { activePriceTier } from "@/lib/pricing";
+import { seasonSavingsLabel } from "@/lib/night-signup";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
 import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
@@ -107,6 +108,12 @@ export default async function LeagueDetailPage({
   const now = new Date();
   const currentTier = activePriceTier(league.priceTiers, now);
   const currentFeeCents = currentTier ? currentTier.amountCents : league.feeCents;
+  // Season vs. night sign-up: single-night drop-ins show on the register box.
+  const nightSignupAllowed = league.nightSignupEnabled && !interClub;
+  const nightCount = league.sessions.filter((s) => s.status !== "CANCELLED").length;
+  const seasonSavingsNote = nightSignupAllowed
+    ? seasonSavingsLabel({ seasonCents: currentFeeCents, dropInCents: league.dropInFeeCents, nightCount }, money)
+    : null;
   const tierNote = currentTier ? `${currentTier.label} price ends ${fmtDateTime(currentTier.endsAt)}${currentTier.amountCents !== league.feeCents ? `, then ${money(league.feeCents)}` : ""}.` : null;
   const unpaidEntry = user
     ? await prisma.leagueRegistration.findFirst({
@@ -487,10 +494,19 @@ export default async function LeagueDetailPage({
                   <span>{currentTier ? `${currentTier.label} ${singlesLeague ? "player" : "team"} fee` : singlesLeague ? "Player fee" : "Team fee"}</span>
                   <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
                 </div>
+                {nightSignupAllowed ? (
+                  <div className="price-row">
+                    <span>Single night (drop-in)</span>
+                    <strong>{league.dropInFeeCents === 0 ? "Free" : money(league.dropInFeeCents)}</strong>
+                  </div>
+                ) : null}
                 <div className="price-row total">
                   <span>Due at checkout</span>
                   <strong>{currentFeeCents === 0 ? "Free" : money(currentFeeCents)}</strong>
                 </div>
+                {registrationOpen && seasonSavingsNote ? (
+                  <p className="tiny" style={{ marginTop: 4 }}>Whole season: {seasonSavingsNote.toLowerCase()}.</p>
+                ) : null}
                 {registrationOpen && tierNote ? (
                   <p className="tiny" style={{ marginTop: 4 }}>{tierNote}</p>
                 ) : null}
@@ -503,6 +519,11 @@ export default async function LeagueDetailPage({
                     View standings <ArrowRight size={16} />
                   </Link>
                 )}
+                {registrationOpen && nightSignupAllowed ? (
+                  <Link href={`/leagues/${league.slug}/register?mode=nights`} className="btn btn-ghost-light btn-block mt-2">
+                    <CalendarDays size={15} /> Sign up for single nights
+                  </Link>
+                ) : null}
                 {canManage ? (
                   <Link href={`/manage/leagues/${league.id}`} className="btn btn-ghost-light btn-block mt-2">
                     <ShieldCheck size={15} /> Manage this league

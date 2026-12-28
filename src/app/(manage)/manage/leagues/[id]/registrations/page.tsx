@@ -35,7 +35,7 @@ export default async function LeagueRegistrationsPage({
   const { id } = await params;
   const sp = await searchParams;
   const user = await requireUser(`/manage/leagues/${id}/registrations`);
-  const [league, rawRegs] = await Promise.all([
+  const [league, rawRegs, rawNightSignups] = await Promise.all([
     prisma.league.findUnique({
       where: { id },
       include: {
@@ -53,6 +53,16 @@ export default async function LeagueRegistrationsPage({
         division: true,
         user: { select: { id: true, firstName: true, lastName: true, username: true, email: true, profile: { select: { avatarUrl: true } } } },
         team: { include: { club: { select: { name: true, slug: true } }, members: { include: { user: { select: { firstName: true, lastName: true, username: true } } } } } },
+        payment: true,
+      },
+    }),
+    prisma.leagueNightSignup.findMany({
+      where: { leagueId: id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        division: { select: { name: true } },
+        user: { select: { id: true, firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true } } } },
+        picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, sessionNumber: true } } } },
         payment: true,
       },
     }),
@@ -75,6 +85,9 @@ export default async function LeagueRegistrationsPage({
   const cancelled = rawRegs.filter((r) => r.status === "CANCELLED").length;
   const paidCents = rawRegs.reduce((sum, r) => sum + (r.payment?.status === "PAID" ? r.payment.amountCents : 0), 0);
   const refundedCount = rawRegs.filter((r) => r.payment?.status === "REFUNDED").length;
+  const nightSignups = rawNightSignups.filter((s) => (!divisionFilter || s.divisionId === divisionFilter) && (!statusFilter || s.status === statusFilter));
+  const nightDropInCents = rawNightSignups.reduce((sum, s) => sum + (s.payment?.status === "PAID" ? s.payment.amountCents : 0), 0);
+  const nightConfirmed = rawNightSignups.filter((s) => s.status === "CONFIRMED").length;
 
   return (
     <>
@@ -257,6 +270,57 @@ export default async function LeagueRegistrationsPage({
           <p className="tiny muted mt-2">Offering a spot moves the first waitlisted team to pending payment and sends the captain a checkout link. Free leagues confirm immediately.</p>
         </div>
       </div>
+
+      {league.nightSignupEnabled || rawNightSignups.length > 0 ? (
+        <div className="card card-pad mb-3">
+          <div className="card-head">
+            <div>
+              <span className="eyebrow">Season vs. night sign-up</span>
+              <h3 style={{ marginTop: 3 }}>Single-night sign-ups</h3>
+            </div>
+            <Badge tone="outline">{nightConfirmed} confirmed · {money(nightDropInCents)} paid</Badge>
+          </div>
+          <p className="small muted mb-2" style={{ lineHeight: 1.5 }}>
+            Players who pay {league.dropInFeeCents === 0 ? "nothing (free drop-in)" : `${money(league.dropInFeeCents)} per night`} for the nights they can play. They are not on a team roster. Set a substitute on the Sessions page for a team that needs one.
+          </p>
+          {rawNightSignups.length === 0 ? (
+            <p className="small muted">No single-night sign-ups yet.</p>
+          ) : nightSignups.length === 0 ? (
+            <p className="small muted">No single-night sign-ups match the filters.</p>
+          ) : (
+            <div className="stack-sm">
+              {nightSignups.map((s) => (
+                <div key={s.id} className="mini-item" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
+                  <Avatar person={s.user} size="sm" />
+                  <div className="mini-item-main">
+                    <strong>
+                      {fullName(s.user)} <span className="muted" style={{ fontWeight: 400 }}>@{s.user.username}</span>
+                    </strong>
+                    <span>
+                      {s.division.name} · {s.picks.map((p) => `${p.session.name} (${fmtDate(p.session.date, "monthDay")})`).join(", ")} · {s.totalCents === 0 ? "Free" : money(s.totalCents)}
+                    </span>
+                    <span>
+                      Signed up {fmtDateTime(s.createdAt)}
+                      {s.payment ? ` · Ref ${s.payment.reference} · ${s.payment.status === "PAID" ? "Paid" : s.payment.status === "PENDING" ? "Awaiting checkout" : s.payment.status.toLowerCase()}` : ""}
+                    </span>
+                  </div>
+                  <div className="row-wrap" style={{ alignItems: "center", gap: 7 }}>
+                    <StatusBadge status={s.status} />
+                    {s.payment ? (
+                      <>
+                        <Link href={`/receipts/${s.payment.id}`} className="btn btn-ghost btn-sm">Receipt</Link>
+                        {s.payment.status === "PENDING" && s.status !== "CANCELLED" ? (
+                          <Link href={`/checkout/${s.payment.id}`} className="btn btn-outline btn-sm">Open checkout</Link>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <FilterBar
         action={`/manage/leagues/${league.id}/registrations`}

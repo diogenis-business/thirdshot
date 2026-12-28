@@ -34,6 +34,8 @@ export function LeagueForm({
     isFeatured: boolean;
     waiverRequired: boolean;
     passFees: boolean;
+    nightSignupEnabled: boolean;
+    dropInFeeCents: number;
     divisions?: Array<{ teamSize: number }>;
   };
 }) {
@@ -104,6 +106,12 @@ export function LeagueForm({
         </div>
 
         <div className="field">
+          <label className="label" htmlFor="l-dropin">Drop-in fee per night (USD)</label>
+          <input className="input" id="l-dropin" name="dropInFee" type="number" min="0" step="0.01" defaultValue={dollarsInput(league?.dropInFeeCents ?? 0) || "0"} />
+          <span className="hint">Price for one player for one night when single-night sign-ups are on. Set 0 for free drop-in nights. The season fee above stays the whole-season price.</span>
+        </div>
+
+        <div className="field">
           <label className="label" htmlFor="l-start">Season start date</label>
           <DateField id="l-start" name="startDate" variant="input" required defaultValue={league ? toDateInput(league.startDate) : toDateInput(addDays(now, 14))} />
         </div>
@@ -163,6 +171,12 @@ export function LeagueForm({
           <input className="input" id="l-cap" name="pointsCap" type="number" min={5} max={40} step={1} defaultValue={league?.pointsCap ?? ""} placeholder="No cap" />
           <span className="hint">At the cap, a one-point margin wins the game.</span>
         </div>
+        <label className="check span-2">
+          <input type="checkbox" name="nightSignupEnabled" defaultChecked={league?.nightSignupEnabled ?? false} />
+          <span>
+            <strong>Allow single-night sign-ups.</strong> Players can pay for the whole season or pick single nights at the drop-in fee. When the season fee costs less than every drop-in night added together, the register page shows the saving. Not available for inter-club leagues.
+          </span>
+        </label>
         <label className="check span-2">
           <input type="checkbox" name="waiverRequired" defaultChecked={league?.waiverRequired ?? false} />
           <span>

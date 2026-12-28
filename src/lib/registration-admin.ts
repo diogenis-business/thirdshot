@@ -130,6 +130,7 @@ export async function cancelPendingPaymentAndRelease(payment: {
   discountCodeId: string | null;
   tournamentRegistrationId: string | null;
   leagueRegistrationId: string | null;
+  leagueNightSignupId?: string | null;
   clubEventRegistrationId: string | null;
 }): Promise<{ cancelled: boolean; released: boolean; promoted: boolean }> {
   let freedTournamentDivisionId: string | null = null;
@@ -155,6 +156,12 @@ export async function cancelPendingPaymentAndRelease(payment: {
         await tx.team.update({ where: { id: reg.teamId }, data: { status: "WITHDRAWN" } }).catch(() => null);
         freedLeagueDivisionId = reg.divisionId;
         released = true;
+      }
+    }
+    if (payment.leagueNightSignupId) {
+      const signup = await tx.leagueNightSignup.findUnique({ where: { id: payment.leagueNightSignupId } });
+      if (signup && signup.status === "PENDING_PAYMENT") {
+        await tx.leagueNightSignup.update({ where: { id: signup.id }, data: { status: "CANCELLED" } });
       }
     }
     if (payment.clubEventRegistrationId) {
@@ -220,6 +227,7 @@ export async function closeCancelledEntryCheckout(payment: {
   discountCodeId: string | null;
   tournamentRegistrationId: string | null;
   leagueRegistrationId: string | null;
+  leagueNightSignupId?: string | null;
   clubEventRegistrationId: string | null;
   provider: string;
   providerSessionId: string | null;

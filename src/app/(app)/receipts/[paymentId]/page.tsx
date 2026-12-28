@@ -13,6 +13,7 @@ export const metadata = { title: "Receipt" };
 const PURPOSE_LABEL: Record<string, string> = {
   TOURNAMENT_REGISTRATION: "Tournament entry",
   LEAGUE_REGISTRATION: "League entry",
+  LEAGUE_NIGHT: "League night sign-ups",
   CLUB_EVENT: "Club event",
   SUBSCRIPTION: "Club subscription",
 };

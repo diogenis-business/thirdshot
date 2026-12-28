@@ -22,6 +22,7 @@ export const metadata = { title: "Platform analytics" };
 const PURPOSE_LABELS: Record<string, string> = {
   TOURNAMENT_REGISTRATION: "Tournament entries",
   LEAGUE_REGISTRATION: "League entries",
+  LEAGUE_NIGHT: "League night sign-ups",
   CLUB_EVENT: "Club events",
   SUBSCRIPTION: "Club subscriptions",
 };

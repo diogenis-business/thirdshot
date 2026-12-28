@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { GENDERS, LEAGUE_FORMATS } from "@/lib/constants";
-import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
+import { fmtDate, parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { RATING_LIMITS, disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
@@ -56,6 +56,8 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
   const regClosesRaw = String(formData.get("regClosesAt") || "");
   const regClosesAt = regClosesRaw ? parseDateTime(regClosesRaw) : null;
   const feeCents = centsFromDollars(formData.get("fee"));
+  const dropInFeeCents = centsFromDollars(formData.get("dropInFee"));
+  const nightSignupEnabled = formData.get("nightSignupEnabled") === "on";
   const bestOf = Number(formData.get("bestOf") || 1);
   const gamesTo = Number(formData.get("gamesTo") || 11);
   const winBy = Number(formData.get("winBy") || 2);
@@ -74,6 +76,8 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
   if (!startDate || !endDate) return fail("Enter both a start date and an end date.");
   if (endDate <= startDate) return fail("The season must end after it starts.");
   if (feeCents === null) return fail("Team fee must be zero or more.");
+  if (dropInFeeCents === null) return fail("Drop-in fee must be zero or more.");
+  if (nightSignupEnabled && format === "INTER_CLUB") return fail("Single-night sign-ups are not available for inter-club leagues.");
   if (![1, 3, 5].includes(bestOf)) return fail("Best-of must be 1, 3 or 5.");
   if (!Number.isInteger(gamesTo) || gamesTo < 5 || gamesTo > 21) return fail("Games to must be between 5 and 21.");
   if (!Number.isInteger(winBy) || winBy < 1 || winBy > 5) return fail("Win by must be between 1 and 5.");
@@ -83,6 +87,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
   const data = {
     name, summary, description, format, gender, skillLevel, startDate, endDate, regClosesAt,
     feeCents, bestOf, gamesTo, winBy, pointsCap, venueName, city, state, waiverRequired, passFees,
+    nightSignupEnabled: nightSignupEnabled && format !== "INTER_CLUB", dropInFeeCents,
   };
 
   try {
@@ -423,5 +428,80 @@ export async function deleteSessionAction(formData: FormData) {
     if (error instanceof AppError) redirect(`${base}?error=` + encodeURIComponent(error.message));
     console.error("deleteSessionAction", error);
     redirect(`${base}?error=` + encodeURIComponent("Could not delete the session."));
+  }
+}
+
+/* --------------------------- Night substitutes --------------------------- */
+
+/** Set the substitute player for one team at one league session (one sub per team per night). */
+export async function addSessionSubAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const leagueId = String(formData.get("leagueId") || "");
+  const sessionId = String(formData.get("sessionId") || "");
+  const teamId = String(formData.get("teamId") || "");
+  const playerQuery = String(formData.get("player") || "").trim().toLowerCase().replace(/^@/, "");
+  if (!playerQuery) return fail("Enter the substitute's username or email.");
+
+  try {
+    const league = await prisma.league.findUnique({ where: { id: leagueId } });
+    if (!league) return fail("League not found.");
+    await assertCanManageLeague(user, league);
+    const session = await prisma.leagueSession.findUnique({ where: { id: sessionId } });
+    if (!session || session.leagueId !== leagueId) return fail("Session not found in this league.");
+    if (session.status === "CANCELLED") return fail("This session is cancelled. Pick another night.");
+    const team = await prisma.team.findUnique({
+      where: { id: teamId },
+      include: { leagueDivision: { select: { leagueId: true } }, members: { select: { userId: true } } },
+    });
+    if (!team || team.leagueDivision?.leagueId !== leagueId) return fail("Team not found in this league.");
+    const player = await prisma.user.findFirst({
+      where: { isActive: true, OR: [{ username: playerQuery }, { email: playerQuery }] },
+      select: { id: true, firstName: true },
+    });
+    if (!player) return fail("We could not find a player with that username or email. Ask them to create a free account first.");
+    if (team.members.some((m) => m.userId === player.id)) return fail(`${player.firstName} is already on that team's roster.`);
+    const existing = await prisma.leagueSessionSub.findUnique({ where: { sessionId_teamId: { sessionId, teamId } } });
+    await prisma.leagueSessionSub.upsert({
+      where: { sessionId_teamId: { sessionId, teamId } },
+      create: { leagueId, sessionId, teamId, userId: player.id, createdById: user.id },
+      update: { userId: player.id, createdById: user.id },
+    });
+    if (!existing || existing.userId !== player.id) {
+      await prisma.notification.create({
+        data: {
+          userId: player.id, type: "SCHEDULE", title: "You're subbing a league night",
+          body: `${player.firstName}, you are the substitute for ${team.name || "a team"} in ${league.name} · ${session.name} on ${fmtDate(session.date, "long")}.`,
+          link: "/my-leagues",
+        },
+      });
+    }
+    bust();
+    return ok(existing && existing.userId === player.id ? "Substitute saved." : `Substitute set for ${session.name}.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("addSessionSubAction", error);
+    return fail("Could not save the substitute.");
+  }
+}
+
+export async function removeSessionSubAction(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const subId = String(formData.get("subId") || "");
+  const leagueId = String(formData.get("leagueId") || "");
+  const base = `/manage/leagues/${leagueId}/sessions`;
+  try {
+    const sub = await prisma.leagueSessionSub.findUnique({ where: { id: subId }, include: { league: true, session: { select: { name: true } } } });
+    if (!sub || sub.leagueId !== leagueId) redirect(`${base}?error=Substitute%20not%20found.`);
+    await assertCanManageLeague(user, sub.league);
+    await prisma.leagueSessionSub.delete({ where: { id: subId } });
+    bust();
+    redirect(`${base}?notice=` + encodeURIComponent(`Removed the substitute for ${sub.session.name}.`));
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    if (error instanceof AppError) redirect(`${base}?error=` + encodeURIComponent(error.message));
+    console.error("removeSessionSubAction", error);
+    redirect(`${base}?error=` + encodeURIComponent("Could not remove the substitute."));
   }
 }

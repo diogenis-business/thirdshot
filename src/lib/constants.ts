@@ -200,6 +200,7 @@ export const STATUS_LABELS: Record<string, string> = {
   OTHER: "Other",
   TOURNAMENT_REGISTRATION: "Tournament registration",
   LEAGUE_REGISTRATION: "League registration",
+  LEAGUE_NIGHT: "League night sign-ups",
   CLUB_EVENT: "Club event",
   SUBSCRIPTION: "Club subscription",
 };

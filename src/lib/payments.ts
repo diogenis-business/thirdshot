@@ -17,11 +17,13 @@ export function paymentMode(): PaymentMode {
 export function isCancelledEntryPayment(payment: {
   tournamentRegistration?: { status: string } | null;
   leagueRegistration?: { status: string } | null;
+  leagueNightSignup?: { status: string } | null;
   clubEventRegistration?: { status: string } | null;
 }): boolean {
   return (
     payment.tournamentRegistration?.status === "CANCELLED" ||
     payment.leagueRegistration?.status === "CANCELLED" ||
+    payment.leagueNightSignup?.status === "CANCELLED" ||
     payment.clubEventRegistration?.status === "CANCELLED"
   );
 }
@@ -46,6 +48,7 @@ export async function fulfillPayment(
       include: {
         tournamentRegistration: { include: { tournament: true, division: true } },
         leagueRegistration: { include: { league: true, division: true } },
+        leagueNightSignup: { include: { league: true, division: true } },
         clubEventRegistration: { include: { event: true } },
         subscription: { include: { club: true } },
       },
@@ -101,6 +104,20 @@ export async function fulfillPayment(
           type: "REGISTRATION",
           title: "League spot confirmed",
           body: `You're registered for ${reg.league.name} · ${reg.division.name}.`,
+          link: "/my-leagues",
+        });
+      }
+    }
+
+    if (payment.leagueNightSignup) {
+      const signup = payment.leagueNightSignup;
+      if (signup.status === "PENDING_PAYMENT") {
+        await tx.leagueNightSignup.update({ where: { id: signup.id }, data: { status: "CONFIRMED" } });
+        notifications.push({
+          userId: payment.userId,
+          type: "REGISTRATION",
+          title: "Night sign-ups confirmed",
+          body: `You're signed up for single nights in ${signup.league.name} · ${signup.division.name}.`,
           link: "/my-leagues",
         });
       }
@@ -494,7 +511,7 @@ export async function syncStripeRefundState(paymentIntentId: string): Promise<vo
 
 export async function createPendingPayment(input: {
   userId: string;
-  purpose: "TOURNAMENT_REGISTRATION" | "LEAGUE_REGISTRATION" | "CLUB_EVENT" | "SUBSCRIPTION";
+  purpose: "TOURNAMENT_REGISTRATION" | "LEAGUE_REGISTRATION" | "LEAGUE_NIGHT" | "CLUB_EVENT" | "SUBSCRIPTION";
   description: string;
   amountCents: number;
   subtotalCents?: number;
@@ -508,6 +525,7 @@ export async function createPendingPayment(input: {
   refundPolicyText?: string | null;
   tournamentRegistrationId?: string;
   leagueRegistrationId?: string;
+  leagueNightSignupId?: string;
   clubEventRegistrationId?: string;
   subscriptionId?: string;
   metadata?: string;
@@ -532,6 +550,7 @@ export async function createPendingPayment(input: {
       provider: "DEMO",
       tournamentRegistrationId: input.tournamentRegistrationId,
       leagueRegistrationId: input.leagueRegistrationId,
+      leagueNightSignupId: input.leagueNightSignupId,
       clubEventRegistrationId: input.clubEventRegistrationId,
       subscriptionId: input.subscriptionId,
       metadata: input.metadata,

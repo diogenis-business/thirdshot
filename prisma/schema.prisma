@@ -33,6 +33,8 @@ model User {
   commissionedLeagues   League[]              @relation("LeagueCommissioner")
   tournamentRegs        TournamentRegistration[]
   leagueRegs            LeagueRegistration[]
+  leagueNightSignups    LeagueNightSignup[]
+  sessionSubs           LeagueSessionSub[]
   eventRegs             ClubEventRegistration[]
   teamMemberships       TeamMember[]
   captainedTeams        Team[]                @relation("TeamCaptain")
@@ -313,6 +315,7 @@ model Team {
   matchesAsA         Match[]              @relation("MatchTeamA")
   matchesAsB         Match[]              @relation("MatchTeamB")
   matchesWon         Match[]              @relation("MatchWinner")
+  sessionSubs        LeagueSessionSub[]
 
   @@index([tournamentDivisionId])
   @@index([leagueDivisionId])
@@ -400,6 +403,8 @@ model League {
   regClosesAt    DateTime?
   feeCents       Int      @default(0)
   passFees       Boolean  @default(false) // Add the card processing fee to the player's total
+  nightSignupEnabled Boolean @default(false) // Allow single-night drop-in sign-ups alongside the whole season
+  dropInFeeCents     Int     @default(0) // Price for one night (drop-in), per player
   commissionerId String? // Inter-club leagues: the organizer who reviews team applications
   bestOf         Int      @default(1)
   gamesTo        Int      @default(11)
@@ -418,6 +423,8 @@ model League {
   commissioner  User?              @relation("LeagueCommissioner", fields: [commissionerId], references: [id], onDelete: SetNull)
   divisions     LeagueDivision[]
   registrations LeagueRegistration[]
+  nightSignups  LeagueNightSignup[]
+  sessionSubs   LeagueSessionSub[]
   sessions      LeagueSession[]
   matches       Match[]
   brackets      Bracket[]
@@ -494,6 +501,7 @@ model LeagueDivision {
   league        League               @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   teams         Team[]               @relation("LeagueDivisionTeams")
   registrations LeagueRegistration[]
+  nightSignups  LeagueNightSignup[]
   matches       Match[]              @relation("LeagueDivisionMatches")
   brackets      Bracket[]            @relation("LeagueDivisionBrackets")
 
@@ -535,11 +543,70 @@ model LeagueSession {
   status       String   @default("SCHEDULED") // SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
   createdAt    DateTime @default(now())
 
-  league  League  @relation(fields: [leagueId], references: [id], onDelete: Cascade)
-  matches Match[]
+  league    League            @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  matches   Match[]
+  nightPicks LeagueNightPick[]
+  subs      LeagueSessionSub[]
 
   @@unique([leagueId, sessionNumber])
   @@index([leagueId])
+}
+
+/// A player paying for single nights (drop-in) of a league season instead of the whole season.
+/// The picks are the sessions the player signed up for. One signup per player and division.
+model LeagueNightSignup {
+  id         String   @id @default(cuid())
+  leagueId   String
+  divisionId String
+  userId     String
+  status     String   @default("PENDING_PAYMENT") // PENDING_PAYMENT | CONFIRMED | CANCELLED
+  totalCents Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  league   League             @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  division LeagueDivision     @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  picks    LeagueNightPick[]
+  payment  Payment?
+
+  @@unique([divisionId, userId])
+  @@index([leagueId])
+  @@index([userId])
+}
+
+/// One league night (session) picked by a single-night sign-up.
+model LeagueNightPick {
+  id        String   @id @default(cuid())
+  signupId  String
+  sessionId String
+  createdAt DateTime @default(now())
+
+  signup  LeagueNightSignup @relation(fields: [signupId], references: [id], onDelete: Cascade)
+  session LeagueSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([signupId, sessionId])
+  @@index([sessionId])
+}
+
+/// A substitute player for one team at one league session (one sub per team per night).
+model LeagueSessionSub {
+  id          String   @id @default(cuid())
+  leagueId    String
+  sessionId   String
+  teamId      String
+  userId      String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  league  League        @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  session LeagueSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  team    Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, teamId])
+  @@index([leagueId])
+  @@index([userId])
 }
 
 model Match {
@@ -637,7 +704,7 @@ model Payment {
   id                      String    @id @default(cuid())
   reference               String    @unique
   userId                  String
-  purpose                 String // TOURNAMENT_REGISTRATION | LEAGUE_REGISTRATION | CLUB_EVENT | SUBSCRIPTION
+  purpose                 String // TOURNAMENT_REGISTRATION | LEAGUE_REGISTRATION | LEAGUE_NIGHT | CLUB_EVENT | SUBSCRIPTION
   description             String
   amountCents             Int
   /// Entry amount after discount, before the card processing fee. Null on older payments.
@@ -666,6 +733,7 @@ model Payment {
   providerPaymentId       String?
   tournamentRegistrationId String?  @unique
   leagueRegistrationId    String?   @unique
+  leagueNightSignupId     String?   @unique
   clubEventRegistrationId String?   @unique
   subscriptionId          String?
   metadata                String?
@@ -676,6 +744,7 @@ model Payment {
   user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   tournamentRegistration TournamentRegistration? @relation(fields: [tournamentRegistrationId], references: [id], onDelete: SetNull)
   leagueRegistration   LeagueRegistration?   @relation(fields: [leagueRegistrationId], references: [id], onDelete: SetNull)
+  leagueNightSignup    LeagueNightSignup?    @relation(fields: [leagueNightSignupId], references: [id], onDelete: SetNull)
   clubEventRegistration ClubEventRegistration? @relation(fields: [clubEventRegistrationId], references: [id], onDelete: SetNull)
   subscription         Subscription?         @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   discountCodeRef      DiscountCode?         @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
