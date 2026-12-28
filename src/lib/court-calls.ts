@@ -108,7 +108,12 @@ export async function autoAssignTournament(tournamentId: string, opts: { origin?
       where: { id: tournamentId, status: { in: ["PUBLISHED", "REGISTRATION_CLOSED"] } },
       data: { status: "IN_PROGRESS" },
     });
-    revalidatePath("/", "layout");
+    // Not available when called outside a Next.js request (for example a script).
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // The next page load reads fresh data anyway.
+    }
   }
   return { assigned, calls, noticeFailed };
 }
