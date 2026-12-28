@@ -37,6 +37,7 @@ export function toConsoleMatch(row: ConsoleMatchRow, division: { name: string; s
     courtId: row.courtId,
     scheduledAt: row.scheduledAt,
     startedAt: row.startedAt,
+    queueOrder: row.queueOrder,
     teamA: toConsoleTeam(row.teamA),
     teamB: toConsoleTeam(row.teamB),
   };
@@ -48,6 +49,7 @@ export type TournamentConsole = {
     name: string;
     status: string;
     clubId: string;
+    autoAssign: boolean;
     divisions: Array<{ id: string; name: string; sortOrder: number }>;
   };
   courts: ConsoleCourt[];
@@ -67,6 +69,7 @@ export async function loadTournamentConsole(tournamentId: string): Promise<Tourn
       name: true,
       status: true,
       clubId: true,
+      autoAssign: true,
       divisions: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, sortOrder: true } },
     },
   });

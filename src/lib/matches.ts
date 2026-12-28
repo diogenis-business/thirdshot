@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { validateMatchScores, type GameScore, type ScoringRules } from "./scoring";
 import { teamDisplayName } from "./team-utils";
+import { autoAssignTournament } from "./court-calls";
 
 type MatchWithContext = Prisma.MatchGetPayload<{
   include: {
@@ -169,6 +170,18 @@ export async function completeMatch(
         link: userLinks,
       })),
     });
+  }
+
+  // Match-day console: when auto-assign is on for this tournament, fill the court that just freed.
+  if (match.tournamentId) {
+    const auto = await prisma.tournament.findUnique({ where: { id: match.tournamentId }, select: { autoAssign: true } });
+    if (auto?.autoAssign) {
+      try {
+        await autoAssignTournament(match.tournamentId);
+      } catch (error) {
+        console.error("autoAssignTournament after result", error);
+      }
+    }
   }
 
   return { winnerTeamId, winnerName };

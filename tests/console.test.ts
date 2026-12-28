@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   assignProblem,
+  autoAssignPlan,
+  autoAssignReport,
   busyPlayers,
   courtCallMessages,
+  courtCallReport,
   elapsedMinutes,
   fmtElapsed,
   liveMatchOnCourt,
@@ -37,6 +40,7 @@ function match(over: Partial<ConsoleMatch> & { id: string }): ConsoleMatch {
     courtId: null,
     scheduledAt: null,
     startedAt: null,
+    queueOrder: null,
     teamA: team("a1", "Lee / Kim", [{ id: "pa1", name: "Ann Lee" }, { id: "pa2", name: "Bo Kim" }]),
     teamB: team("b1", "Park / Diaz", [{ id: "pb1", name: "Cy Park" }, { id: "pb2", name: "Dee Diaz" }]),
     ...over,
@@ -242,6 +246,82 @@ describe("court call notices", () => {
     });
     expect(notices[0]!.body).toContain("Men's Doubles · Pool A · Match #2: ");
     expect(notices[0]!.body).not.toContain("Pool A · Pool A");
+  });
+});
+
+describe("queue order", () => {
+  it("keeps the organiser's saved order ahead of the default sort", () => {
+    const queue = queueEntries(
+      [
+        match({ id: "a", matchNumber: 1, queueOrder: 3 }),
+        match({ id: "b", matchNumber: 2, queueOrder: 1 }),
+        match({ id: "c", matchNumber: 3, queueOrder: 2 }),
+        match({ id: "new", matchNumber: 4 }),
+      ],
+      courts,
+    );
+    expect(queue.map((q) => q.match.id)).toEqual(["b", "c", "a", "new"]);
+  });
+});
+
+describe("auto-assign", () => {
+  const p = (id: string): ConsolePlayer => ({ id, name: `Player ${id}` });
+
+  it("fills open courts in court order with the first ready queue matches", () => {
+    const m1 = match({ id: "m1", queueOrder: 1, teamA: team("a1", "A", [p("1"), p("2")]), teamB: team("b1", "B", [p("3"), p("4")]) });
+    const m2 = match({ id: "m2", queueOrder: 2, teamA: team("a2", "C", [p("5"), p("6")]), teamB: team("b2", "D", [p("7"), p("8")]) });
+    const m3 = match({ id: "m3", queueOrder: 3, teamA: team("a3", "E", [p("9"), p("10")]), teamB: team("b3", "F", [p("11"), p("12")]) });
+    const list = [m1, m2, m3];
+    const plan = autoAssignPlan({ courts, openCourts: openCourts(courts, list), queue: queueEntries(list, courts), live: list });
+    expect(plan.map((x) => [x.court.id, x.match.id])).toEqual([["c1", "m1"], ["c2", "m2"]]);
+  });
+
+  it("skips a match whose player is already on a court, or picked for an earlier court in the same run", () => {
+    const live = match({ id: "live", status: "IN_PROGRESS", courtId: "c1", teamA: team("l1", "L", [p("x1"), p("x2")]), teamB: team("l2", "M", [p("x3"), p("x4")]) });
+    const m1 = match({ id: "m1", queueOrder: 1, teamA: team("a1", "A", [p("1"), p("2")]), teamB: team("b1", "B", [p("3"), p("4")]) });
+    // Shares player 1 with m1: cannot go out at the same time.
+    const m2 = match({ id: "m2", queueOrder: 2, teamA: team("a2", "C", [p("1"), p("6")]), teamB: team("b2", "D", [p("7"), p("8")]) });
+    // Shares player x1 with the live match: waiting on players.
+    const m3 = match({ id: "m3", queueOrder: 3, teamA: team("a3", "E", [p("x1"), p("10")]), teamB: team("b3", "F", [p("11"), p("12")]) });
+    const m4 = match({ id: "m4", queueOrder: 4, teamA: team("a4", "G", [p("13"), p("14")]), teamB: team("b4", "H", [p("15"), p("16")]) });
+    const list = [live, m1, m2, m3, m4];
+    const plan = autoAssignPlan({
+      courts,
+      openCourts: [{ id: "c2", name: "Court 2", status: "ACTIVE" }, { id: "c4", name: "Court 4", status: "ACTIVE" }],
+      queue: queueEntries(list, courts),
+      live: list,
+    });
+    expect(plan.map((x) => [x.court.id, x.match.id])).toEqual([["c2", "m1"], ["c4", "m4"]]);
+  });
+
+  it("leaves courts open when no ready match fits, and ignores non-active courts", () => {
+    const m1 = match({ id: "m1", teamA: null });
+    const plan = autoAssignPlan({
+      courts,
+      openCourts: [{ id: "c3", name: "Court 3", status: "MAINTENANCE" }, { id: "c1", name: "Court 1", status: "ACTIVE" }],
+      queue: queueEntries([m1], courts),
+      live: [m1],
+    });
+    expect(plan).toEqual([]);
+  });
+
+  it("reports court calls and auto-assign runs in the banner", () => {
+    expect(courtCallReport({ players: 4, emailSent: 4, emailFailed: 0, emailSkipped: 0, emailOff: false })).toBe(
+      " 4 players notified. Email: 4 sent, 0 failed, 0 skipped (no email address).",
+    );
+    expect(courtCallReport({ players: 1, emailSent: 0, emailFailed: 0, emailSkipped: 1, emailOff: true })).toBe(
+      " 1 player notified. Email not sent: RESEND_API_KEY is not set. 1 skipped (no email address).",
+    );
+    const calls = { players: 8, emailSent: 0, emailFailed: 0, emailSkipped: 0, emailOff: true };
+    expect(autoAssignReport("Auto-assign is on.", { assigned: [{ label: "A vs B", courtName: "Court 1" }, { label: "C vs D", courtName: "Court 2" }], calls })).toBe(
+      "Auto-assign is on. 2 matches sent: Court 1: A vs B; Court 2: C vs D. 8 players notified. Email not sent: RESEND_API_KEY is not set.",
+    );
+    expect(autoAssignReport("Auto-assign:", { assigned: [], calls })).toBe(
+      "Auto-assign: No open court has a ready match right now. The next match goes out when a court frees.",
+    );
+    expect(autoAssignReport("Auto-assign is on.", { assigned: [{ label: "A vs B", courtName: "Court 1" }], calls, noticeFailed: true })).toBe(
+      "Auto-assign is on. 1 match sent: Court 1: A vs B. Player notices could not be sent.",
+    );
   });
 });
 

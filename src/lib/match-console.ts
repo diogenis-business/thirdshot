@@ -23,6 +23,8 @@ export type ConsoleMatch = {
   courtId: string | null;
   scheduledAt: Date | null;
   startedAt: Date | null;
+  /** Organiser queue position (1 is next), or null for the default order. */
+  queueOrder: number | null;
   teamA: ConsoleTeam | null;
   teamB: ConsoleTeam | null;
 };
@@ -92,8 +94,10 @@ export function queueEntries(matches: ConsoleMatch[], courts: ConsoleCourt[]): Q
     entries.push({ match, waitingOn });
   }
   const time = (m: ConsoleMatch) => m.scheduledAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  const order = (m: ConsoleMatch) => m.queueOrder ?? Number.POSITIVE_INFINITY;
   return entries.sort(
     (a, b) =>
+      order(a.match) - order(b.match) ||
       Number(a.waitingOn.length > 0) - Number(b.waitingOn.length > 0) ||
       time(a.match) - time(b.match) ||
       a.match.divisionSort - b.match.divisionSort ||
@@ -132,6 +136,73 @@ export function assignProblem(input: {
     }
   }
   return null;
+}
+
+/**
+ * Auto-assign plan: fill the open courts, in court name order, with the first queue
+ * matches whose players are all free. A player picked for one court is busy for the rest
+ * of the run, so no player lands on two courts. Stops at the first court with no fit.
+ */
+export function autoAssignPlan(input: {
+  courts: ConsoleCourt[];
+  openCourts: ConsoleCourt[];
+  queue: QueueEntry[];
+  live: ConsoleMatch[];
+}): Array<{ match: ConsoleMatch; court: ConsoleCourt }> {
+  const busy = new Set(busyPlayers(input.live, input.courts).keys());
+  const pending = [...input.queue];
+  const out: Array<{ match: ConsoleMatch; court: ConsoleCourt }> = [];
+  for (const court of input.openCourts) {
+    if (court.status !== "ACTIVE") continue;
+    const index = pending.findIndex((entry) => {
+      const m = entry.match;
+      if (m.status !== "SCHEDULED" || !m.teamA || !m.teamB) return false;
+      return [...m.teamA.players, ...m.teamB.players].every((p) => !busy.has(p.id));
+    });
+    if (index === -1) break;
+    const [entry] = pending.splice(index, 1);
+    if (!entry) break;
+    for (const p of [...(entry.match.teamA?.players ?? []), ...(entry.match.teamB?.players ?? [])]) busy.add(p.id);
+    out.push({ match: entry.match, court });
+  }
+  return out;
+}
+
+export type CourtCallCounts = {
+  players: number;
+  emailSent: number;
+  emailFailed: number;
+  emailSkipped: number;
+  /** True when RESEND_API_KEY is not set. */
+  emailOff: boolean;
+};
+
+/** The court-call part of a console banner: players notified and email counts. */
+export function courtCallReport(c: CourtCallCounts): string {
+  let text = ` ${c.players} player${c.players === 1 ? "" : "s"} notified.`;
+  if (c.emailOff) {
+    text += " Email not sent: RESEND_API_KEY is not set.";
+    if (c.emailSkipped > 0) text += ` ${c.emailSkipped} skipped (no email address).`;
+  } else {
+    text += ` Email: ${c.emailSent} sent, ${c.emailFailed} failed, ${c.emailSkipped} skipped (no email address).`;
+  }
+  return text;
+}
+
+/**
+ * Console banner text for an auto-assign run: what went to which court, plus the
+ * court-call summary. With no assignments it says why nothing went out.
+ */
+export function autoAssignReport(
+  lead: string,
+  run: { assigned: Array<{ label: string; courtName: string }>; calls: CourtCallCounts; noticeFailed?: boolean },
+): string {
+  if (run.assigned.length === 0) {
+    return `${lead} No open court has a ready match right now. The next match goes out when a court frees.`;
+  }
+  const list = run.assigned.map((a) => `${a.courtName}: ${a.label}`).join("; ");
+  const head = `${lead} ${run.assigned.length} match${run.assigned.length === 1 ? "" : "es"} sent: ${list}.`;
+  return head + (run.noticeFailed ? " Player notices could not be sent." : courtCallReport(run.calls));
 }
 
 /** "12m", or "1h 05m" for an hour or more. */

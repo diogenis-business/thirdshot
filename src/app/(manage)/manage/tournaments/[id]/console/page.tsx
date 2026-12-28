@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarClock, Clock, ListOrdered, Play, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, ChevronDown, ChevronUp, Clock, ListOrdered, Play, RotateCcw, Trophy } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { requireTournamentManager } from "@/lib/manage";
 import { fmtDateTime } from "@/lib/format";
@@ -10,7 +10,13 @@ import { ActionForm } from "@/components/client/ActionForm";
 import { ElapsedTimer } from "@/components/app/ConsoleTimer";
 import { Badge, Flash, InfoNote, PageHead, StatCard, firstParam } from "@/components/ui";
 import { TournamentTabs } from "@/components/app/ManageNav";
-import { assignMatchToCourtAction, returnMatchToQueueAction } from "@/app/actions/manage-console";
+import {
+  assignMatchToCourtAction,
+  moveQueueMatchAction,
+  returnMatchToQueueAction,
+  runAutoAssignAction,
+  setAutoAssignAction,
+} from "@/app/actions/manage-console";
 
 export const metadata = { title: "Match day" };
 
@@ -58,13 +64,50 @@ export default async function TournamentConsolePage({
         }
       />
       <TournamentTabs id={tournament.id} active="console" />
-      <Flash notice={firstParam(sp.notice)} />
+      <Flash notice={firstParam(sp.notice)} error={firstParam(sp.error)} />
 
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
         <StatCard label="Live on court" value={liveCount} hint={`${open.length} of ${activeCourts.length} active court${activeCourts.length === 1 ? "" : "s"} open`} icon={<Play size={16} />} tone="lime" />
         <StatCard label="Ready in queue" value={ready.length} hint="Both teams set, no player on court" icon={<ListOrdered size={16} />} />
         <StatCard label="Waiting on players" value={waiting.length} hint="A player is still in a live match" icon={<Clock size={16} />} />
         <StatCard label="Completed" value={done} hint={waitingTeams > 0 ? `${waitingTeams} slot${waitingTeams === 1 ? "" : "s"} still waiting for teams` : "All teams are set"} icon={<Trophy size={16} />} />
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 18, display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <div>
+          <div className="row-wrap" style={{ gap: 8, alignItems: "center" }}>
+            <strong>Auto-assign</strong>
+            {tournament.autoAssign ? <Badge tone="lime">On</Badge> : <Badge tone="neutral">Paused</Badge>}
+          </div>
+          <p className="small muted mt-1" style={{ marginBottom: 0, maxWidth: 640 }}>
+            {tournament.autoAssign
+              ? "Ready matches go to open courts by themselves when a court frees after a final score. They go out in the queue order below. After you return a match to the queue, its court stays open until the next score or Run auto-assign now."
+              : "Off. Send matches to courts by hand from the queue below. Turn it on to fill open courts in the queue order."}
+          </p>
+        </div>
+        <div className="row-wrap" style={{ gap: 8, alignItems: "flex-start" }}>
+          <ActionForm
+            action={setAutoAssignAction}
+            submitLabel={tournament.autoAssign ? "Pause auto-assign" : "Turn on auto-assign"}
+            pendingText={tournament.autoAssign ? "Pausing…" : "Starting…"}
+            submitClassName={tournament.autoAssign ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm"}
+            actionsClassName=""
+          >
+            <input type="hidden" name="tournamentId" value={tournament.id} />
+            <input type="hidden" name="enabled" value={tournament.autoAssign ? "0" : "1"} />
+          </ActionForm>
+          {tournament.autoAssign ? (
+            <ActionForm
+              action={runAutoAssignAction}
+              submitLabel="Run auto-assign now"
+              pendingText="Assigning…"
+              submitClassName="btn btn-outline btn-sm"
+              actionsClassName=""
+            >
+              <input type="hidden" name="tournamentId" value={tournament.id} />
+            </ActionForm>
+          ) : null}
+        </div>
       </div>
 
       {courts.length === 0 ? (
@@ -165,7 +208,8 @@ export default async function TournamentConsolePage({
             <h2 style={{ fontSize: 24, marginTop: 3 }}>Match queue</h2>
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            {queue.length} match{queue.length === 1 ? "" : "es"} ready or waiting · {open.length} open court{open.length === 1 ? "" : "s"}
+            {queue.length} match{queue.length === 1 ? "" : "es"} ready or waiting · {open.length} open court{open.length === 1 ? "" : "s"} ·
+            use the arrows to change the order
           </p>
         </div>
 
@@ -187,7 +231,7 @@ export default async function TournamentConsolePage({
               </InfoNote>
             ) : null}
             <div className="stack-sm" style={{ marginTop: open.length === 0 ? 12 : 0 }}>
-              {queue.map(({ match, waitingOn }) => {
+              {queue.map(({ match, waitingOn }, i) => {
                 const isWaiting = waitingOn.length > 0;
                 const roundText = matchStage(match);
                 return (
@@ -199,7 +243,36 @@ export default async function TournamentConsolePage({
                         <Badge tone="neutral">Match #{match.matchNumber}</Badge>
                         {match.scheduledAt ? <span className="tiny muted">{fmtDateTime(match.scheduledAt)}</span> : null}
                       </div>
-                      {isWaiting ? <Badge tone="amber">Waiting on players</Badge> : <Badge tone="green">Ready</Badge>}
+                      <div className="row-wrap" style={{ gap: 6, alignItems: "center" }}>
+                        <form action={moveQueueMatchAction} className="row" style={{ gap: 2, margin: 0 }}>
+                          <input type="hidden" name="matchId" value={match.id} />
+                          <button
+                            type="submit"
+                            name="direction"
+                            value="up"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: "4px 6px" }}
+                            disabled={i === 0}
+                            title="Move up in the queue"
+                            aria-label={`Move ${matchLabel(match)} up in the queue`}
+                          >
+                            <ChevronUp size={15} />
+                          </button>
+                          <button
+                            type="submit"
+                            name="direction"
+                            value="down"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: "4px 6px" }}
+                            disabled={i === queue.length - 1}
+                            title="Move down in the queue"
+                            aria-label={`Move ${matchLabel(match)} down in the queue`}
+                          >
+                            <ChevronDown size={15} />
+                          </button>
+                        </form>
+                        {isWaiting ? <Badge tone="amber">Waiting on players</Badge> : <Badge tone="green">Ready</Badge>}
+                      </div>
                     </div>
                     <div className="mt-2">
                       <strong style={{ fontSize: 16 }}>{match.teamA?.name ?? "TBD"}</strong>{" "}
@@ -250,8 +323,8 @@ export default async function TournamentConsolePage({
 
       <p className="tiny muted mt-3">
         <RotateCcw size={12} style={{ verticalAlign: "-1px", marginRight: 4 }} />
-        Live matches on a court without a number can be assigned on the match page. Auto-assign, the TV display, audio court calls
-        and the referee kiosk come in later phases.
+        Live matches on a court without a number can be assigned on the match page. The TV display, audio court calls and the
+        referee kiosk come in later phases.
         <Link href={`/manage/tournaments/${tournament.id}/prep`} className="link" style={{ marginLeft: 6 }}>
           Plan the day in the Prep Wizard <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />
         </Link>

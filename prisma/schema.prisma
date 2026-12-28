@@ -212,6 +212,8 @@ model Tournament {
   endDate            DateTime
   /// Prep Wizard: wall-clock start of a tournament day ("HH:MM"). Null means 08:00.
   dayStart           String?
+  /// Match-day console: send ready queue matches to open courts automatically.
+  autoAssign         Boolean   @default(false)
   regOpensAt         DateTime?
   regClosesAt        DateTime?
   status             String    @default("DRAFT") // DRAFT | PUBLISHED | REGISTRATION_CLOSED | IN_PROGRESS | COMPLETED | CANCELLED
@@ -633,6 +635,8 @@ model Match {
   scheduledAt      DateTime?
   /// Match-day console: when the match went live, for the court timer.
   startedAt        DateTime?
+  /// Match-day console: organiser queue position (1 is next). Null uses the default order.
+  queueOrder       Int?
   status           String    @default("SCHEDULED") // SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
   teamAId          String?
   teamBId          String?

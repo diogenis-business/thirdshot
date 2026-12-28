@@ -51,18 +51,45 @@ written to matches; the Prep Wizard stays a plan.
 - Tests: queue order, waiting-on-players, open courts, every assignment guard, elapsed
   time format and maths.
 
-## 3. Later phases (not built)
+## 3. Phase 2 — auto-assign and queue order (done 28 December 2026)
 
-- Phase 2 — automatic court assign for open courts, with a pause switch, plus a queue
-  order the director can drag or move.
+- Migration `20261228040000_console_auto_assign`: `Tournament.autoAssign` (default false)
+  and `Match.queueOrder` (nullable).
+- Auto-assign switch on the console card: **Off/Paused** or **On**. Turning it on fills the
+  open courts at once; **Pause auto-assign** turns it off. While it is on, **Run
+  auto-assign now** fills open courts again, and saving a final score (`completeMatch`)
+  fills the court that just freed.
+- Plan (pure `autoAssignPlan`): open active courts in court name order; for each court take
+  the first queue match whose two teams are set and whose players are all free. A player
+  picked for one court is busy for the rest of the run. It stops at the first court with
+  no fit. Each auto-sent match gets the same court call (in-app notice plus email when
+  Resend is set up). The banner lists the matches and courts, then the player and email
+  counts.
+- Returning a match to the queue does not start auto-assign; its court stays open until
+  the next final score or **Run auto-assign now**. This gives the organiser time to change
+  the queue before the match goes out again.
+- Queue order: up/down arrow buttons on each queue row (`moveQueueMatchAction`). A move
+  saves `queueOrder` 1..n for the whole queue. Sorted queue order comes first, then the
+  default sort (ready first, time, division, round, number). Manual sends show the queue
+  in this order; auto-assign uses it too.
+- Server helpers in `src/lib/court-calls.ts` (`notifyCourtCall`, `autoAssignTournament`),
+  shared by the console actions, the auto-assign run and match completion.
+
+## 4. Later phases (not built)
+
 - Phase 3 — TV display, audio court calls, referee kiosk, player calls by email/SMS
   (backlog item 2).
 - Phase 4 — same console for leagues and club events; club-wide court board across events
   on the same day.
 
-## 4. Open choices
+## 5. Open choices
 
 - The queue treats "player is still playing" across the whole tournament. Other events at
   the same club on the same day are not checked yet.
 - Live matches without a court number (started from the match page) show on no court card;
   the match page can give them a court.
+- Auto-assign runs when the switch goes on, when a final score is saved, and on "Run
+  auto-assign now". It does not run on a timer or when a page loads. If a court frees
+  another way (a match is returned to the queue, or a match is deleted), press "Run
+  auto-assign now".
+- Queue order is moved with up/down arrows, not drag and drop.
