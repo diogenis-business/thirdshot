@@ -36,6 +36,14 @@ written to matches; the Prep Wizard stays a plan.
   short notice in the page link (`?notice=`), shown as a banner under the tabs. The notice
   stays on the page after the card moves and after a refresh, so the organiser sees the
   message and the new place of the match together.
+- Court call notices: when a match is sent to a court, every roster player on both teams
+  gets an in-app `MATCH` notice (title "You're on <Court> now", body with the event,
+  division, pool/round, match number, both teams and the court, link `/my-matches`) and an
+  email copy through Resend when it is set up. Players with no valid email address still
+  get the in-app notice and are counted as skipped. The banner adds the player count and
+  the email sent, failed and skipped counts (or says email is not set up). A notice
+  failure never hides that the match is on court. When the console sends a notice, the
+  console says it is live; returning a match to the queue sends no notice.
 - Guards (pure `assignProblem`): court must be active and belong to the club; no live match
   on that court; no player still in a live match; both teams set; match still scheduled.
 - Court timer safety: `startMatch` (match page Start button) sets `startedAt` when empty;

@@ -240,8 +240,9 @@ export default async function TournamentConsolePage({
               })}
             </div>
             <p className="small muted mt-3">
-              Sending a match to a court marks it live and starts the court timer. Players on both teams see the match as live in
-              My matches. A player can only be on one court at a time.
+              Sending a match to a court marks it live, starts the court timer and sends every player on both teams a court call:
+              an in-app notice, and an email copy when email is set up. The match shows as live in My matches. A player can only be
+              on one court at a time.
             </p>
           </>
         )}
@@ -249,8 +250,8 @@ export default async function TournamentConsolePage({
 
       <p className="tiny muted mt-3">
         <RotateCcw size={12} style={{ verticalAlign: "-1px", marginRight: 4 }} />
-        Live matches on a court without a number can be assigned on the match page. Auto-assign, the TV display and court calls
-        come in later phases.
+        Live matches on a court without a number can be assigned on the match page. Auto-assign, the TV display, audio court calls
+        and the referee kiosk come in later phases.
         <Link href={`/manage/tournaments/${tournament.id}/prep`} className="link" style={{ marginLeft: 6 }}>
           Plan the day in the Prep Wizard <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />
         </Link>

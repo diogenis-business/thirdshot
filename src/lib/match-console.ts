@@ -1,5 +1,8 @@
-// Match-day console pure rules: the match queue across pools, open courts, the court timer
-// and the checks before a match goes on court. No database imports here, so tests stay fast.
+// Match-day console pure rules: the match queue across pools, open courts, the court timer,
+// court-call notices and the checks before a match goes on court. No database imports
+// here, so tests stay fast.
+
+import { validEmail } from "./prep-sim";
 
 export type ConsolePlayer = { id: string; name: string };
 
@@ -137,4 +140,56 @@ export function elapsedMinutes(startedAt: Date | null, now: Date): number | null
   if (!startedAt) return null;
   const ms = now.getTime() - startedAt.getTime();
   return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60000)) : null;
+}
+
+/* ------------------------------- Court calls -------------------------------- */
+
+export type CourtCallNotice = { userId: string; type: string; title: string; body: string; link: string };
+
+export type CourtCallEmail = { userId: string; to: string; subject: string; text: string };
+
+/**
+ * Court call when a match goes on court: one in-app notice and one email copy for every
+ * roster player on both teams. A player without a valid email address still gets the
+ * in-app notice and is counted as skipped.
+ */
+export function courtCallMessages(input: {
+  match: ConsoleMatch;
+  courtName: string;
+  eventName: string;
+  /** Public app URL without a trailing slash, for the link in the email. */
+  appUrl: string;
+  /** Email address by user id. Missing, blank or bad text counts as no email. */
+  emails: Record<string, string | null | undefined>;
+}): { notices: CourtCallNotice[]; emails: CourtCallEmail[]; skipped: number } {
+  const { match, courtName, eventName } = input;
+  const base = input.appUrl.trim().replace(/\/+$/, "");
+  const title = `You're on ${courtName} now`;
+  const teams = matchLabel(match);
+  const where = [match.poolName, match.roundName].filter(Boolean).join(" · ") || `Round ${match.round}`;
+  const body = `${eventName} · ${match.divisionName} · ${where} · Match #${match.matchNumber}: ${teams}. Head to ${courtName} for your match.`;
+  const link = "/my-matches";
+  const notices: CourtCallNotice[] = [];
+  const emails: CourtCallEmail[] = [];
+  let skipped = 0;
+  const seen = new Set<string>();
+  for (const team of [match.teamA, match.teamB]) {
+    for (const p of team?.players ?? []) {
+      if (!p.id || seen.has(p.id)) continue;
+      seen.add(p.id);
+      notices.push({ userId: p.id, type: "MATCH", title, body, link });
+      const to = validEmail(input.emails[p.id]);
+      if (!to) {
+        skipped++;
+        continue;
+      }
+      emails.push({
+        userId: p.id,
+        to,
+        subject: `${eventName}: go to ${courtName} now`,
+        text: `${title}\n\n${body}\n\nSee your matches: ${base}${link}`,
+      });
+    }
+  }
+  return { notices, emails, skipped };
 }

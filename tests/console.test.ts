@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assignProblem,
   busyPlayers,
+  courtCallMessages,
   elapsedMinutes,
   fmtElapsed,
   liveMatchOnCourt,
@@ -155,6 +156,78 @@ describe("courts and assignment checks", () => {
     expect(assignProblem({ match: match({ id: "e" }), court: courts[2]!, courtBusy: null, busy })).toBe(
       "Court 3 is not active. Choose an active court.",
     );
+  });
+});
+
+describe("court call notices", () => {
+  const live = match({
+    id: "m1",
+    matchNumber: 4,
+    poolName: "Pool A",
+    roundName: "Round 2",
+    teamA: team("a1", "Ashford / Bennett", [{ id: "u1", name: "Ann Lee" }, { id: "u2", name: "Bo Kim" }]),
+    teamB: team("b1", "Carter / Diaz", [{ id: "u3", name: "Cy Park" }, { id: "u4", name: "Dee Diaz" }]),
+  });
+
+  it("writes one in-app notice and one email per player on both teams", () => {
+    const { notices, emails, skipped } = courtCallMessages({
+      match: live,
+      courtName: "Court 1",
+      eventName: "Brooklyn Winter Open",
+      appUrl: "https://thirdshot.app/",
+      emails: { u1: " ann@example.com ", u2: "bo@example.com", u3: "", u4: "not-an-email" },
+    });
+    expect(skipped).toBe(2);
+    expect(notices.map((n) => [n.userId, n.type, n.title, n.link])).toEqual([
+      ["u1", "MATCH", "You're on Court 1 now", "/my-matches"],
+      ["u2", "MATCH", "You're on Court 1 now", "/my-matches"],
+      ["u3", "MATCH", "You're on Court 1 now", "/my-matches"],
+      ["u4", "MATCH", "You're on Court 1 now", "/my-matches"],
+    ]);
+    expect(notices[0]!.body).toBe(
+      "Brooklyn Winter Open · Men's Doubles · Pool A · Round 2 · Match #4: Ashford / Bennett vs Carter / Diaz. Head to Court 1 for your match.",
+    );
+    expect(emails.map((e) => [e.userId, e.to, e.subject])).toEqual([
+      ["u1", "ann@example.com", "Brooklyn Winter Open: go to Court 1 now"],
+      ["u2", "bo@example.com", "Brooklyn Winter Open: go to Court 1 now"],
+    ]);
+    expect(emails[0]!.text).toBe(
+      "You're on Court 1 now\n\nBrooklyn Winter Open · Men's Doubles · Pool A · Round 2 · Match #4: Ashford / Bennett vs Carter / Diaz. Head to Court 1 for your match.\n\nSee your matches: https://thirdshot.app/my-matches",
+    );
+  });
+
+  it("keeps the in-app notice for every player and counts all as skipped when nobody has an email address", () => {
+    const { notices, emails, skipped } = courtCallMessages({
+      match: live,
+      courtName: "Court 2",
+      eventName: "Brooklyn Winter Open",
+      appUrl: "https://thirdshot.app",
+      emails: {},
+    });
+    expect(notices).toHaveLength(4);
+    expect(emails).toEqual([]);
+    expect(skipped).toBe(4);
+  });
+
+  it("notices a player once and skips empty teams, and falls back to the round when no pool is set", () => {
+    const shared = match({
+      id: "m2",
+      poolName: null,
+      roundName: null,
+      teamA: team("a1", "Solo", [{ id: "u1", name: "Ann Lee" }, { id: "u1", name: "Ann Lee" }]),
+      teamB: null,
+    });
+    const { notices, skipped } = courtCallMessages({
+      match: shared,
+      courtName: "Court 3",
+      eventName: "Brooklyn Winter Open",
+      appUrl: "https://thirdshot.app",
+      emails: { u1: "ann@example.com" },
+    });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.body).toContain(" · Round 1 · ");
+    expect(notices[0]!.body).toContain("Solo vs TBD");
+    expect(skipped).toBe(0);
   });
 });
 

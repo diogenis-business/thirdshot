@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -11,7 +12,8 @@ import {
   toConsoleMatch,
   type ConsoleMatchRow,
 } from "@/lib/match-console-data";
-import { assignProblem, busyPlayers, liveMatchOnCourt, matchLabel, type ConsoleMatch } from "@/lib/match-console";
+import { assignProblem, busyPlayers, courtCallMessages, liveMatchOnCourt, matchLabel, type ConsoleMatch } from "@/lib/match-console";
+import { deliverEmails, emailAppUrl, isEmailConfigured } from "@/lib/email";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -41,7 +43,11 @@ export async function assignMatchToCourtAction(_prev: ActionState, formData: For
   try {
     const row = await prisma.match.findUnique({
       where: { id: matchId },
-      include: { ...consoleMatchInclude, tournament: { select: { id: true, clubId: true, status: true } } },
+      include: {
+        ...consoleMatchInclude,
+        division: { select: { name: true, sortOrder: true } },
+        tournament: { select: { id: true, clubId: true, status: true, name: true } },
+      },
     });
     if (!row) return fail("Match not found.");
     if (!row.tournament) return fail("This match is not in a tournament.");
@@ -58,7 +64,7 @@ export async function assignMatchToCourtAction(_prev: ActionState, formData: For
       include: consoleMatchInclude,
     });
     const toConsole = (r: ConsoleMatchRow): ConsoleMatch => toConsoleMatch(r, undefined);
-    const match = toConsole(row);
+    const match = toConsoleMatch(row, row.division ? { name: row.division.name, sortOrder: row.division.sortOrder } : undefined);
     const live = liveRows.map(toConsole);
     const problem = assignProblem({
       match,
@@ -77,7 +83,42 @@ export async function assignMatchToCourtAction(_prev: ActionState, formData: For
       data: { status: "IN_PROGRESS" },
     });
     bust();
-    consoleNotice(row.tournament.id, `${matchLabel(match)} sent to ${court.name}. The court timer started.`);
+    let notice = `${matchLabel(match)} sent to ${court.name}. The court timer started.`;
+    try {
+      const playerIds = [...new Set([match.teamA, match.teamB].flatMap((t) => (t?.players ?? []).map((p) => p.id)))].filter(Boolean);
+      const emails = Object.fromEntries(
+        (
+          playerIds.length === 0
+            ? []
+            : await prisma.user.findMany({ where: { id: { in: playerIds } }, select: { id: true, email: true } })
+        ).map((u) => [u.id, u.email]),
+      );
+      const h = await headers();
+      const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+      const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+      const { notices, emails: emailMessages, skipped } = courtCallMessages({
+        match,
+        courtName: court.name,
+        eventName: row.tournament.name,
+        appUrl: emailAppUrl(host ? `${proto}://${host}` : ""),
+        emails,
+      });
+      if (notices.length > 0) await prisma.notification.createMany({ data: notices });
+      const configured = isEmailConfigured();
+      const counts = configured ? await deliverEmails(emailMessages) : { sent: 0, failed: 0 };
+      notice += ` ${notices.length} player${notices.length === 1 ? "" : "s"} notified.`;
+      if (!configured) {
+        notice += " Email not sent: RESEND_API_KEY is not set.";
+        if (skipped > 0) notice += ` ${skipped} skipped (no email address).`;
+      } else {
+        notice += ` Email: ${counts.sent} sent, ${counts.failed} failed, ${skipped} skipped (no email address).`;
+      }
+    } catch (noticeError) {
+      // The match is on court already; a notice problem must not hide that.
+      console.error("assignMatchToCourtAction notices", noticeError);
+      notice += " Player notices could not be sent.";
+    }
+    consoleNotice(row.tournament.id, notice);
   } catch (error) {
     if (isRedirectError(error)) throw error;
     if (error instanceof AppError) return fail(error.message);
