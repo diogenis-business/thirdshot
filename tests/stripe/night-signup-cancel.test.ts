@@ -31,6 +31,7 @@ vi.mock("@/lib/rbac", () => {
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { cancelLeagueNightSignupAction, refundCancelledLeagueNightSignupAction } from "@/app/actions/manage-registrations";
+import { cancelPendingPaymentAndRelease, releaseAbandonedStripeCheckout } from "@/lib/registration-admin";
 import { AppError, assertCanManageLeague } from "@/lib/rbac";
 import { emptyActionState } from "@/lib/action-state";
 import { fakeStripe } from "../helpers/fakeStripe";
@@ -60,6 +61,7 @@ type PaymentSpec = {
   refundPercent?: number | null;
   refundedCents?: number;
   refundAttempt?: number;
+  providerSessionId?: string | null;
 };
 
 /** One payment row linked to the night sign-up. Card payments get a Stripe charge at the fake. */
@@ -80,6 +82,7 @@ function makePayment(spec: PaymentSpec): Row {
     provider,
     method: spec.method ?? (provider === "STRIPE" && paid ? "CARD" : provider === "DEMO" && paid ? "DEMO" : null),
     providerPaymentId: provider === "STRIPE" ? `pi_${spec.id}` : null,
+    providerSessionId: spec.providerSessionId ?? null,
     refundedCents: spec.refundedCents ?? (status === "REFUNDED" ? amountCents : 0),
     refundPercent: spec.refundPercent ?? null,
     refundAttempt: spec.refundAttempt ?? 0,
@@ -538,5 +541,51 @@ describe("night sign-ups: payment history", () => {
     expect(paymentAfter("pay_new").status).toBe("CANCELLED");
     expect(paymentAfter("pay_old").status).toBe("REFUNDED");
     expect(paymentAfter("pay_old").refundedCents).toBe(4000);
+  });
+});
+
+describe("night sign-ups: cancelling an old payment", () => {
+  // A player who signed up again has an old payment (from a past attempt) and a newer paid one.
+  function seedSignupWithOldPayment(oldSpec: Partial<PaymentSpec> = {}) {
+    return seedSignup({
+      payments: [
+        { id: "pay_new", status: "PAID", createdAt: new Date("2026-12-27T10:00:00Z") },
+        { createdAt: new Date("2026-12-10T10:00:00Z"), ...oldSpec, id: "pay_old" },
+      ],
+    });
+  }
+
+  it("cancels the old payment but not a sign-up whose newest payment is a different, paid one", async () => {
+    seedSignupWithOldPayment({ status: "PENDING" });
+
+    const outcome = await cancelPendingPaymentAndRelease(paymentAfter("pay_old"));
+
+    expect(outcome).toEqual({ cancelled: true, released: false, promoted: false });
+    expect(paymentAfter("pay_old").status).toBe("CANCELLED");
+    expect(paymentAfter("pay_new").status).toBe("PAID");
+    expect(signupAfter().status).toBe("CONFIRMED");
+    expect(fakeStripe.calls).toHaveLength(0);
+  });
+
+  it("does not cancel the sign-up when the old payment's Stripe checkout expires", async () => {
+    seedSignupWithOldPayment({ status: "PENDING", provider: "STRIPE", providerSessionId: "cs_old" });
+
+    const released = await releaseAbandonedStripeCheckout({ id: "cs_old", metadata: { paymentId: "pay_old" } });
+
+    expect(released).toBe(true);
+    expect(paymentAfter("pay_old").status).toBe("CANCELLED");
+    expect(paymentAfter("pay_new").status).toBe("PAID");
+    expect(signupAfter().status).toBe("CONFIRMED");
+  });
+
+  it("cancels a pending sign-up when the cancelled payment is its newest payment", async () => {
+    seedSignup({ status: "PENDING_PAYMENT", payments: [{ id: "pay_1", status: "PENDING" }] });
+
+    const outcome = await cancelPendingPaymentAndRelease(paymentAfter("pay_1"));
+
+    expect(outcome).toEqual({ cancelled: true, released: false, promoted: false });
+    expect(paymentAfter("pay_1").status).toBe("CANCELLED");
+    expect(signupAfter().status).toBe("CANCELLED");
+    expect(fakeStripe.calls).toHaveLength(0);
   });
 });
