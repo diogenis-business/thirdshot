@@ -132,7 +132,7 @@ export default async function TournamentConsolePage({
                 : "Off. Turn it on to get an address for the TV browser. The address is the only key, so the TV does not need a sign-in."}
             </p>
           </div>
-          <div className="row-wrap" style={{ gap: 8, alignItems: "flex-start" }}>
+          <div className="row-wrap action-row" style={{ gap: 8 }}>
             <Link href={`/manage/tournaments/${tournament.id}/console/tv`} className="btn btn-outline btn-sm">
               <Tv size={14} /> Open TV mode
             </Link>
