@@ -19,6 +19,7 @@
     "db:seed-demo": "tsx scripts/seed-demo-tournaments.ts --demo",
     "admin:create": "tsx scripts/create-admin.ts",
     "db:geocode-clubs": "tsx scripts/geocode-clubs.ts",
+    "deploy:health": "tsx scripts/deploy-health.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },
