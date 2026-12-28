@@ -1,6 +1,6 @@
 # ThirdShot — Prep Wizard Plan (Tournaments)
 
-Status: draft for review. Planning only — nothing in this document is built yet.
+Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phases 2 and 3 are not built yet.
 Written: 28 December 2026.
 
 Reference: one screenshot of CourtCut's Prep Wizard, step 8 (Timeline). The inside

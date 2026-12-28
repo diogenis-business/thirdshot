@@ -75,6 +75,9 @@ export default async function TournamentSchedulePage({
             <Link href={`/manage/tournaments/${tournament.id}`} className="btn btn-outline btn-sm">
               <ArrowLeft size={14} /> Overview
             </Link>
+            <Link href={`/manage/tournaments/${tournament.id}/prep`} className="btn btn-outline btn-sm">
+              Prep Wizard
+            </Link>
             <Link href={`/manage/tournaments/${tournament.id}/brackets`} className="btn btn-primary btn-sm">
               <GitBranch size={14} /> Draws &amp; brackets
             </Link>

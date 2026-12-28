@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/rbac";
+import { ageOn } from "./age";
+
+export { ageOn };
 
 export type WaiverEventType = "TOURNAMENT" | "LEAGUE" | "CLUB_EVENT";
 
@@ -12,15 +15,6 @@ export type WaiverInfo = {
 
 export function isWaiverEventType(value: unknown): value is WaiverEventType {
   return value === "TOURNAMENT" || value === "LEAGUE" || value === "CLUB_EVENT";
-}
-
-/** Age in whole years on the given day, or null when no birth date is stored. */
-export function ageOn(birthDate: Date | null | undefined, on: Date = new Date()): number | null {
-  if (!birthDate) return null;
-  let age = on.getFullYear() - birthDate.getFullYear();
-  const month = on.getMonth() - birthDate.getMonth();
-  if (month < 0 || (month === 0 && on.getDate() < birthDate.getDate())) age -= 1;
-  return age;
 }
 
 export async function isMinorUser(userId: string, on: Date = new Date()): Promise<boolean> {

@@ -236,7 +236,11 @@ export default async function TournamentOverviewPage({
 
           <div className="side-box">
             <span className="eyebrow">Run the event</span>
-            <div className="stack-sm mt-2">
+            <Link href={`/manage/tournaments/${tournament.id}/prep`} className="btn btn-primary btn-block btn-sm" style={{ marginTop: 10 }}>
+              Open Prep Wizard <ArrowRight size={14} />
+            </Link>
+            <p className="small muted" style={{ margin: "8px 0 12px" }}>Check teams, balances, ratings, ages and field size.</p>
+            <div className="stack-sm">
               <Link href={`/manage/tournaments/${tournament.id}/registrations`} className="side-step">1. Registrations &amp; payments <ArrowRight size={13} /></Link>
               <Link href={`/manage/tournaments/${tournament.id}/teams`} className="side-step">2. Teams, seeds &amp; partners <ArrowRight size={13} /></Link>
               <Link href={`/manage/tournaments/${tournament.id}/brackets`} className="side-step">3. Generate the draw <ArrowRight size={13} /></Link>
