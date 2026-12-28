@@ -71,7 +71,7 @@ async function github<T>(path: string): Promise<T> {
 type CommitStatus = { context: string; state: string; created_at: string; target_url?: string | null };
 type CommitRef = { sha: string; commit: { message: string; committer: { date: string } } };
 
-async function checkDeploys(problems: string[], wanted: Set<string>) {
+async function checkDeploys(problems: string[], wanted: Set<string>, building: string[]) {
   console.log("Vercel deploys (latest commit on main)");
   let mainSha = "";
   let mainMessage = "";
@@ -110,9 +110,7 @@ async function checkDeploys(problems: string[], wanted: Set<string>) {
       if (status.state === "failure" || status.state === "error") {
         problems.push(`${label.trim()}: latest deploy ${status.state} (${mainSha.slice(0, 7)})`);
       }
-    }
-    if (rollup.statuses.every((s) => s.state === "pending")) {
-      console.log("  Note: a deploy is still building. Run this again in a minute.");
+      if (status.state === "pending") building.push(label.trim());
     }
   }
 
@@ -221,21 +219,25 @@ async function main() {
   if (process.argv.includes("--prod")) wanted.delete(DEMO_CONTEXT);
   if (process.argv.includes("--demo")) wanted.delete(PROD_CONTEXT);
   const problems: string[] = [];
+  const building: string[] = [];
 
   console.log(`ThirdShot deploy health — ${fmtTime(new Date())}`);
   console.log("");
 
-  await checkDeploys(problems, wanted);
+  await checkDeploys(problems, wanted, building);
 
   if (wanted.has(PROD_CONTEXT)) await checkDatabase("prod", process.env.DATABASE_URL, problems);
   if (wanted.has(DEMO_CONTEXT)) await checkDatabase("demo", process.env.DEMO_DATABASE_URL, problems);
 
   console.log("");
-  if (problems.length === 0) {
+  if (problems.length === 0 && building.length > 0) {
+    console.log(`Result: STILL BUILDING — ${building.join(", ")} not done yet. Run this again in a minute.`);
+  } else if (problems.length === 0) {
     console.log("Result: OK");
   } else {
     console.log(`Result: ATTENTION NEEDED (${problems.length})`);
     for (const problem of problems) console.log(`  - ${problem}`);
+    if (building.length > 0) console.log(`  Still building: ${building.join(", ")}`);
     process.exitCode = 1;
   }
 }
