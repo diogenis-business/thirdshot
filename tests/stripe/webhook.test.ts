@@ -12,7 +12,7 @@ vi.mock("@/lib/db", async () => {
 
 import { POST } from "@/app/api/webhooks/stripe/route";
 import { fakeStripe } from "../helpers/fakeStripe";
-import { resetDb, tableRow, tableRows } from "../helpers/fakeDb";
+import { resetDb, seedRow, tableRow, tableRows } from "../helpers/fakeDb";
 import { seedPaidCardPayment, seedPayment, seedTournamentEntry, seedUser } from "../helpers/fixtures";
 
 let eventSeq = 0;
@@ -197,6 +197,88 @@ describe("Stripe webhook: abandoned checkouts", () => {
     const res = await postEvent(stripeEvent("checkout.session.expired", { id: "cs_test_9", metadata: { paymentId: "pay_missing" } }));
     expect(res.status).toBe(200);
     expect(tableRows("payment")).toHaveLength(0);
+  });
+});
+
+describe("Stripe webhook: night sign-up checkouts", () => {
+  /**
+   * A night sign-up with its linked Stripe payments, given newest first as Prisma's include returns
+   * them (orderBy createdAt desc, take 1): the first payment is the current one.
+   */
+  function seedNightSignup(status: string, payments: Array<{ id: string; status: string; sessionId?: string }>) {
+    const league = { id: "lge_1", name: "Summit Wednesday Night League", slug: "summit-wednesday-league" };
+    const division = { id: "ldiv_1", name: "Open Doubles", leagueId: league.id };
+    const rows = payments.map((p, i) =>
+      seedPayment({
+        id: p.id,
+        purpose: "LEAGUE_NIGHT_SIGNUP",
+        leagueNightSignupId: "ns_1",
+        description: `${league.name} · ${division.name}`,
+        amountCents: 4000,
+        subtotalCents: 4000,
+        status: p.status,
+        provider: "STRIPE",
+        method: p.status === "PAID" ? "CARD" : null,
+        providerPaymentId: p.status === "PAID" ? `pi_${p.id}` : null,
+        providerSessionId: p.sessionId ?? null,
+        paidAt: p.status === "PAID" ? new Date("2026-12-20T15:00:00Z") : null,
+        // Newest first, so the first one in the list has the latest time.
+        createdAt: new Date(Date.UTC(2026, 11, 27 - i * 10, 10, 0, 0)),
+      }),
+    );
+    seedRow("leagueNightSignup", {
+      id: "ns_1",
+      userId: "user_1",
+      leagueId: league.id,
+      divisionId: division.id,
+      status,
+      league,
+      division,
+      user: { id: "user_1", firstName: "Alex", lastName: "Rivera", email: "payer@example.com" },
+      picks: [],
+      payments: rows,
+    });
+  }
+
+  it("releases an old payment when its checkout expires without cancelling the paid sign-up", async () => {
+    // The player signed up again after an earlier checkout: the old session expires later.
+    seedNightSignup("CONFIRMED", [
+      { id: "pay_new", status: "PAID" },
+      { id: "pay_old", status: "PENDING", sessionId: "cs_old" },
+    ]);
+
+    const res = await postEvent(
+      stripeEvent("checkout.session.expired", {
+        id: "cs_old",
+        status: "expired",
+        payment_status: "unpaid",
+        metadata: { paymentId: "pay_old" },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(tableRow("payment", "pay_old")!.status).toBe("CANCELLED");
+    expect(tableRow("payment", "pay_new")!.status).toBe("PAID");
+    expect(tableRow("payment", "pay_new")!.paidAt).toBeInstanceOf(Date);
+    expect(tableRow("leagueNightSignup", "ns_1")!.status).toBe("CONFIRMED");
+    expect(tableRows("notification")).toHaveLength(0);
+  });
+
+  it("cancels a pending night sign-up when its current checkout session expires", async () => {
+    seedNightSignup("PENDING_PAYMENT", [{ id: "pay_1", status: "PENDING", sessionId: "cs_test_1" }]);
+
+    const res = await postEvent(
+      stripeEvent("checkout.session.expired", {
+        id: "cs_test_1",
+        status: "expired",
+        payment_status: "unpaid",
+        metadata: { paymentId: "pay_1" },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(tableRow("payment", "pay_1")!.status).toBe("CANCELLED");
+    expect(tableRow("leagueNightSignup", "ns_1")!.status).toBe("CANCELLED");
   });
 });
 
