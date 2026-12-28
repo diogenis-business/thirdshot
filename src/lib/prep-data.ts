@@ -3,7 +3,20 @@ import { fullName } from "./format";
 import { teamDisplayName } from "./team-utils";
 import { rosterPlayers } from "./roster";
 import { teamInPrep, type PrepDivision, type PrepRegistration } from "./prep";
-import { resolveMatchMinutes, type PrepPlayerMatch } from "./prep-sim";
+import {
+  parseSimQuery,
+  prepDays,
+  resolveDayStart,
+  resolveDivisionStart,
+  resolveMatchMinutes,
+  simQueryString,
+  simulatePrepDay,
+  type PrepNoticeDivision,
+  type PrepPlayerMatch,
+  type PrepSimCourt,
+  type PrepSimDivisionInput,
+  type PrepSimResult,
+} from "./prep-sim";
 
 export type TournamentPrepData = {
   tournament: {
@@ -177,6 +190,81 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
       list: courtRows.filter((c) => c.status === "ACTIVE").map((c) => ({ id: c.id, name: c.name })),
     },
   };
+}
+
+/**
+ * Everything the simulator steps need for one day: the tournament data, the day and courts
+ * chosen in the URL, the simulated team counts, the slot plan and the query text that
+ * carries those choices. Shared by the wizard, the full-page timeline and the PDF export.
+ */
+export type PrepDaySetup = {
+  data: TournamentPrepData;
+  day: string;
+  days: string[];
+  dayStart: number;
+  courtIds: string[];
+  teamCounts: Record<string, number>;
+  inputs: PrepSimDivisionInput[];
+  sim: PrepSimResult;
+  query: string;
+};
+
+export async function loadPrepDaySetup(
+  tournamentId: string,
+  sp: Record<string, string | string[] | undefined>,
+): Promise<PrepDaySetup | null> {
+  const data = await loadTournamentPrep(tournamentId);
+  if (!data) return null;
+  const dayStart = resolveDayStart(data.tournament.dayStart);
+  const days = prepDays(data.tournament.startDate, data.tournament.endDate);
+  const q = parseSimQuery(sp, {
+    days,
+    courts: data.courts.list,
+    divisions: data.divisions.map((d) => ({ id: d.id, activeTeams: d.teams.length })),
+  });
+  const courts: PrepSimCourt[] = data.courts.list.filter((c) => q.courtIds.includes(c.id));
+  const inputs: PrepSimDivisionInput[] = data.divisions.map((d) => {
+    const teamCount = q.teamCounts[d.id] ?? d.teams.length;
+    const teams = Array.from({ length: teamCount }, (_, i) => {
+      const actual = d.teams[i];
+      return {
+        name: actual?.name ?? `Team ${i + 1}`,
+        players: actual
+          ? rosterPlayers(actual.members).map((m) => ({ userId: m.player.userId, name: m.player.name }))
+          : [],
+      };
+    });
+    return {
+      id: d.id,
+      name: d.name,
+      format: d.format,
+      teamCount,
+      startMinute: resolveDivisionStart(d.startTime, dayStart),
+      matchMinutes: resolveMatchMinutes(d.matchMinutes, d.bestOf),
+      teams,
+    };
+  });
+  const sim = simulatePrepDay({ dayStart, courts, divisions: inputs });
+  const query = simQueryString(q, data.divisions.map((d) => d.id));
+  return { data, day: q.day, days, dayStart, courtIds: q.courtIds, teamCounts: q.teamCounts, inputs, sim, query };
+}
+
+/**
+ * Players to notify per simulated division: roster players of the teams in the event, plus the
+ * confirmed and pending-payment entry holders (a captain who is not on the roster).
+ */
+export function notifyDivisions(data: TournamentPrepData, sim: PrepSimResult): PrepNoticeDivision[] {
+  return sim.divisions.map((d) => {
+    const division = data.divisions.find((x) => x.id === d.divisionId);
+    const ids = new Set<string>();
+    for (const team of division?.teams ?? []) {
+      for (const m of rosterPlayers(team.members)) ids.add(m.player.userId);
+    }
+    for (const r of data.registrations) {
+      if (r.divisionId === d.divisionId && (r.status === "CONFIRMED" || r.status === "PENDING_PAYMENT")) ids.add(r.userId);
+    }
+    return { id: d.divisionId, name: d.divisionName, startMinute: d.startMinute, matches: d.matches, playerIds: [...ids] };
+  });
 }
 
 /**

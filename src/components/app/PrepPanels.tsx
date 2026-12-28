@@ -78,7 +78,7 @@ export function WelcomePanel({
     <>
       <PanelHead
         title="Welcome"
-        intro="This wizard checks the tournament before the day starts. Steps 1–11 work now. Notifications come in a later phase."
+        intro="This wizard checks the tournament before the day starts. All 12 steps work now. Notify Participants sends in-app notices; email and SMS wait for the email/SMS backlog item."
       />
       <div className="rating-grid" style={{ marginBottom: 18 }}>
         <div className="rating-box">

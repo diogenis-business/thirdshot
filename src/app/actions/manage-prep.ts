@@ -6,7 +6,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { maxTeamsError } from "@/lib/prep";
-import { prepTimesError } from "@/lib/prep-sim";
+import { prepTimesError, startTimeNotices } from "@/lib/prep-sim";
+import { loadPrepDaySetup, notifyDivisions } from "@/lib/prep-data";
+import { fmtDate } from "@/lib/format";
 
 /** Save one division's max teams from the Prep Wizard, with the same rules as the division form. */
 export async function savePrepMaxTeamsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -82,5 +84,47 @@ export async function savePrepTimesAction(_prev: ActionState, formData: FormData
     if (error instanceof AppError) return fail(error.message);
     console.error("savePrepTimesAction", error);
     return fail("Could not save the times.");
+  }
+}
+
+/**
+ * Notify Participants: send each player an in-app notice with the planned start time of their
+ * division, from the slot plan for the day and courts in the form. Email and SMS are not sent.
+ */
+export async function notifyPrepStartTimesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const tournamentId = String(formData.get("tournamentId") || "");
+  try {
+    // Same query shape as the page link: repeated keys (courts) stay a list.
+    const sp: Record<string, string | string[]> = {};
+    for (const key of new Set(formData.keys())) {
+      const values = formData.getAll(key).map(String);
+      sp[key] = values.length > 1 ? values : (values[0] ?? "");
+    }
+    const setup = await loadPrepDaySetup(tournamentId, sp);
+    if (!setup) return fail("Tournament not found.");
+    await assertCanManageTournament(user, { clubId: setup.data.tournament.clubId });
+
+    const notices = startTimeNotices({
+      tournamentName: setup.data.tournament.name,
+      tournamentSlug: setup.data.tournament.slug,
+      day: setup.day,
+      dayLabel: fmtDate(`${setup.day}T00:00:00.000Z`, "long"),
+      divisions: notifyDivisions(setup.data, setup.sim),
+    });
+    if (notices.length === 0) {
+      return fail("No division has a planned start time and players to notify. Run the Simulator and tick at least one court.");
+    }
+    await prisma.notification.createMany({ data: notices });
+    revalidatePath("/", "layout");
+    const divisions = new Set(notices.map((n) => n.body)).size;
+    return ok(
+      `Sent ${notices.length} notice${notices.length === 1 ? "" : "s"} to players in ${divisions} division${divisions === 1 ? "" : "s"}.`,
+    );
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("notifyPrepStartTimesAction", error);
+    return fail("Could not send the notices.");
   }
 }

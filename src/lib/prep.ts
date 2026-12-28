@@ -30,8 +30,8 @@ export type PrepStep = {
   note?: string;
 };
 
-/** Steps with a phase up to this number are built: 1 = checks, 2 = simulator and times. */
-export const PREP_BUILT_PHASE: PrepPhase = 2;
+/** Steps with a phase up to this number are built: 1 = checks, 2 = simulator and times, 3 = notices and exports. */
+export const PREP_BUILT_PHASE: PrepPhase = 3;
 
 export function prepStepBuilt(step: PrepStep): boolean {
   return step.phase <= PREP_BUILT_PHASE;
@@ -49,13 +49,7 @@ export const PREP_STEPS: PrepStep[] = [
   { id: "conflicts", number: 9, label: "Player Conflicts", phase: 2 },
   { id: "start-times", number: 10, label: "Start Times", phase: 2 },
   { id: "max-teams", number: 11, label: "Max Teams", phase: 1 },
-  {
-    id: "notify",
-    number: 12,
-    label: "Notify Participants",
-    phase: 3,
-    note: "In-app notices come in Phase 3. Email and SMS wait for the email/SMS backlog item.",
-  },
+  { id: "notify", number: 12, label: "Notify Participants", phase: 3 },
 ];
 
 const READY_STEPS = PREP_STEPS.filter(prepStepBuilt);

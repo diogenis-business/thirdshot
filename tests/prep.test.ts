@@ -104,11 +104,12 @@ describe("prep steps", () => {
       "conflicts",
       "start-times",
       "max-teams",
+      "notify",
     ]);
-    expect(PREP_STEPS.filter((s) => !prepStepBuilt(s)).map((s) => s.id)).toEqual(["notify"]);
+    expect(PREP_STEPS.filter((s) => !prepStepBuilt(s))).toEqual([]);
   });
 
-  it("walks all built steps in order and skips the locked ones", () => {
+  it("walks all 12 steps in order", () => {
     expect(prepPrevStep("welcome")).toBeNull();
     expect(prepNextStep("welcome")).toBe("unpaid");
     expect(prepNextStep("field")).toBe("simulator");
@@ -116,7 +117,8 @@ describe("prep steps", () => {
     expect(prepNextStep("timeline")).toBe("conflicts");
     expect(prepNextStep("conflicts")).toBe("start-times");
     expect(prepNextStep("start-times")).toBe("max-teams");
-    expect(prepNextStep("max-teams")).toBeNull();
+    expect(prepNextStep("max-teams")).toBe("notify");
+    expect(prepNextStep("notify")).toBeNull();
     expect(prepPrevStep("simulator")).toBe("field");
     expect(prepPrevStep("start-times")).toBe("conflicts");
     expect(prepPrevStep("max-teams")).toBe("start-times");

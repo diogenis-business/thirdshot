@@ -1441,3 +1441,11 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 .tl-dot.c6 { background: #c4622a; }
 .tl-dot.c7, .tl-block.c7 { background: #ecf3d3; border-left-color: #6d8a1f; }
 .tl-dot.c7 { background: #6d8a1f; }
+
+/* Prep Wizard Phase 3: timeline toolbar and full-page timeline */
+.tl-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.tl-tools .btn { white-space: nowrap; }
+.tl-scroll.tl-full .tl-row { grid-template-columns: 120px minmax(0, 1fr); }
+.tl-scroll.tl-full .tl-track { height: 46px; }
+.tl-scroll.tl-full .tl-block { top: 5px; bottom: 5px; font-size: 12px; padding: 0 7px; }
+.tl-scroll.tl-full .tl-row-label { font-size: 13px; }

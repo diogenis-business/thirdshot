@@ -16,12 +16,14 @@ import {
 } from "@/components/app/PrepPanels";
 import {
   ConflictsPanel,
+  NotifyPanel,
   SimulatorPanel,
   StartTimesPanel,
   TimelinePanel,
+  type PrepNotifyRow,
   type PrepSimControlsData,
 } from "@/components/app/PrepSchedulePanels";
-import { loadClubDayMatches, loadTournamentPrep } from "@/lib/prep-data";
+import { loadClubDayMatches, loadPrepDaySetup, notifyDivisions } from "@/lib/prep-data";
 import {
   PREP_STEPS,
   ageIssues,
@@ -35,24 +37,13 @@ import {
   unpaidBalances,
   type PrepStepId,
 } from "@/lib/prep";
-import {
-  parseSimQuery,
-  playerConflicts,
-  prepDays,
-  resolveDayStart,
-  resolveDivisionStart,
-  resolveMatchMinutes,
-  simQueryString,
-  simulatePrepDay,
-  simulatedPlayerMatches,
-  type PrepSimDivisionInput,
-} from "@/lib/prep-sim";
+import { playerConflicts, simulatedPlayerMatches } from "@/lib/prep-sim";
 import { fmtDate } from "@/lib/format";
-import { rosterPlayers } from "@/lib/roster";
 
 export const metadata = { title: "Prep Wizard" };
 
-const SIM_STEP_IDS: PrepStepId[] = ["simulator", "timeline", "conflicts", "start-times"];
+// Steps that read the simulator choices (day, courts, teams per division) from the link.
+const SIM_STEP_IDS: PrepStepId[] = ["simulator", "timeline", "conflicts", "start-times", "notify"];
 
 export default async function TournamentPrepPage({
   params,
@@ -64,8 +55,9 @@ export default async function TournamentPrepPage({
   const { id } = await params;
   const sp = await searchParams;
   const user = await requireUser(`/manage/tournaments/${id}/prep`);
-  const data = await loadTournamentPrep(id);
-  if (!data) notFound();
+  const setup = await loadPrepDaySetup(id, sp);
+  if (!setup) notFound();
+  const { data, day, days, courtIds, teamCounts, inputs: divisionInputs, sim, query: simQueryText } = setup;
   await requireTournamentManager(user, data.tournament.clubId);
 
   const active = prepStep(firstParam(sp.step)) ?? PREP_STEPS[0]!;
@@ -75,58 +67,36 @@ export default async function TournamentPrepPage({
   const age = ageIssues(data.divisions, data.tournament.startDate);
   const field = fieldSizeRows(data.divisions);
 
-  // Simulator state lives in the URL: day, ticked courts and teams per division.
-  const dayStart = resolveDayStart(data.tournament.dayStart);
-  const days = prepDays(data.tournament.startDate, data.tournament.endDate);
-  const simQuery = parseSimQuery(sp, {
-    days,
-    courts: data.courts.list,
-    divisions: data.divisions.map((d) => ({ id: d.id, activeTeams: d.teams.length })),
-  });
-  const courts = data.courts.list.filter((c) => simQuery.courtIds.includes(c.id));
-  const divisionInputs: PrepSimDivisionInput[] = data.divisions.map((d) => {
-    const teamCount = simQuery.teamCounts[d.id] ?? d.teams.length;
-    const teams = Array.from({ length: teamCount }, (_, i) => {
-      const actual = d.teams[i];
-      return {
-        name: actual?.name ?? `Team ${i + 1}`,
-        players: actual
-          ? rosterPlayers(actual.members).map((m) => ({ userId: m.player.userId, name: m.player.name }))
-          : [],
-      };
-    });
+  // Player Conflicts looks at the simulated slots and every match on this club's calendar that day.
+  const existingMatches = await loadClubDayMatches(data.tournament.clubId, day);
+  const conflicts = playerConflicts([...simulatedPlayerMatches(sim, divisionInputs), ...existingMatches]);
+  const notifyRows: PrepNotifyRow[] = notifyDivisions(data, sim).map((d) => {
+    const result = sim.divisions.find((x) => x.divisionId === d.id);
     return {
-      id: d.id,
-      name: d.name,
-      format: d.format,
-      teamCount,
-      startMinute: resolveDivisionStart(d.startTime, dayStart),
-      matchMinutes: resolveMatchMinutes(d.matchMinutes, d.bestOf),
-      teams,
+      divisionId: d.id,
+      divisionName: d.name,
+      startMinute: d.startMinute,
+      endMinute: result?.endMinute ?? null,
+      matches: d.matches,
+      players: d.playerIds.length,
     };
   });
-  const sim = simulatePrepDay({ dayStart, courts, divisions: divisionInputs });
-
-  // Player Conflicts looks at the simulated slots and every match on this club's calendar that day.
-  const existingMatches = await loadClubDayMatches(data.tournament.clubId, simQuery.day);
-  const conflicts = playerConflicts([...simulatedPlayerMatches(sim, divisionInputs), ...existingMatches]);
 
   const controls: PrepSimControlsData = {
     tournamentId: data.tournament.id,
     step: active.id,
     days: days.map((d) => ({ value: d, label: fmtDate(`${d}T00:00:00.000Z`, "day") })),
-    day: simQuery.day,
+    day,
     courts: data.courts.list,
-    courtIds: simQuery.courtIds,
+    courtIds,
     teamCounts: data.divisions.map((d) => ({
       id: d.id,
       name: d.name,
-      teamCount: simQuery.teamCounts[d.id] ?? d.teams.length,
+      teamCount: teamCounts[d.id] ?? d.teams.length,
       registered: d.teams.length,
       maxTeams: d.maxTeams,
     })),
   };
-  const simQueryText = simQueryString(simQuery, data.divisions.map((d) => d.id));
 
   const activeTeams = data.divisions.reduce((sum, d) => sum + d.teams.length, 0);
   const entries = data.divisions.reduce((sum, d) => sum + d.activeEntries, 0);
@@ -146,6 +116,7 @@ export default async function TournamentPrepPage({
     conflicts: conflicts.length,
     "start-times": unsimulated,
     "max-teams": atCapacity,
+    notify: unsimulated,
   };
 
   const railSteps: PrepRailStep[] = PREP_STEPS.map((s) => {
@@ -210,7 +181,7 @@ export default async function TournamentPrepPage({
       );
       break;
     case "timeline":
-      panel = <TimelinePanel controls={controls} sim={sim} day={simQuery.day} />;
+      panel = <TimelinePanel controls={controls} sim={sim} day={day} />;
       break;
     case "conflicts":
       panel = (
@@ -222,6 +193,9 @@ export default async function TournamentPrepPage({
       break;
     case "max-teams":
       panel = <MaxTeamsPanel tournamentId={data.tournament.id} divisions={data.divisions} />;
+      break;
+    case "notify":
+      panel = <NotifyPanel controls={controls} sim={sim} rows={notifyRows} />;
       break;
     case "welcome":
       panel = (

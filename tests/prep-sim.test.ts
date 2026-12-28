@@ -16,6 +16,7 @@ import {
   simQueryString,
   simulatePrepDay,
   simulatedPlayerMatches,
+  startTimeNotices,
   type PrepPlayerMatch,
   type PrepSimCourt,
   type PrepSimDivisionInput,
@@ -371,6 +372,14 @@ describe("simulator query", () => {
     });
   });
 
+  it("keeps an empty court list in the query text so the link does not fall back to all courts", () => {
+    const q = parseSimQuery({ courts: "" }, opts);
+    expect(q.courtIds).toEqual([]);
+    const back = new URLSearchParams(simQueryString(q, ["a", "b"]));
+    expect(back.getAll("courts")).toEqual([""]);
+    expect(parseSimQuery(Object.fromEntries(back), opts).courtIds).toEqual([]);
+  });
+
   it("writes the query text that the wizard links carry", () => {
     const q = parseSimQuery({ day: "2027-01-17", courts: ["c2"], "teams.a": "4" }, opts);
     const text = simQueryString(q, ["a", "b"]);
@@ -380,5 +389,84 @@ describe("simulator query", () => {
     expect(back.get("teams.a")).toBe("4");
     expect(back.get("teams.b")).toBe("6");
     expect(parseSimQuery(Object.fromEntries(back), opts)).toEqual(q);
+  });
+});
+
+describe("start-time notices", () => {
+  const base = {
+    tournamentName: "Brooklyn Winter Open",
+    tournamentSlug: "brooklyn-winter-open",
+    day: "2027-01-16",
+    dayLabel: "Sat, January 16, 2027",
+  };
+
+  it("sends one notice per player with the division's planned start time", () => {
+    const notices = startTimeNotices({
+      ...base,
+      divisions: [
+        { id: "men", name: "Men's Doubles", startMinute: 480, matches: 3, playerIds: ["u1", "u2", "u1"] },
+        { id: "mixed", name: "Mixed Doubles", startMinute: 600, matches: 6, playerIds: ["u2", "u3"] },
+      ],
+    });
+    expect(notices).toEqual([
+      {
+        userId: "u1",
+        type: "SCHEDULE",
+        title: "Brooklyn Winter Open start time",
+        body: "Men's Doubles starts at 8:00 AM on Sat, January 16, 2027. Times are estimates and subject to change.",
+        link: "/tournaments/brooklyn-winter-open",
+      },
+      {
+        userId: "u2",
+        type: "SCHEDULE",
+        title: "Brooklyn Winter Open start time",
+        body: "Men's Doubles starts at 8:00 AM on Sat, January 16, 2027. Times are estimates and subject to change.",
+        link: "/tournaments/brooklyn-winter-open",
+      },
+      {
+        userId: "u2",
+        type: "SCHEDULE",
+        title: "Brooklyn Winter Open start time",
+        body: "Mixed Doubles starts at 10:00 AM on Sat, January 16, 2027. Times are estimates and subject to change.",
+        link: "/tournaments/brooklyn-winter-open",
+      },
+      {
+        userId: "u3",
+        type: "SCHEDULE",
+        title: "Brooklyn Winter Open start time",
+        body: "Mixed Doubles starts at 10:00 AM on Sat, January 16, 2027. Times are estimates and subject to change.",
+        link: "/tournaments/brooklyn-winter-open",
+      },
+    ]);
+  });
+
+  it("skips a division without matches or without a start time, and empty player ids", () => {
+    const notices = startTimeNotices({
+      ...base,
+      divisions: [
+        { id: "a", name: "No matches", startMinute: null, matches: 0, playerIds: ["u1"] },
+        { id: "b", name: "No start", startMinute: null, matches: 4, playerIds: ["u2"] },
+        { id: "c", name: "Nobody", startMinute: 540, matches: 2, playerIds: [""] },
+      ],
+    });
+    expect(notices).toEqual([]);
+  });
+
+  it("sends notices from the simulated plan of a day", () => {
+    const sim = run([div({ id: "men", name: "Men's Doubles", teamCount: 2, startMinute: 1080 })], 1);
+    const notices = startTimeNotices({
+      ...base,
+      divisions: [
+        {
+          id: "men",
+          name: "Men's Doubles",
+          startMinute: sim.divisions[0]!.startMinute,
+          matches: sim.divisions[0]!.matches,
+          playerIds: ["u1"],
+        },
+      ],
+    });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.body).toContain("starts at 6:00 PM");
   });
 });

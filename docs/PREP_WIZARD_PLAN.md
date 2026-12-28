@@ -1,6 +1,6 @@
 # ThirdShot — Prep Wizard Plan (Tournaments)
 
-Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 (PDF export, full-page timeline, Notify Participants) is not built yet.
+Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 built (28 December 2026): Timeline has Export PDF (`/manage/tournaments/[id]/prep/timeline-pdf`) and Open Full-Page Timeline (`/manage/tournaments/[id]/prep/timeline`); step 12 Notify Participants sends in-app notices with each division's planned start time. Email and SMS wait for backlog item 2. Tests in `tests/prep-timeline-pdf.test.ts` and `tests/prep-sim.test.ts`.
 Written: 28 December 2026.
 
 Reference: one screenshot of CourtCut's Prep Wizard, step 8 (Timeline). The inside
@@ -163,8 +163,23 @@ knockout rounds after round 1 show TBD and are skipped by the conflict check.
 Tests for the simulator (round robin, single elimination, double elimination,
 pool play; shared courts; rest rule).
 
-**Phase 3 — Output.** Export PDF, full-page timeline, Notify Participants
-(in-app notices; email/SMS later when backlog item 2 lands).
+**Phase 3 — Output. Done (28 December 2026).**
+Timeline toolbar: Export PDF downloads a landscape PDF of the day (court grid
+with coloured blocks, legend, "Day starts H:MM · N courts · M matches", the
+Start times table and "Times are estimates and subject to change.", page
+numbers; long days split over pages). Open Full-Page Timeline opens the same
+grid without the step rail, with a day picker and a link back to the wizard.
+Both carry the simulator choices from the link. Notify Participants (step 12)
+lists each division's planned start and the players to notify, then sends one
+in-app `Notification` per player per division (`type: SCHEDULE`, link to the
+public tournament page, body "<Division> starts at <time> on <day>. Times are
+estimates and subject to change."). Players are the roster players of teams in
+the event plus confirmed and pending-payment entry holders. A player in two
+divisions gets one notice for each. Notices only; no email or SMS.
+Files: `src/lib/prep-timeline-pdf.ts`, `src/app/(manage)/manage/tournaments/[id]/prep/timeline-pdf/route.ts`,
+`src/app/(manage)/manage/tournaments/[id]/prep/timeline/page.tsx`, `NotifyPanel`
+in `src/components/app/PrepSchedulePanels.tsx`, `notifyPrepStartTimesAction` in
+`src/app/actions/manage-prep.ts`, test `tests/prep-timeline-pdf.test.ts`.
 
 ---
 

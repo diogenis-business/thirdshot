@@ -1,8 +1,9 @@
-import { CalendarClock } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, ExternalLink, FileDown } from "lucide-react";
 import { ActionForm } from "@/components/client/ActionForm";
 import { Badge, InfoNote } from "@/components/ui";
 import { cn, fmtDate } from "@/lib/format";
-import { savePrepTimesAction } from "@/app/actions/manage-prep";
+import { notifyPrepStartTimesAction, savePrepTimesAction } from "@/app/actions/manage-prep";
 import {
   clockInput,
   defaultMatchMinutes,
@@ -18,7 +19,10 @@ export type PrepDayOption = { value: string; label: string };
 
 export type PrepSimControlsData = {
   tournamentId: string;
+  /** Wizard step to return to; empty on the full-page timeline. */
   step: string;
+  /** Page the day form submits to. Defaults to the Prep Wizard step page. */
+  formAction?: string;
   days: PrepDayOption[];
   day: string;
   courts: Array<{ id: string; name: string }>;
@@ -57,12 +61,22 @@ function HiddenState({ data }: { data: PrepSimControlsData }) {
   );
 }
 
+/** Query text that carries the day, courts and team counts in a link. */
+export function controlsQuery(data: PrepSimControlsData): string {
+  const params = new URLSearchParams();
+  params.set("day", data.day);
+  if (data.courtIds.length === 0) params.append("courts", "");
+  for (const id of data.courtIds) params.append("courts", id);
+  for (const d of data.teamCounts) params.set(`teams.${d.id}`, String(d.teamCount));
+  return params.toString();
+}
+
 export function SimControls({ data, compact = false }: { data: PrepSimControlsData; compact?: boolean }) {
-  const action = `/manage/tournaments/${data.tournamentId}/prep`;
+  const action = data.formAction ?? `/manage/tournaments/${data.tournamentId}/prep`;
   if (compact) {
     return (
       <form method="get" action={action} className="prep-sim-day">
-        <input type="hidden" name="step" value={data.step} />
+        {data.step ? <input type="hidden" name="step" value={data.step} /> : null}
         <HiddenState data={data} />
         <DaySelect id="prep-day-compact" days={data.days} day={data.day} />
         <button type="submit" className="btn btn-outline btn-sm">
@@ -74,7 +88,7 @@ export function SimControls({ data, compact = false }: { data: PrepSimControlsDa
   const chosen = new Set(data.courtIds);
   return (
     <form method="get" action={action} className="prep-sim-controls">
-      <input type="hidden" name="step" value={data.step} />
+      {data.step ? <input type="hidden" name="step" value={data.step} /> : null}
       <div className="prep-sim-grid">
         <DaySelect id="prep-day-full" days={data.days} day={data.day} />
         <button type="submit" className="btn btn-primary btn-sm">
@@ -307,7 +321,11 @@ export function SimulatorPanel({
 
 /* --------------------------------- Timeline --------------------------------- */
 
-export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControlsData; sim: PrepSimResult; day: string }) {
+export function TimelinePanel({ controls, sim, day, fullPage = false }: { controls: PrepSimControlsData; sim: PrepSimResult; day: string; fullPage?: boolean }) {
+  const query = controlsQuery(controls);
+  const prepBase = `/manage/tournaments/${controls.tournamentId}/prep`;
+  const pdfHref = `${prepBase}/timeline-pdf?${query}`;
+  const fullHref = `${prepBase}/timeline?${query}`;
   const firstStart = sim.startMinute ?? sim.dayStart;
   const lastEnd = sim.endMinute ?? sim.dayStart + 60;
   const axisStart = Math.floor(Math.min(sim.dayStart, firstStart) / 15) * 15;
@@ -326,10 +344,12 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
 
   return (
     <>
-      <PanelHead
-        title="Timeline"
-        intro="Court rows and time across the top for one day. Each block is one match in the slot plan."
-      />
+      {fullPage ? null : (
+        <PanelHead
+          title="Timeline"
+          intro="Court rows and time across the top for one day. Each block is one match in the slot plan."
+        />
+      )}
       {sim.courts.length === 0 ? (
         <InfoNote tone="warning">No courts are ticked. Tick at least one court in the Simulator to see the timeline.</InfoNote>
       ) : (
@@ -342,7 +362,17 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
               </strong>
               <div className="small muted mt-1">{fmtDate(`${day}T00:00:00.000Z`, "long")}</div>
             </div>
-            <SimControls data={controls} compact />
+            <div className="tl-tools">
+              <SimControls data={controls} compact />
+              {fullPage ? null : (
+                <Link href={fullHref} target="_blank" rel="noopener" className="btn btn-outline btn-sm">
+                  <ExternalLink size={14} /> Open Full-Page Timeline
+                </Link>
+              )}
+              <a href={pdfHref} className="btn btn-outline btn-sm">
+                <FileDown size={14} /> Export PDF
+              </a>
+            </div>
           </div>
           {legend.length > 0 ? (
             <div className="tl-legend" style={{ marginBottom: 10 }}>
@@ -354,7 +384,7 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
               ))}
             </div>
           ) : null}
-          <div className="tl-scroll">
+          <div className={cn("tl-scroll", fullPage && "tl-full")}>
             <div className="tl-inner" style={{ minWidth: innerWidth }}>
               <div className="tl-row tl-ruler-row">
                 <span />
@@ -389,7 +419,7 @@ export function TimelinePanel({ controls, sim, day }: { controls: PrepSimControl
                         style={{ left: `${pct(s.startMinute)}%`, width: `${pct(s.endMinute) - pct(s.startMinute)}%` }}
                         title={`${s.code} · ${fmtClock(s.startMinute)}–${fmtClock(s.endMinute)} · ${s.divisionName} · ${s.teamAName} vs ${s.teamBName}`}
                       >
-                        <span>{s.code}</span>
+                        <span>{pct(s.endMinute) - pct(s.startMinute) >= 7 ? `${s.code} · ${s.divisionName}` : s.code}</span>
                       </div>
                     ))}
                   </div>
@@ -564,6 +594,116 @@ export function StartTimesPanel({ controls, sim }: { controls: PrepSimControlsDa
             <CalendarClock size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
             Times are estimates and subject to change.
           </p>
+        </>
+      )}
+    </>
+  );
+}
+
+/* ----------------------------- Notify Participants --------------------------- */
+
+export type PrepNotifyRow = {
+  divisionId: string;
+  divisionName: string;
+  startMinute: number | null;
+  endMinute: number | null;
+  matches: number;
+  /** Players in the division (roster players and entry holders). */
+  players: number;
+};
+
+export function NotifyPanel({
+  controls,
+  sim,
+  rows,
+}: {
+  controls: PrepSimControlsData;
+  sim: PrepSimResult;
+  rows: PrepNotifyRow[];
+}) {
+  const ready = rows.filter((r) => r.matches > 0 && r.startMinute != null && r.players > 0);
+  const total = ready.reduce((sum, r) => sum + r.players, 0);
+  return (
+    <>
+      <PanelHead
+        title="Notify Participants"
+        intro="Sends each player an in-app notice with the planned start time of their division. The notices use the current slot plan: the day and courts chosen in the Simulator."
+      />
+      <InfoNote>
+        In-app notices only. Email and SMS are not available yet (backlog item 2).
+      </InfoNote>
+      <div className="tl-head" style={{ marginTop: 12 }}>
+        <div>
+          <strong>
+            {fmtClock(sim.dayStart)} start · {sim.courts.length} court{sim.courts.length === 1 ? "" : "s"} · {sim.totalMatches}{" "}
+            match{sim.totalMatches === 1 ? "" : "es"}
+          </strong>
+          <div className="small muted mt-1">{controls.days.find((d) => d.value === controls.day)?.label ?? controls.day}</div>
+        </div>
+        <SimControls data={controls} compact />
+      </div>
+      {sim.totalMatches === 0 ? (
+        <InfoNote tone="warning">
+          No division has a planned start time yet. Run the Simulator first, with at least one court ticked and two or more
+          teams in a division.
+        </InfoNote>
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Division</th>
+                  <th>Planned start</th>
+                  <th>Est. end</th>
+                  <th className="num">Matched teams</th>
+                  <th className="num">Players notified</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const hasStart = r.matches > 0 && r.startMinute != null;
+                  return (
+                    <tr key={r.divisionId}>
+                      <td>
+                        <strong>{r.divisionName}</strong>
+                      </td>
+                      <td className="tight">
+                        {hasStart ? fmtClock(r.startMinute!) : <span className="small muted">No start time</span>}
+                      </td>
+                      <td className="tight">{hasStart && r.endMinute != null ? fmtClock(r.endMinute) : "—"}</td>
+                      <td className="num">{r.matches}</td>
+                      <td className="num">{hasStart ? r.players : 0}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="small muted mt-3">
+            Times are estimates and subject to change. A player in two divisions gets one notice for each division.
+          </p>
+          {total > 0 ? (
+            <div style={{ marginTop: 12 }}>
+              <ActionForm
+                action={notifyPrepStartTimesAction}
+                submitLabel={`Send ${total} notice${total === 1 ? "" : "s"}`}
+                pendingText="Sending…"
+                submitClassName="btn btn-primary btn-sm"
+                confirmTitle="Send start-time notices?"
+                confirmMessage={`Send an in-app notice to ${total} player${total === 1 ? "" : "s"} across ${ready.length} division${
+                  ready.length === 1 ? "" : "s"
+                } with the planned start times?`}
+                confirmLabel="Send notices"
+              >
+                <input type="hidden" name="tournamentId" value={controls.tournamentId} />
+                <input type="hidden" name="day" value={controls.day} />
+                <HiddenState data={controls} />
+              </ActionForm>
+            </div>
+          ) : (
+            <InfoNote tone="warning">No players are in the matched divisions yet, so there is nobody to notify.</InfoNote>
+          )}
         </>
       )}
     </>

@@ -487,6 +487,52 @@ export function playerConflicts(matches: PrepPlayerMatch[]): PrepConflict[] {
   );
 }
 
+/* --------------------------------- Notices --------------------------------- */
+
+export type PrepStartNotice = { userId: string; type: string; title: string; body: string; link: string };
+
+export type PrepNoticeDivision = {
+  id: string;
+  name: string;
+  /** Planned first match of the division, or null when it has no matches. */
+  startMinute: number | null;
+  matches: number;
+  /** Players in the division (roster players and entry holders). Duplicates are fine. */
+  playerIds: string[];
+};
+
+/**
+ * In-app notices for the Notify Participants step: one notice per player per division that
+ * has a planned start time. Divisions without matches are skipped. Email and SMS are not sent.
+ */
+export function startTimeNotices(input: {
+  tournamentName: string;
+  tournamentSlug: string;
+  /** "YYYY-MM-DD" of the simulated day. */
+  day: string;
+  /** The same day written for people, for example "Sat, January 16, 2027". */
+  dayLabel: string;
+  divisions: PrepNoticeDivision[];
+}): PrepStartNotice[] {
+  const notices: PrepStartNotice[] = [];
+  const link = `/tournaments/${input.tournamentSlug}`;
+  for (const d of input.divisions) {
+    if (d.matches === 0 || d.startMinute == null) continue;
+    const start = fmtClock(d.startMinute);
+    for (const userId of new Set(d.playerIds)) {
+      if (!userId) continue;
+      notices.push({
+        userId,
+        type: "SCHEDULE",
+        title: `${input.tournamentName} start time`,
+        body: `${d.name} starts at ${start} on ${input.dayLabel}. Times are estimates and subject to change.`,
+        link,
+      });
+    }
+  }
+  return notices;
+}
+
 /* --------------------------------- Query ----------------------------------- */
 
 export type PrepSimQuery = {
@@ -526,6 +572,8 @@ export function parseSimQuery(
 export function simQueryString(q: PrepSimQuery, divisionIds: string[]): string {
   const params = new URLSearchParams();
   params.set("day", q.day);
+  // An empty value keeps "no courts ticked" in the link; a missing key would mean "all courts".
+  if (q.courtIds.length === 0) params.append("courts", "");
   for (const id of q.courtIds) params.append("courts", id);
   for (const id of divisionIds) params.set(`teams.${id}`, String(q.teamCounts[id] ?? 0));
   return params.toString();
