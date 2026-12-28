@@ -8,14 +8,21 @@ import { loadTournamentConsole } from "@/lib/match-console-data";
 import { elapsedMinutes, liveMatchOnCourt, matchLabel, openCourts, queueEntries } from "@/lib/match-console";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ElapsedTimer } from "@/components/app/ConsoleTimer";
-import { Badge, InfoNote, PageHead, StatCard } from "@/components/ui";
+import { Badge, Flash, InfoNote, PageHead, StatCard, firstParam } from "@/components/ui";
 import { TournamentTabs } from "@/components/app/ManageNav";
 import { assignMatchToCourtAction, returnMatchToQueueAction } from "@/app/actions/manage-console";
 
 export const metadata = { title: "Match day" };
 
-export default async function TournamentConsolePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TournamentConsolePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const user = await requireUser(`/manage/tournaments/${id}/console`);
   const data = await loadTournamentConsole(id);
   if (!data) notFound();
@@ -51,6 +58,7 @@ export default async function TournamentConsolePage({ params }: { params: Promis
         }
       />
       <TournamentTabs id={tournament.id} active="console" />
+      <Flash notice={firstParam(sp.notice)} />
 
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
         <StatCard label="Live on court" value={liveCount} hint={`${open.length} of ${activeCourts.length} active court${activeCourts.length === 1 ? "" : "s"} open`} icon={<Play size={16} />} tone="lime" />

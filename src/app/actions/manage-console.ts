@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageTournament } from "@/lib/rbac";
-import { fail, ok, type ActionState } from "@/lib/action-state";
+import { fail, type ActionState } from "@/lib/action-state";
 import {
   consoleMatchInclude,
   toConsoleMatch,
@@ -14,6 +15,16 @@ import { assignProblem, busyPlayers, liveMatchOnCourt, matchLabel, type ConsoleM
 
 function bust() {
   revalidatePath("/", "layout");
+}
+
+function isRedirectError(error: unknown) {
+  const digest = (error as { digest?: string } | null)?.digest;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
+
+/** Back to the console with a short notice that stays on the page (also after a refresh). */
+function consoleNotice(tournamentId: string, notice: string): never {
+  redirect(`/manage/tournaments/${tournamentId}/console?notice=${encodeURIComponent(notice)}`);
 }
 
 /**
@@ -66,8 +77,9 @@ export async function assignMatchToCourtAction(_prev: ActionState, formData: For
       data: { status: "IN_PROGRESS" },
     });
     bust();
-    return ok(`${matchLabel(match)} sent to ${court.name}. The court timer started.`);
+    consoleNotice(row.tournament.id, `${matchLabel(match)} sent to ${court.name}. The court timer started.`);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (error instanceof AppError) return fail(error.message);
     console.error("assignMatchToCourtAction", error);
     return fail("Could not send the match to the court.");
@@ -95,8 +107,9 @@ export async function returnMatchToQueueAction(_prev: ActionState, formData: For
       data: { status: "SCHEDULED", courtId: null, startedAt: null },
     });
     bust();
-    return ok(`${label} is back in the queue.${courtName ? ` ${courtName} is open.` : ""}`);
+    consoleNotice(row.tournament.id, `${label} is back in the queue.${courtName ? ` ${courtName} is open.` : ""}`);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (error instanceof AppError) return fail(error.message);
     console.error("returnMatchToQueueAction", error);
     return fail("Could not return the match to the queue.");

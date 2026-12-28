@@ -32,6 +32,10 @@ written to matches; the Prep Wizard stays a plan.
 - Send to court: a ready match has an open-court picker and "Send to court". The action
   sets the court, marks the match live, sets `startedAt` and moves a published tournament
   to In progress.
+- Confirmation: both Send to court and Return to queue redirect back to the console with a
+  short notice in the page link (`?notice=`), shown as a banner under the tabs. The notice
+  stays on the page after the card moves and after a refresh, so the organiser sees the
+  message and the new place of the match together.
 - Guards (pure `assignProblem`): court must be active and belong to the club; no live match
   on that court; no player still in a live match; both teams set; match still scheduled.
 - Court timer safety: `startMatch` (match page Start button) sets `startedAt` when empty;
