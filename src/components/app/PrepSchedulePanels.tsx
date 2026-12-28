@@ -416,7 +416,7 @@ export function TimelinePanel({ controls, sim, day, fullPage = false }: { contro
                       <div
                         key={s.key}
                         className={cn("tl-block", `c${s.divisionIndex % 8}`)}
-                        style={{ left: `${pct(s.startMinute)}%`, width: `${pct(s.endMinute) - pct(s.startMinute)}%` }}
+                        style={{ left: `calc(${pct(s.startMinute)}% + 2px)`, width: `calc(${pct(s.endMinute) - pct(s.startMinute)}% - 4px)`, minWidth: 4 }}
                         title={`${s.code} · ${fmtClock(s.startMinute)}–${fmtClock(s.endMinute)} · ${s.divisionName} · ${s.teamAName} vs ${s.teamBName}`}
                       >
                         <span>{fullPage && pct(s.endMinute) - pct(s.startMinute) >= 7 ? `${s.code} · ${s.divisionName}` : s.code}</span>

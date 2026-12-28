@@ -1423,23 +1423,23 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 .tl-tick.is-last { transform: translateX(-100%); }
 .tl-track { position: relative; height: 34px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
 .tl-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(16, 61, 45, 0.07); }
-.tl-block { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; padding: 0 5px; display: flex; align-items: center; overflow: hidden; font-size: 11px; font-weight: 700; white-space: nowrap; border-left: 3px solid transparent; color: var(--ink); }
+.tl-block { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; padding: 0 6px; display: flex; align-items: center; overflow: hidden; font-size: 11px; font-weight: 700; white-space: nowrap; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(16, 61, 45, 0.09), 0 1px 2px rgba(15, 36, 26, 0.12); }
 .tl-block span { overflow: hidden; text-overflow: ellipsis; }
-.tl-dot.c0, .tl-block.c0 { background: #dcefe4; border-left-color: #2f7d5b; }
+.tl-block.c0, .tl-dot.c0 { background: #dcefe4; }
 .tl-dot.c0 { background: #2f7d5b; }
-.tl-dot.c1, .tl-block.c1 { background: #fbe1eb; border-left-color: #c2457a; }
+.tl-block.c1, .tl-dot.c1 { background: #fbe1eb; }
 .tl-dot.c1 { background: #c2457a; }
-.tl-dot.c2, .tl-block.c2 { background: #e0eafa; border-left-color: #3b66c4; }
+.tl-block.c2, .tl-dot.c2 { background: #e0eafa; }
 .tl-dot.c2 { background: #3b66c4; }
-.tl-dot.c3, .tl-block.c3 { background: #fcefd2; border-left-color: #b5820b; }
+.tl-block.c3, .tl-dot.c3 { background: #fcefd2; }
 .tl-dot.c3 { background: #b5820b; }
-.tl-dot.c4, .tl-block.c4 { background: #ebe4fa; border-left-color: #6d4fc4; }
+.tl-block.c4, .tl-dot.c4 { background: #ebe4fa; }
 .tl-dot.c4 { background: #6d4fc4; }
-.tl-dot.c5, .tl-block.c5 { background: #d9f1ef; border-left-color: #1f8a86; }
+.tl-block.c5, .tl-dot.c5 { background: #d9f1ef; }
 .tl-dot.c5 { background: #1f8a86; }
-.tl-dot.c6, .tl-block.c6 { background: #fde5d6; border-left-color: #c4622a; }
+.tl-block.c6, .tl-dot.c6 { background: #fde5d6; }
 .tl-dot.c6 { background: #c4622a; }
-.tl-dot.c7, .tl-block.c7 { background: #ecf3d3; border-left-color: #6d8a1f; }
+.tl-block.c7, .tl-dot.c7 { background: #ecf3d3; }
 .tl-dot.c7 { background: #6d8a1f; }
 
 /* Prep Wizard Phase 3: timeline toolbar and full-page timeline */
@@ -1449,3 +1449,7 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 .tl-scroll.tl-full .tl-track { height: 46px; }
 .tl-scroll.tl-full .tl-block { top: 5px; bottom: 5px; font-size: 12px; padding: 0 7px; }
 .tl-scroll.tl-full .tl-row-label { font-size: 13px; }
+
+/* TV board (console TV mode): buttons that sit on the dark forest header. */
+.tv-hbtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.08); color: #fff; font-family: var(--font-body); font-weight: 700; font-size: 14px; line-height: 1.2; }
+.tv-hbtn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.5); }

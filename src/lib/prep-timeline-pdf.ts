@@ -16,16 +16,16 @@ const MUTED = "#66736b";
 const LINE = "#deded4";
 const TRACK = "#f6f6f2";
 
-// Same colours as the timeline on screen: fill for the block, bar for the left edge.
+// Same colours as the timeline on screen: fill for the block, dot for the legend chip.
 const DIV_COLORS = [
-  { fill: "#dcefe4", bar: "#2f7d5b" },
-  { fill: "#fbe1eb", bar: "#c2457a" },
-  { fill: "#e0eafa", bar: "#3b66c4" },
-  { fill: "#fcefd2", bar: "#b5820b" },
-  { fill: "#ebe4fa", bar: "#6d4fc4" },
-  { fill: "#d9f1ef", bar: "#1f8a86" },
-  { fill: "#fde5d6", bar: "#c4622a" },
-  { fill: "#ecf3d3", bar: "#6d8a1f" },
+  { fill: "#dcefe4", dot: "#2f7d5b" },
+  { fill: "#fbe1eb", dot: "#c2457a" },
+  { fill: "#e0eafa", dot: "#3b66c4" },
+  { fill: "#fcefd2", dot: "#b5820b" },
+  { fill: "#ebe4fa", dot: "#6d4fc4" },
+  { fill: "#d9f1ef", dot: "#1f8a86" },
+  { fill: "#fde5d6", dot: "#c4622a" },
+  { fill: "#ecf3d3", dot: "#6d8a1f" },
 ];
 
 // Noto Sans SC (SIL Open Font License 1.1) covers Latin, Cyrillic and CJK text, like the receipt PDF.
@@ -204,11 +204,13 @@ export async function renderPrepTimelinePdf(input: PrepTimelinePdfInput): Promis
         const bx = trackX + g.left * trackW;
         const bw = Math.max(2, g.width * trackW);
         const color = DIV_COLORS[s.divisionIndex % DIV_COLORS.length]!;
-        doc.roundedRect(bx + 0.5, y + 2, Math.max(1.5, bw - 1), trackH - 4, 3).fillColor(color.fill).fill();
-        doc.rect(bx + 0.5, y + 2, Math.min(2.2, bw - 1), trackH - 4).fillColor(color.bar).fill();
+        // 2pt gap between blocks: inset each block by 1pt on both sides. No bar on the left edge.
+        const fillW = Math.max(1.5, bw - 2);
+        doc.roundedRect(bx + 1, y + 2, fillW, trackH - 4, 3).fillColor(color.fill).fill();
+        doc.roundedRect(bx + 1, y + 2, fillW, trackH - 4, 3).lineWidth(0.4).strokeColor("#c9d2c7").stroke();
         doc.save();
-        doc.rect(bx + 0.5, y + 2, Math.max(1.5, bw - 1), trackH - 4).clip();
-        text(s.code, bx + 5, y + 6.5, 6.5, { bold: true, color: INK });
+        doc.rect(bx + 1, y + 2, fillW, trackH - 4).clip();
+        text(s.code, bx + 4, y + 6.5, 6.5, { bold: true, color: INK });
         doc.restore();
       }
       y += rowH + gap;
@@ -230,7 +232,7 @@ export async function renderPrepTimelinePdf(input: PrepTimelinePdfInput): Promis
           ensure(12);
         }
         const color = DIV_COLORS[d.divisionIndex % DIV_COLORS.length]!;
-        doc.roundedRect(lx, y + 1, 8, 8, 2).fillColor(color.bar).fill();
+        doc.roundedRect(lx, y + 1, 8, 8, 2).fillColor(color.dot).fill();
         text(label, lx + 12, y, 8, { color: INK });
         lx += 12 + w + 14;
       }
