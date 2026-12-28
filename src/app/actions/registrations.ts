@@ -595,8 +595,12 @@ export async function registerLeagueNightsAction(_prev: ActionState, formData: F
     }
     const existingSignup = await prisma.leagueNightSignup.findUnique({
       where: { divisionId_userId: { divisionId, userId: user.id } },
+      include: { payments: { where: { status: "PENDING" }, select: { id: true }, take: 1 } },
     });
-    if (existingSignup && existingSignup.status !== "CANCELLED") {
+    // Block a new sign-up only for a confirmed one or one with an open checkout. A cancelled one,
+    // or one left without a pending payment, can be replaced with a new pick.
+    const hasOpenCheckout = existingSignup?.status === "PENDING_PAYMENT" && existingSignup.payments.length > 0;
+    if (existingSignup && (existingSignup.status === "CONFIRMED" || hasOpenCheckout)) {
       throw new AppError("You already have single-night sign-ups in this division. Check My leagues to view them.");
     }
 
