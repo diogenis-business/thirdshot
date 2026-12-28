@@ -631,6 +631,8 @@ model Match {
   bestOf           Int       @default(1)
   courtId          String?
   scheduledAt      DateTime?
+  /// Match-day console: when the match went live, for the court timer.
+  startedAt        DateTime?
   status           String    @default("SCHEDULED") // SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
   teamAId          String?
   teamBId          String?

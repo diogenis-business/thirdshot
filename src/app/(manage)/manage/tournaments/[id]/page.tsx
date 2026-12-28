@@ -245,7 +245,8 @@ export default async function TournamentOverviewPage({
               <Link href={`/manage/tournaments/${tournament.id}/teams`} className="side-step">2. Teams, seeds &amp; partners <ArrowRight size={13} /></Link>
               <Link href={`/manage/tournaments/${tournament.id}/brackets`} className="side-step">3. Generate the draw <ArrowRight size={13} /></Link>
               <Link href={`/manage/tournaments/${tournament.id}/schedule`} className="side-step">4. Assign courts &amp; times <ArrowRight size={13} /></Link>
-              <Link href={`/manage/tournaments/${tournament.id}/results`} className="side-step">5. Review &amp; publish results <ArrowRight size={13} /></Link>
+              <Link href={`/manage/tournaments/${tournament.id}/console`} className="side-step">5. Run match day <ArrowRight size={13} /></Link>
+              <Link href={`/manage/tournaments/${tournament.id}/results`} className="side-step">6. Review &amp; publish results <ArrowRight size={13} /></Link>
             </div>
           </div>
 

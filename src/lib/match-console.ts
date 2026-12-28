@@ -1,0 +1,140 @@
+// Match-day console pure rules: the match queue across pools, open courts, the court timer
+// and the checks before a match goes on court. No database imports here, so tests stay fast.
+
+export type ConsolePlayer = { id: string; name: string };
+
+export type ConsoleTeam = { id: string; name: string; players: ConsolePlayer[] };
+
+export type ConsoleCourt = { id: string; name: string; status: string };
+
+export type ConsoleMatch = {
+  id: string;
+  divisionId: string;
+  divisionName: string;
+  divisionSort: number;
+  poolName: string | null;
+  roundName: string | null;
+  round: number;
+  matchNumber: number;
+  status: string;
+  courtId: string | null;
+  scheduledAt: Date | null;
+  startedAt: Date | null;
+  teamA: ConsoleTeam | null;
+  teamB: ConsoleTeam | null;
+};
+
+/** A player who is on court right now, and where. */
+export type BusyPlayer = { playerName: string; matchId: string; matchLabel: string; courtName: string };
+
+export type QueueEntry = { match: ConsoleMatch; waitingOn: BusyPlayer[] };
+
+export function matchLabel(match: ConsoleMatch): string {
+  return `${match.teamA?.name ?? "TBD"} vs ${match.teamB?.name ?? "TBD"}`;
+}
+
+/** Players in live matches, with the court and match they are playing. */
+export function busyPlayers(matches: ConsoleMatch[], courts: ConsoleCourt[]): Map<string, BusyPlayer> {
+  const courtNames = new Map(courts.map((c) => [c.id, c.name]));
+  const busy = new Map<string, BusyPlayer>();
+  for (const m of matches) {
+    if (m.status !== "IN_PROGRESS") continue;
+    const courtName = (m.courtId && courtNames.get(m.courtId)) || "a court without a number";
+    for (const team of [m.teamA, m.teamB]) {
+      for (const p of team?.players ?? []) {
+        if (!busy.has(p.id)) {
+          busy.set(p.id, { playerName: p.name, matchId: m.id, matchLabel: matchLabel(m), courtName });
+        }
+      }
+    }
+  }
+  return busy;
+}
+
+/** The live match on a court, if any. */
+export function liveMatchOnCourt(matches: ConsoleMatch[], courtId: string): ConsoleMatch | null {
+  return matches.find((m) => m.status === "IN_PROGRESS" && m.courtId === courtId) ?? null;
+}
+
+/** Active courts with no live match. */
+export function openCourts(courts: ConsoleCourt[], matches: ConsoleMatch[]): ConsoleCourt[] {
+  return courts.filter((c) => c.status === "ACTIVE" && !liveMatchOnCourt(matches, c.id));
+}
+
+/**
+ * The match queue: every scheduled match with both teams set, from every division and pool.
+ * Ready matches come first; a match is "waiting on players" when one of its players is in a
+ * live match. Then by scheduled time (no time last), division order, round and match number.
+ */
+export function queueEntries(matches: ConsoleMatch[], courts: ConsoleCourt[]): QueueEntry[] {
+  const busy = busyPlayers(matches, courts);
+  const entries: QueueEntry[] = [];
+  for (const match of matches) {
+    if (match.status !== "SCHEDULED" || !match.teamA || !match.teamB) continue;
+    const waitingOn: BusyPlayer[] = [];
+    const seen = new Set<string>();
+    for (const p of [...match.teamA.players, ...match.teamB.players]) {
+      const b = busy.get(p.id);
+      if (b && b.matchId !== match.id && !seen.has(p.id)) {
+        seen.add(p.id);
+        waitingOn.push(b);
+      }
+    }
+    entries.push({ match, waitingOn });
+  }
+  const time = (m: ConsoleMatch) => m.scheduledAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  return entries.sort(
+    (a, b) =>
+      Number(a.waitingOn.length > 0) - Number(b.waitingOn.length > 0) ||
+      time(a.match) - time(b.match) ||
+      a.match.divisionSort - b.match.divisionSort ||
+      a.match.round - b.match.round ||
+      a.match.matchNumber - b.match.matchNumber ||
+      a.match.id.localeCompare(b.match.id),
+  );
+}
+
+/**
+ * Why a match cannot go on a court now, or null when it can. Checks the match state,
+ * the court, a live match already on that court, and players still playing elsewhere.
+ */
+export function assignProblem(input: {
+  match: ConsoleMatch;
+  court: ConsoleCourt;
+  courtBusy: ConsoleMatch | null;
+  busy: Map<string, BusyPlayer>;
+}): string | null {
+  const { match, court, courtBusy, busy } = input;
+  if (match.status === "IN_PROGRESS") {
+    return match.courtId === court.id ? "This match is already live on this court." : "This match is already live on another court.";
+  }
+  if (match.status !== "SCHEDULED") return "Only a scheduled match can be sent to a court.";
+  if (!match.teamA || !match.teamB) return "This match is still waiting for both teams.";
+  if (court.status !== "ACTIVE") return `${court.name} is not active. Choose an active court.`;
+  if (courtBusy) {
+    return `${court.name} already has a live match (${matchLabel(courtBusy)}). Finish it or return it to the queue first.`;
+  }
+  for (const team of [match.teamA, match.teamB]) {
+    for (const p of team.players) {
+      const b = busy.get(p.id);
+      if (b && b.matchId !== match.id) {
+        return `${p.name} is still playing on ${b.courtName} (${b.matchLabel}). Send this match when that one ends.`;
+      }
+    }
+  }
+  return null;
+}
+
+/** "12m", or "1h 05m" for an hour or more. */
+export function fmtElapsed(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes));
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** Whole minutes since a match went live, or null when it has no start time. */
+export function elapsedMinutes(startedAt: Date | null, now: Date): number | null {
+  if (!startedAt) return null;
+  const ms = now.getTime() - startedAt.getTime();
+  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60000)) : null;
+}

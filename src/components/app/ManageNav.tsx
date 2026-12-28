@@ -10,6 +10,7 @@ export function TournamentTabs({ id, active }: { id: string; active: string }) {
         { href: `${base}/registrations`, label: "Registrations", active: active === "registrations" },
         { href: `${base}/teams`, label: "Teams", active: active === "teams" },
         { href: `${base}/schedule`, label: "Schedule", active: active === "schedule" },
+        { href: `${base}/console`, label: "Match day", active: active === "console" },
         { href: `${base}/brackets`, label: "Brackets", active: active === "brackets" },
         { href: `${base}/results`, label: "Results", active: active === "results" },
       ]}

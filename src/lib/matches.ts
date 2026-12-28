@@ -191,13 +191,13 @@ export async function syncLeagueSessionStatus(sessionId: string | null | undefin
   }
 }
 
-/** Mark a scheduled match as in progress (does not accept scores yet). */
+/** Mark a scheduled match as in progress (does not accept scores yet). Starts the court timer. */
 export async function startMatch(matchId: string) {
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match) throw new Error("Match not found.");
   if (match.status !== "SCHEDULED") throw new Error("Only scheduled matches can be started.");
   if (!match.teamAId || !match.teamBId) throw new Error("Both teams must be assigned before starting.");
-  await prisma.match.update({ where: { id: matchId }, data: { status: "IN_PROGRESS" } });
+  await prisma.match.update({ where: { id: matchId }, data: { status: "IN_PROGRESS", startedAt: match.startedAt ?? new Date() } });
   return match;
 }
 
@@ -241,7 +241,7 @@ export async function reopenMatch(matchId: string): Promise<void> {
     }
     await tx.match.update({
       where: { id: matchId },
-      data: { status: "SCHEDULED", winnerTeamId: null, completedAt: null, scoreSource: null, scoreEnteredById: null },
+      data: { status: "SCHEDULED", winnerTeamId: null, completedAt: null, startedAt: null, scoreSource: null, scoreEnteredById: null },
     });
     await tx.matchGame.deleteMany({ where: { matchId } });
     // Team ties keep their lineups but clear the game scores so the tie can be scored again.

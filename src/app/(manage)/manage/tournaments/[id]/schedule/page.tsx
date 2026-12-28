@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarClock, GitBranch, Plus } from "lucide-react";
+import { ArrowLeft, CalendarClock, GitBranch, Play, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { money } from "@/lib/format";
@@ -77,6 +77,9 @@ export default async function TournamentSchedulePage({
             </Link>
             <Link href={`/manage/tournaments/${tournament.id}/prep`} className="btn btn-outline btn-sm">
               Prep Wizard
+            </Link>
+            <Link href={`/manage/tournaments/${tournament.id}/console`} className="btn btn-outline btn-sm">
+              <Play size={14} /> Match day console
             </Link>
             <Link href={`/manage/tournaments/${tournament.id}/brackets`} className="btn btn-primary btn-sm">
               <GitBranch size={14} /> Draws &amp; brackets
