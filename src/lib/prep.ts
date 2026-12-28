@@ -116,9 +116,17 @@ export type PrepMember = {
 export type PrepTeam = {
   id: string;
   name: string;
-  /** Active teams only. */
+  /** Teams in the event only: see teamInPrep. */
   members: PrepMember[];
 };
+
+/**
+ * A team counts for the prep checks when its entry is in the event: confirmed, waiting for
+ * payment, or a manual team with no registration. Waitlisted and cancelled entries do not count.
+ */
+export function teamInPrep(registrationStatus: string | null | undefined): boolean {
+  return registrationStatus == null || registrationStatus === "CONFIRMED" || registrationStatus === "PENDING_PAYMENT";
+}
 
 export type PrepDivision = {
   id: string;

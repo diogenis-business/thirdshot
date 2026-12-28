@@ -9,6 +9,7 @@ import {
   prepPrevStep,
   prepStep,
   ratingIssues,
+  teamInPrep,
   unpaidBalances,
   type PrepDivision,
   type PrepPlayer,
@@ -113,6 +114,20 @@ describe("prep steps", () => {
     expect(prepStep("max-teams")?.label).toBe("Max Teams");
     expect(prepStep("nope")).toBeNull();
     expect(prepStep(undefined)).toBeNull();
+  });
+});
+
+describe("teams in the event", () => {
+  it("counts confirmed and pending-payment entries and manual teams with no registration", () => {
+    expect(teamInPrep("CONFIRMED")).toBe(true);
+    expect(teamInPrep("PENDING_PAYMENT")).toBe(true);
+    expect(teamInPrep(null)).toBe(true);
+    expect(teamInPrep(undefined)).toBe(true);
+  });
+
+  it("leaves out waitlisted and cancelled entries", () => {
+    expect(teamInPrep("WAITLISTED")).toBe(false);
+    expect(teamInPrep("CANCELLED")).toBe(false);
   });
 });
 

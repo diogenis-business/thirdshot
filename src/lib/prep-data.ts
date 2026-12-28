@@ -1,7 +1,7 @@
 import { prisma } from "./db";
 import { fullName } from "./format";
 import { teamDisplayName } from "./team-utils";
-import type { PrepDivision, PrepRegistration } from "./prep";
+import { teamInPrep, type PrepDivision, type PrepRegistration } from "./prep";
 
 export type TournamentPrepData = {
   tournament: {
@@ -54,6 +54,7 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
             select: {
               id: true,
               name: true,
+              tournamentReg: { select: { status: true } },
               members: {
                 select: {
                   role: true,
@@ -123,21 +124,24 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
     ageMax: d.ageMax,
     activeEntries: d._count.registrations,
     waitlisted: registrations.filter((r) => r.divisionId === d.id && r.status === "WAITLISTED").length,
-    teams: d.teams.map((team) => ({
-      id: team.id,
-      name: teamDisplayName({ name: team.name, members: team.members }),
-      members: team.members.map((m) => ({
-        role: m.role,
-        player: {
-          userId: m.user.id,
-          name: fullName(m.user),
-          username: m.user.username,
-          doublesRating: m.user.profile?.duprDoubles ?? null,
-          singlesRating: m.user.profile?.duprSingles ?? null,
-          birthDate: m.user.profile?.birthDate ?? null,
-        },
+    teams: d.teams
+      // Waitlisted and cancelled entries are not in the event, so they do not count in the checks.
+      .filter((team) => teamInPrep(team.tournamentReg?.status))
+      .map((team) => ({
+        id: team.id,
+        name: teamDisplayName({ name: team.name, members: team.members }),
+        members: team.members.map((m) => ({
+          role: m.role,
+          player: {
+            userId: m.user.id,
+            name: fullName(m.user),
+            username: m.user.username,
+            doublesRating: m.user.profile?.duprDoubles ?? null,
+            singlesRating: m.user.profile?.duprSingles ?? null,
+            birthDate: m.user.profile?.birthDate ?? null,
+          },
+        })),
       })),
-    })),
   }));
 
   return {
