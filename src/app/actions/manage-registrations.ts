@@ -18,6 +18,7 @@ import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/li
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { money } from "@/lib/format";
 import { buildQuote, refundCentsFor, refundRuleAt } from "@/lib/pricing";
+import { nightSignupRefundPercent, nightStartDate } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { refundPolicySnapshotText } from "@/lib/refunds";
 import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
@@ -399,6 +400,107 @@ export async function refundCancelledLeagueRegAction(_prev: ActionState, formDat
   } catch (error) {
     if (error instanceof AppError) return fail(error.message);
     console.error("refundCancelledLeagueRegAction", error);
+    return fail("Could not refund that payment. Check the Stripe connection and try again.");
+  }
+}
+
+/* --------------------------- League night sign-ups --------------------------- */
+
+/** The first picked night of a single-night sign-up (the earliest session date). */
+async function nightSignupWithPicks(signupId: string) {
+  return prisma.leagueNightSignup.findUnique({
+    where: { id: signupId },
+    include: {
+      league: true,
+      division: true,
+      payment: true,
+      user: true,
+      picks: { include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
+    },
+  });
+}
+
+function firstNightStart(picks: Array<{ session: { date: Date; startTime: string | null } }>): Date | null {
+  const first = [...picks].sort((a, b) => a.session.date.getTime() - b.session.date.getTime())[0];
+  return first ? nightStartDate(first.session.date, first.session.startTime) : null;
+}
+
+/**
+ * Cancel a single-night sign-up. Same refund choice as a team entry: before the first picked
+ * night starts the organizer can refund the payment in full (tick the box) or keep it; after that
+ * no refund is due. An unpaid checkout is closed and the payment cancelled.
+ */
+export async function cancelLeagueNightSignupAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const signupId = String(formData.get("signupId") || "");
+  const withRefund = formData.get("refund") === "on";
+  try {
+    const signup = await nightSignupWithPicks(signupId);
+    if (!signup) return fail("Sign-up not found.");
+    await assertCanManageLeague(user, signup.league);
+    if (signup.status === "CANCELLED") return fail("This sign-up is already cancelled.");
+
+    const firstStart = firstNightStart(signup.picks);
+    const refundPercent = firstStart ? nightSignupRefundPercent(firstStart, new Date()) : 0;
+    const outcome = await settleCancelledEntryPayment(signup.payment, withRefund, refundPercent);
+    const nights = signup.picks.length;
+    await prisma.$transaction([
+      prisma.leagueNightSignup.update({ where: { id: signup.id }, data: { status: "CANCELLED" } }),
+      prisma.notification.create({
+        data: {
+          userId: signup.userId, type: "REGISTRATION", title: "Night sign-ups cancelled",
+          body: `${signup.league.name} · ${signup.division.name}: your ${nights} single night${nights === 1 ? "" : "s"} were cancelled${paymentOutcomeNote(outcome)}.`,
+          link: "/my-leagues",
+        },
+      }),
+    ]);
+    bust();
+    return ok(cancelledEntryMessage("Night sign-up", outcome));
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("cancelLeagueNightSignupAction", error);
+    return fail("Could not cancel that night sign-up.");
+  }
+}
+
+/** Refund the payment of a cancelled night sign-up when the earlier refund failed, or the payment was kept. */
+export async function refundCancelledLeagueNightSignupAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const signupId = String(formData.get("signupId") || "");
+  try {
+    const signup = await nightSignupWithPicks(signupId);
+    if (!signup) return fail("Sign-up not found.");
+    await assertCanManageLeague(user, signup.league);
+    if (signup.status !== "CANCELLED") return fail("This sign-up is not cancelled. Cancel it to refund its payment.");
+    const payment = signup.payment;
+    if (!payment) return fail("This sign-up has no payment to refund.");
+    if (payment.status !== "PAID") return fail("This payment is not waiting for a refund.");
+
+    const firstStart = firstNightStart(signup.picks);
+    const rulePercent = firstStart ? nightSignupRefundPercent(firstStart, new Date()) : 0;
+    const percent = payment.refundPercent ?? rulePercent;
+    const refundCents = refundCentsFor(payment.amountCents, percent);
+    if (refundCents <= 0) return fail("No refund is due: the first night has started, so the payment is kept.");
+
+    const done = await refundPayment(payment.id, refundCents, percent);
+    const full = done >= payment.amountCents;
+    const nights = signup.picks.length;
+    await prisma.notification.create({
+      data: {
+        userId: signup.userId,
+        type: "REGISTRATION",
+        title: "Refund sent",
+        body: `${signup.league.name} · ${signup.division.name}: ${full ? `your payment of ${money(done)} for ${nights} single night${nights === 1 ? "" : "s"} was refunded in full` : `${money(done)} of ${money(payment.amountCents)} was refunded to you`}.`,
+        link: "/my-leagues",
+      },
+    });
+    bust();
+    return ok(full ? `Refund complete. ${money(done)} went back to the payer.` : `Part refund complete. ${money(done)} (${percent}% of ${money(payment.amountCents)}) went back to the payer.`);
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("refundCancelledLeagueNightSignupAction", error);
     return fail("Could not refund that payment. Check the Stripe connection and try again.");
   }
 }

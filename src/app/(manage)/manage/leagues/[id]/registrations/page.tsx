@@ -15,12 +15,15 @@ import { refundCentsFor, refundRuleAt } from "@/lib/pricing";
 import {
   addLeagueEntryAction,
   approveLeagueApplicationAction,
+  cancelLeagueNightSignupAction,
   cancelLeagueRegAction,
   confirmLeagueRegAction,
   declineLeagueApplicationAction,
   promoteLeagueWaitlistAction,
+  refundCancelledLeagueNightSignupAction,
   refundCancelledLeagueRegAction,
 } from "@/app/actions/manage-registrations";
+import { nightSignupRefundPercent, nightStartDate } from "@/lib/night-signup";
 import { rosterPlayers, substituteMembers } from "@/lib/roster";
 
 export const metadata = { title: "League registrations" };
@@ -62,7 +65,7 @@ export default async function LeagueRegistrationsPage({
       include: {
         division: { select: { name: true } },
         user: { select: { id: true, firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true } } } },
-        picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, sessionNumber: true } } } },
+        picks: { orderBy: { session: { sessionNumber: "asc" } }, include: { session: { select: { name: true, date: true, startTime: true, sessionNumber: true } } } },
         payment: true,
       },
     }),
@@ -289,34 +292,122 @@ export default async function LeagueRegistrationsPage({
             <p className="small muted">No single-night sign-ups match the filters.</p>
           ) : (
             <div className="stack-sm">
-              {nightSignups.map((s) => (
-                <div key={s.id} className="mini-item" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
-                  <Avatar person={s.user} size="sm" />
-                  <div className="mini-item-main">
-                    <strong>
-                      {fullName(s.user)} <span className="muted" style={{ fontWeight: 400 }}>@{s.user.username}</span>
-                    </strong>
-                    <span>
-                      {s.division.name} · {s.picks.map((p) => `${p.session.name} (${fmtDate(p.session.date, "monthDay")})`).join(", ")} · {s.totalCents === 0 ? "Free" : money(s.totalCents)}
-                    </span>
-                    <span>
-                      Signed up {fmtDateTime(s.createdAt)}
-                      {s.payment ? ` · Ref ${s.payment.reference} · ${s.payment.status === "PAID" ? "Paid" : s.payment.status === "PENDING" ? "Awaiting checkout" : s.payment.status.toLowerCase()}` : ""}
-                    </span>
+              {nightSignups.map((s) => {
+                const pay = s.payment;
+                const first = [...s.picks].sort((a, b) => a.session.date.getTime() - b.session.date.getTime())[0];
+                const firstStart = first ? nightStartDate(first.session.date, first.session.startTime) : null;
+                const rulePercent = firstStart ? nightSignupRefundPercent(firstStart, ruleNow) : 0;
+                const cancelledPaid = s.status === "CANCELLED" && pay?.status === "PAID";
+                const retryPercent = pay?.refundPercent ?? rulePercent;
+                const retryCents = cancelledPaid && pay ? refundCentsFor(pay.amountCents, retryPercent) : 0;
+                const canRetryRefund = cancelledPaid && retryCents > 0;
+                const refundCentsNow = s.status !== "CANCELLED" && pay?.status === "PAID" ? refundCentsFor(pay.amountCents, rulePercent) : 0;
+                const nightList = s.picks.map((p) => `${p.session.name} (${fmtDate(p.session.date, "monthDay")})`).join(", ");
+                return (
+                  <div key={s.id} className="mini-item" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
+                    <Avatar person={s.user} size="sm" />
+                    <div className="mini-item-main">
+                      <strong>
+                        {fullName(s.user)} <span className="muted" style={{ fontWeight: 400 }}>@{s.user.username}</span>
+                      </strong>
+                      <span>
+                        {s.division.name} · {nightList} · {s.totalCents === 0 ? "Free" : money(s.totalCents)}
+                      </span>
+                      <span>
+                        Signed up {fmtDateTime(s.createdAt)}
+                        {pay ? ` · Ref ${pay.reference} · ${pay.status === "PAID" ? "Paid" : pay.status === "PENDING" ? "Awaiting checkout" : pay.status.toLowerCase()}` : ""}
+                      </span>
+                    </div>
+                    <div className="row-wrap" style={{ alignItems: "center", gap: 7 }}>
+                      <StatusBadge status={s.status} />
+                      {pay ? (
+                        <>
+                          <Link href={`/receipts/${pay.id}`} className="btn btn-ghost btn-sm">Receipt</Link>
+                          {pay.status === "PENDING" && s.status !== "CANCELLED" ? (
+                            <Link href={`/checkout/${pay.id}`} className="btn btn-outline btn-sm">Open checkout</Link>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                    <div style={{ flexBasis: "100%" }}>
+                      {s.status === "CANCELLED" ? (
+                        <p className="tiny muted" style={{ margin: canRetryRefund ? "4px 0 10px" : "4px 0 0" }}>
+                          Sign-up cancelled.{" "}
+                          {pay?.status === "REFUNDED"
+                            ? pay.refundedCents > 0 && pay.refundedCents < pay.amountCents
+                              ? `${money(pay.refundedCents)} refunded (part refund, ${pay.refundPercent != null ? `${pay.refundPercent}% rule` : "manual"}).`
+                              : "Payment refunded."
+                            : pay?.status === "PAID"
+                              ? pay.refundPercent != null
+                                ? "The refund did not go through."
+                                : "Payment was kept (not refunded)."
+                              : pay?.status === "PENDING"
+                                ? "No payment was taken."
+                                : pay
+                                  ? ""
+                                  : "No payment was made."}
+                        </p>
+                      ) : null}
+                      {/* Keep both forms mounted so their result messages stay visible after the action. */}
+                      <div className="action-row" style={{ alignItems: "flex-end", gap: 12, ...(s.status === "CANCELLED" ? { display: "block" } : {}) }}>
+                        <ActionForm
+                          action={cancelLeagueNightSignupAction}
+                          submitLabel={s.status !== "CANCELLED" ? "Cancel sign-up" : undefined}
+                          submitClassName="btn btn-danger btn-sm"
+                          pendingText="Cancelling…"
+                          actionsClassName=""
+                          confirmTitle={`Cancel ${fullName(s.user)}'s night sign-up?`}
+                          confirmMessage={`This cancels ${fullName(s.user)}'s single-night sign-up for ${s.division.name} (${nightList})${
+                            pay?.status === "PAID"
+                              ? refundCentsNow > 0
+                                ? ". The refund below follows the single-night rule."
+                                : ". The first picked night has started, so the payment is kept."
+                              : pay?.status === "PENDING"
+                                ? " and cancels the unpaid checkout."
+                                : "."
+                          } The player is told.`}
+                          confirmExtra={
+                            refundCentsNow > 0 ? (
+                              <div>
+                                <label className="check">
+                                  <input type="checkbox" name="refund" defaultChecked />
+                                  <span>Refund {money(refundCentsNow)} to the payer (full refund)</span>
+                                </label>
+                                <p className="tiny muted">
+                                  Full refund while the first picked night has not started. Untick the box to keep the payment.
+                                </p>
+                              </div>
+                            ) : undefined
+                          }
+                          confirmLabel="Cancel sign-up"
+                        >
+                          <input type="hidden" name="signupId" value={s.id} />
+                        </ActionForm>
+                        <ActionForm
+                          action={refundCancelledLeagueNightSignupAction}
+                          submitLabel={
+                            !canRetryRefund
+                              ? undefined
+                              : pay?.refundPercent != null
+                                ? `Retry refund · ${money(retryCents)}`
+                                : `Refund ${money(retryCents)} to the payer`
+                          }
+                          submitClassName="btn btn-outline btn-sm"
+                          pendingText="Refunding…"
+                          actionsClassName=""
+                          confirmTitle={`Refund ${money(retryCents)} to the payer?`}
+                          confirmMessage={`This sends ${money(retryCents)} to the payer (${
+                            pay?.refundPercent != null ? `${retryPercent}% refund chosen when the sign-up was cancelled` : "full refund before the first night starts"
+                          }).${pay?.method === "CARD" ? " Stripe refunds the card payment" : " The payment record is marked refunded"}. The sign-up stays cancelled.`}
+                          confirmLabel="Refund"
+                        >
+                          <input type="hidden" name="signupId" value={s.id} />
+                        </ActionForm>
+                      </div>
+                    </div>
                   </div>
-                  <div className="row-wrap" style={{ alignItems: "center", gap: 7 }}>
-                    <StatusBadge status={s.status} />
-                    {s.payment ? (
-                      <>
-                        <Link href={`/receipts/${s.payment.id}`} className="btn btn-ghost btn-sm">Receipt</Link>
-                        {s.payment.status === "PENDING" && s.status !== "CANCELLED" ? (
-                          <Link href={`/checkout/${s.payment.id}`} className="btn btn-outline btn-sm">Open checkout</Link>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

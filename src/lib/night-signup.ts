@@ -37,6 +37,27 @@ export function seasonSavings(input: {
   return { dropInTotalCents, savingsCents, savingsPercent };
 }
 
+/**
+ * When a picked night starts: the session date plus its start time (HH:MM) as a UTC time.
+ * A session with no start time starts at the date's UTC midnight.
+ */
+export function nightStartDate(day: Date | string, startTime?: string | null): Date {
+  const d = typeof day === "string" ? new Date(day) : day;
+  const m = /^(\d{2}):(\d{2})$/.exec((startTime || "").trim());
+  if (!m) return d;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Number(m[1]), Number(m[2])));
+}
+
+/**
+ * Refund share for a cancelled single-night sign-up: 100% before the first picked night starts,
+ * 0% once that night has started. The same share is used for a later refund retry.
+ */
+export function nightSignupRefundPercent(firstNightStart: Date | string, now = new Date()): number {
+  const start = typeof firstNightStart === "string" ? new Date(firstNightStart) : firstNightStart;
+  if (Number.isNaN(start.getTime())) return 0;
+  return start.getTime() > now.getTime() ? 100 : 0;
+}
+
 /** One-line savings label, e.g. "Save $30 (25%) vs 10 drop-in nights". Null when there is no saving. */
 export function seasonSavingsLabel(input: { seasonCents: number; dropInCents: number; nightCount: number }, fmtMoney: (cents: number) => string): string | null {
   const { savingsCents, savingsPercent } = seasonSavings(input);

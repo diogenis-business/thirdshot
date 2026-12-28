@@ -112,7 +112,7 @@ export function paymentOutcomeNote(outcome: EntryPaymentOutcome | null): string 
 }
 
 /** Alert sentence after an entry is cancelled, based on the payment outcome. */
-export function cancelledEntryMessage(entryLabel: "Entry" | "League entry", outcome: EntryPaymentOutcome | null): string {
+export function cancelledEntryMessage(entryLabel: "Entry" | "League entry" | "Night sign-up", outcome: EntryPaymentOutcome | null): string {
   if (outcome?.refunded) return outcome.fullRefund ? `${entryLabel} cancelled and refunded.` : `${entryLabel} cancelled and ${money(outcome.refundedCents)} refunded.`;
   if (outcome?.keptPaid) return `${entryLabel} cancelled. Payment was kept (not refunded).`;
   if (outcome?.cancelledPending) return `${entryLabel} cancelled and unpaid checkout cancelled.`;
