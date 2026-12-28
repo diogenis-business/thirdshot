@@ -8,6 +8,7 @@ import {
   prepNextStep,
   prepPrevStep,
   prepStep,
+  prepStepBuilt,
   ratingIssues,
   teamInPrep,
   unpaidBalances,
@@ -45,6 +46,9 @@ function division(overrides: Partial<PrepDivision> = {}): PrepDivision {
     category: "DOUBLES",
     teamSize: 2,
     maxTeams: 8,
+    bestOf: 1,
+    startTime: null,
+    matchMinutes: null,
     skillMin: null,
     skillMax: null,
     ageMin: null,
@@ -88,24 +92,34 @@ describe("prep steps", () => {
       "Max Teams",
       "Notify Participants",
     ]);
-    expect(PREP_STEPS.filter((s) => s.phase === 1).map((s) => s.id)).toEqual([
+    expect(PREP_STEPS.filter(prepStepBuilt).map((s) => s.id)).toEqual([
       "welcome",
       "unpaid",
       "incomplete",
       "rating",
       "age",
       "field",
+      "simulator",
+      "timeline",
+      "conflicts",
+      "start-times",
       "max-teams",
     ]);
+    expect(PREP_STEPS.filter((s) => !prepStepBuilt(s)).map((s) => s.id)).toEqual(["notify"]);
   });
 
-  it("skips the locked steps when moving back and forward", () => {
+  it("walks all built steps in order and skips the locked ones", () => {
     expect(prepPrevStep("welcome")).toBeNull();
     expect(prepNextStep("welcome")).toBe("unpaid");
-    expect(prepNextStep("field")).toBe("max-teams");
+    expect(prepNextStep("field")).toBe("simulator");
+    expect(prepNextStep("simulator")).toBe("timeline");
+    expect(prepNextStep("timeline")).toBe("conflicts");
+    expect(prepNextStep("conflicts")).toBe("start-times");
+    expect(prepNextStep("start-times")).toBe("max-teams");
     expect(prepNextStep("max-teams")).toBeNull();
     expect(prepPrevStep("simulator")).toBe("field");
-    expect(prepNextStep("simulator")).toBe("max-teams");
+    expect(prepPrevStep("start-times")).toBe("conflicts");
+    expect(prepPrevStep("max-teams")).toBe("start-times");
     expect(prepPrevStep("notify")).toBe("max-teams");
     expect(prepNextStep("notify")).toBeNull();
   });

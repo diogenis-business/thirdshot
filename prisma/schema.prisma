@@ -210,6 +210,8 @@ model Tournament {
   rulesInfo          String?
   startDate          DateTime
   endDate            DateTime
+  /// Prep Wizard: wall-clock start of a tournament day ("HH:MM"). Null means 08:00.
+  dayStart           String?
   regOpensAt         DateTime?
   regClosesAt        DateTime?
   status             String    @default("DRAFT") // DRAFT | PUBLISHED | REGISTRATION_CLOSED | IN_PROGRESS | COMPLETED | CANCELLED
@@ -259,6 +261,10 @@ model Division {
   maxTeams       Int      @default(16)
   entryFeeCents  Int      @default(0)
   bestOf         Int      @default(1)
+  /// Prep Wizard: planned wall-clock start of this division ("HH:MM"). Null means the tournament day start.
+  startTime      String?
+  /// Prep Wizard: minutes per match. Null means 25 for best of 1, 40 for best of 3, 55 for best of 5.
+  matchMinutes   Int?
   gamesTo        Int      @default(11)
   winBy          Int      @default(2)
   pointsCap      Int?

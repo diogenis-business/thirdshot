@@ -14,7 +14,14 @@ import {
   UnpaidPanel,
   WelcomePanel,
 } from "@/components/app/PrepPanels";
-import { loadTournamentPrep } from "@/lib/prep-data";
+import {
+  ConflictsPanel,
+  SimulatorPanel,
+  StartTimesPanel,
+  TimelinePanel,
+  type PrepSimControlsData,
+} from "@/components/app/PrepSchedulePanels";
+import { loadClubDayMatches, loadTournamentPrep } from "@/lib/prep-data";
 import {
   PREP_STEPS,
   ageIssues,
@@ -23,12 +30,29 @@ import {
   prepNextStep,
   prepPrevStep,
   prepStep,
+  prepStepBuilt,
   ratingIssues,
   unpaidBalances,
   type PrepStepId,
 } from "@/lib/prep";
+import {
+  parseSimQuery,
+  playerConflicts,
+  prepDays,
+  resolveDayStart,
+  resolveDivisionStart,
+  resolveMatchMinutes,
+  simQueryString,
+  simulatePrepDay,
+  simulatedPlayerMatches,
+  type PrepSimDivisionInput,
+} from "@/lib/prep-sim";
+import { fmtDate } from "@/lib/format";
+import { rosterPlayers } from "@/lib/roster";
 
 export const metadata = { title: "Prep Wizard" };
+
+const SIM_STEP_IDS: PrepStepId[] = ["simulator", "timeline", "conflicts", "start-times"];
 
 export default async function TournamentPrepPage({
   params,
@@ -51,10 +75,65 @@ export default async function TournamentPrepPage({
   const age = ageIssues(data.divisions, data.tournament.startDate);
   const field = fieldSizeRows(data.divisions);
 
+  // Simulator state lives in the URL: day, ticked courts and teams per division.
+  const dayStart = resolveDayStart(data.tournament.dayStart);
+  const days = prepDays(data.tournament.startDate, data.tournament.endDate);
+  const simQuery = parseSimQuery(sp, {
+    days,
+    courts: data.courts.list,
+    divisions: data.divisions.map((d) => ({ id: d.id, activeTeams: d.teams.length })),
+  });
+  const courts = data.courts.list.filter((c) => simQuery.courtIds.includes(c.id));
+  const divisionInputs: PrepSimDivisionInput[] = data.divisions.map((d) => {
+    const teamCount = simQuery.teamCounts[d.id] ?? d.teams.length;
+    const teams = Array.from({ length: teamCount }, (_, i) => {
+      const actual = d.teams[i];
+      return {
+        name: actual?.name ?? `Team ${i + 1}`,
+        players: actual
+          ? rosterPlayers(actual.members).map((m) => ({ userId: m.player.userId, name: m.player.name }))
+          : [],
+      };
+    });
+    return {
+      id: d.id,
+      name: d.name,
+      format: d.format,
+      teamCount,
+      startMinute: resolveDivisionStart(d.startTime, dayStart),
+      matchMinutes: resolveMatchMinutes(d.matchMinutes, d.bestOf),
+      teams,
+    };
+  });
+  const sim = simulatePrepDay({ dayStart, courts, divisions: divisionInputs });
+
+  // Player Conflicts looks at the simulated slots and every match on this club's calendar that day.
+  const existingMatches = await loadClubDayMatches(data.tournament.clubId, simQuery.day);
+  const conflicts = playerConflicts([...simulatedPlayerMatches(sim, divisionInputs), ...existingMatches]);
+
+  const controls: PrepSimControlsData = {
+    tournamentId: data.tournament.id,
+    step: active.id,
+    days: days.map((d) => ({ value: d, label: fmtDate(`${d}T00:00:00.000Z`, "day") })),
+    day: simQuery.day,
+    courts: data.courts.list,
+    courtIds: simQuery.courtIds,
+    teamCounts: data.divisions.map((d) => ({
+      id: d.id,
+      name: d.name,
+      teamCount: simQuery.teamCounts[d.id] ?? d.teams.length,
+      registered: d.teams.length,
+      maxTeams: d.maxTeams,
+    })),
+  };
+  const simQueryText = simQueryString(simQuery, data.divisions.map((d) => d.id));
+
   const activeTeams = data.divisions.reduce((sum, d) => sum + d.teams.length, 0);
   const entries = data.divisions.reduce((sum, d) => sum + d.activeEntries, 0);
   const openField = field.filter((r) => r.status !== "ok").length;
   const atCapacity = field.filter((r) => r.status === "full").length;
+  // Divisions that cannot be simulated (fewer than 2 teams), plus one when no court is ticked.
+  const unsimulated = sim.divisions.filter((d) => d.matches === 0).length + (sim.courts.length === 0 ? 1 : 0);
 
   const issueCounts: Partial<Record<PrepStepId, number>> = {
     unpaid: unpaid.length,
@@ -62,13 +141,17 @@ export default async function TournamentPrepPage({
     rating: rating.length,
     age: age.length,
     field: openField,
+    simulator: unsimulated,
+    timeline: unsimulated,
+    conflicts: conflicts.length,
+    "start-times": unsimulated,
     "max-teams": atCapacity,
   };
 
   const railSteps: PrepRailStep[] = PREP_STEPS.map((s) => {
     const base = { id: s.id as string, number: s.number, label: s.label };
     if (s.id === active.id) return { ...base, status: "current" };
-    if (s.phase !== 1) return { ...base, status: "locked" };
+    if (!prepStepBuilt(s)) return { ...base, status: "locked" };
     const count = issueCounts[s.id] ?? 0;
     if (s.id === "welcome") return { ...base, status: "check" };
     if (s.id === "max-teams") return { ...base, status: count > 0 ? "issues" : "edit", count };
@@ -76,7 +159,7 @@ export default async function TournamentPrepPage({
   });
 
   const prev = prepPrevStep(active.id);
-  const next = active.phase === 1 ? prepNextStep(active.id) : null;
+  const next = prepStepBuilt(active) ? prepNextStep(active.id) : null;
 
   let panel: ReactNode;
   switch (active.id) {
@@ -107,6 +190,35 @@ export default async function TournamentPrepPage({
       break;
     case "field":
       panel = <FieldPanel tournamentId={data.tournament.id} rows={field} />;
+      break;
+    case "simulator":
+      panel = (
+        <SimulatorPanel
+          controls={controls}
+          sim={sim}
+          settings={{
+            dayStart: data.tournament.dayStart,
+            divisions: data.divisions.map((d) => ({
+              id: d.id,
+              name: d.name,
+              bestOf: d.bestOf,
+              startTime: d.startTime,
+              matchMinutes: d.matchMinutes,
+            })),
+          }}
+        />
+      );
+      break;
+    case "timeline":
+      panel = <TimelinePanel controls={controls} sim={sim} day={simQuery.day} />;
+      break;
+    case "conflicts":
+      panel = (
+        <ConflictsPanel controls={controls} sim={sim} conflicts={conflicts} existingCount={existingMatches.length} />
+      );
+      break;
+    case "start-times":
+      panel = <StartTimesPanel controls={controls} sim={sim} />;
       break;
     case "max-teams":
       panel = <MaxTeamsPanel tournamentId={data.tournament.id} divisions={data.divisions} />;
@@ -153,6 +265,7 @@ export default async function TournamentPrepPage({
       activeStepId={active.id}
       prevStepId={prev}
       nextStepId={next}
+      navQuery={SIM_STEP_IDS.includes(active.id) ? simQueryText : undefined}
     >
       {panel}
     </PrepWizard>

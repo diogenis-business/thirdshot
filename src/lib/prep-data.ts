@@ -1,7 +1,9 @@
 import { prisma } from "./db";
 import { fullName } from "./format";
 import { teamDisplayName } from "./team-utils";
+import { rosterPlayers } from "./roster";
 import { teamInPrep, type PrepDivision, type PrepRegistration } from "./prep";
+import { resolveMatchMinutes, type PrepPlayerMatch } from "./prep-sim";
 
 export type TournamentPrepData = {
   tournament: {
@@ -11,12 +13,15 @@ export type TournamentPrepData = {
     status: string;
     startDate: Date;
     endDate: Date;
+    /** "HH:MM" day start, or null for 08:00. */
+    dayStart: string | null;
     clubId: string;
     clubName: string;
   };
   divisions: PrepDivision[];
   registrations: PrepRegistration[];
-  courts: { active: number; total: number };
+  /** `list` holds the active courts, in name order, for the simulator. */
+  courts: { active: number; total: number; list: Array<{ id: string; name: string }> };
 };
 
 /** Everything the Prep Wizard needs for one tournament, in plain data. */
@@ -30,6 +35,7 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
       status: true,
       startDate: true,
       endDate: true,
+      dayStart: true,
       clubId: true,
       club: { select: { name: true } },
       divisions: {
@@ -41,6 +47,9 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
           category: true,
           teamSize: true,
           maxTeams: true,
+          bestOf: true,
+          startTime: true,
+          matchMinutes: true,
           skillMin: true,
           skillMax: true,
           ageMin: true,
@@ -97,7 +106,8 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
 
   const courtRows = await prisma.court.findMany({
     where: { clubId: tournament.clubId },
-    select: { status: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, status: true },
   });
 
   const registrations: PrepRegistration[] = tournament.registrations.map((r) => ({
@@ -118,6 +128,9 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
     category: d.category,
     teamSize: d.teamSize,
     maxTeams: d.maxTeams,
+    bestOf: d.bestOf,
+    startTime: d.startTime,
+    matchMinutes: d.matchMinutes,
     skillMin: d.skillMin,
     skillMax: d.skillMax,
     ageMin: d.ageMin,
@@ -152,6 +165,7 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
       status: tournament.status,
       startDate: tournament.startDate,
       endDate: tournament.endDate,
+      dayStart: tournament.dayStart,
       clubId: tournament.clubId,
       clubName: tournament.club.name,
     },
@@ -160,6 +174,74 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
     courts: {
       active: courtRows.filter((c) => c.status === "ACTIVE").length,
       total: courtRows.length,
+      list: courtRows.filter((c) => c.status === "ACTIVE").map((c) => ({ id: c.id, name: c.name })),
     },
   };
+}
+
+/**
+ * Matches already on the calendar for this club on one day ("YYYY-MM-DD", UTC wall clock,
+ * the same rule as scheduledAt): tournament and league matches, not cancelled. Player
+ * Conflicts compares these with the simulated slots.
+ */
+export async function loadClubDayMatches(clubId: string, day: string): Promise<PrepPlayerMatch[]> {
+  const start = new Date(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(start.getTime())) return [];
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const rows = await prisma.match.findMany({
+    where: {
+      scheduledAt: { gte: start, lt: end },
+      status: { not: "CANCELLED" },
+      OR: [{ tournament: { clubId } }, { league: { clubId } }],
+    },
+    orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      scheduledAt: true,
+      bestOf: true,
+      court: { select: { name: true } },
+      tournament: { select: { name: true } },
+      league: { select: { name: true } },
+      division: { select: { name: true } },
+      leagueDivision: { select: { name: true } },
+      teamA: {
+        select: {
+          members: {
+            select: { role: true, user: { select: { id: true, firstName: true, lastName: true } } },
+          },
+        },
+      },
+      teamB: {
+        select: {
+          members: {
+            select: { role: true, user: { select: { id: true, firstName: true, lastName: true } } },
+          },
+        },
+      },
+    },
+  });
+
+  const out: PrepPlayerMatch[] = [];
+  for (const m of rows) {
+    if (!m.scheduledAt) continue;
+    const eventName = m.tournament?.name ?? m.league?.name ?? "Club event";
+    const divisionName = m.division?.name ?? m.leagueDivision?.name ?? null;
+    const part = divisionName ? `${eventName} · ${divisionName}` : eventName;
+    const label = m.court?.name ? `${part} · ${m.court.name}` : part;
+    const startMinute = m.scheduledAt.getUTCHours() * 60 + m.scheduledAt.getUTCMinutes();
+    const endMinute = startMinute + resolveMatchMinutes(null, m.bestOf);
+    const players: PrepPlayerMatch["players"] = [];
+    const seen = new Set<string>();
+    for (const team of [m.teamA, m.teamB]) {
+      if (!team) continue;
+      for (const member of rosterPlayers(team.members)) {
+        if (seen.has(member.user.id)) continue;
+        seen.add(member.user.id);
+        players.push({ userId: member.user.id, name: fullName(member.user) });
+      }
+    }
+    if (players.length === 0) continue;
+    out.push({ label, startMinute, endMinute, players });
+  }
+  return out;
 }

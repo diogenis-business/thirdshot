@@ -24,11 +24,18 @@ export type PrepStep = {
   id: PrepStepId;
   number: number;
   label: string;
-  /** 1 = built now with current data, 2 = needs new fields (simulator and times), 3 = notices and exports. */
+  /** 1 = checks with current data, 2 = simulator and times, 3 = notices and exports. */
   phase: PrepPhase;
   /** Why a later step is not built yet. Shown on the locked step panel. */
   note?: string;
 };
+
+/** Steps with a phase up to this number are built: 1 = checks, 2 = simulator and times. */
+export const PREP_BUILT_PHASE: PrepPhase = 2;
+
+export function prepStepBuilt(step: PrepStep): boolean {
+  return step.phase <= PREP_BUILT_PHASE;
+}
 
 export const PREP_STEPS: PrepStep[] = [
   { id: "welcome", number: 1, label: "Welcome", phase: 1 },
@@ -37,34 +44,10 @@ export const PREP_STEPS: PrepStep[] = [
   { id: "rating", number: 4, label: "Rating Check", phase: 1 },
   { id: "age", number: 5, label: "Age Check", phase: 1 },
   { id: "field", number: 6, label: "Field Size", phase: 1 },
-  {
-    id: "simulator",
-    number: 7,
-    label: "Simulator",
-    phase: 2,
-    note: "Needs a day start time, a start time per division and minutes per match. Those three fields do not exist yet.",
-  },
-  {
-    id: "timeline",
-    number: 8,
-    label: "Timeline",
-    phase: 2,
-    note: "Needs the slot plan from the simulator and the same three new fields.",
-  },
-  {
-    id: "conflicts",
-    number: 9,
-    label: "Player Conflicts",
-    phase: 2,
-    note: "Needs the simulator slots to find players booked in two places at the same time.",
-  },
-  {
-    id: "start-times",
-    number: 10,
-    label: "Start Times",
-    phase: 2,
-    note: "Needs the simulator output and the same three new fields.",
-  },
+  { id: "simulator", number: 7, label: "Simulator", phase: 2 },
+  { id: "timeline", number: 8, label: "Timeline", phase: 2 },
+  { id: "conflicts", number: 9, label: "Player Conflicts", phase: 2 },
+  { id: "start-times", number: 10, label: "Start Times", phase: 2 },
   { id: "max-teams", number: 11, label: "Max Teams", phase: 1 },
   {
     id: "notify",
@@ -75,7 +58,7 @@ export const PREP_STEPS: PrepStep[] = [
   },
 ];
 
-const READY_STEPS = PREP_STEPS.filter((s) => s.phase === 1);
+const READY_STEPS = PREP_STEPS.filter(prepStepBuilt);
 
 export function prepStep(id: string | null | undefined): PrepStep | null {
   if (!id) return null;
@@ -133,8 +116,13 @@ export type PrepDivision = {
   name: string;
   format: string;
   category: string;
+  bestOf: number;
   teamSize: number;
   maxTeams: number;
+  /** "HH:MM" planned start, or null to use the tournament day start. */
+  startTime: string | null;
+  /** Minutes per match, or null to use the default for bestOf. */
+  matchMinutes: number | null;
   skillMin: number | null;
   skillMax: number | null;
   ageMin: number | null;

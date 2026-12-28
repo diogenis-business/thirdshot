@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { PageHead } from "@/components/ui";
 import { cn } from "@/lib/format";
-import { prepStep } from "@/lib/prep";
+import { prepStep, prepStepBuilt } from "@/lib/prep";
 
 export type PrepRailStep = {
   id: string;
@@ -21,6 +21,7 @@ export function PrepWizard({
   activeStepId,
   prevStepId,
   nextStepId,
+  navQuery,
   children,
 }: {
   tournamentId: string;
@@ -29,19 +30,22 @@ export function PrepWizard({
   activeStepId: string;
   prevStepId: string | null;
   nextStepId: string | null;
+  /** Extra query text (simulator choices) kept on the Back and Next links. */
+  navQuery?: string;
   children: ReactNode;
 }) {
   const base = `/manage/tournaments/${tournamentId}/prep`;
   const overview = `/manage/tournaments/${tournamentId}`;
   const active = prepStep(activeStepId);
-  const locked = active != null && active.phase !== 1;
+  const locked = active != null && !prepStepBuilt(active);
   const prev = prepStep(prevStepId);
   const next = prepStep(nextStepId);
+  const stepHref = (id: string | undefined) => `${base}?step=${id}${navQuery ? `&${navQuery}` : ""}`;
 
   let forward: ReactNode = <span />;
   if (!locked && next) {
     forward = (
-      <Link href={`${base}?step=${next.id}`} className="btn btn-primary">
+      <Link href={stepHref(next.id)} className="btn btn-primary">
         Next: {next.label} <ArrowRight size={14} />
       </Link>
     );
@@ -97,7 +101,7 @@ export function PrepWizard({
           </section>
           <div className="prep-nav">
             {prev ? (
-              <Link href={`${base}?step=${prev.id}`} className="btn btn-outline">
+              <Link href={stepHref(prev.id)} className="btn btn-outline">
                 <ArrowLeft size={14} /> {locked ? `Back to ${prev.label}` : "Back"}
               </Link>
             ) : (

@@ -1,6 +1,6 @@
 # ThirdShot — Prep Wizard Plan (Tournaments)
 
-Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phases 2 and 3 are not built yet.
+Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 (PDF export, full-page timeline, Notify Participants) is not built yet.
 Written: 28 December 2026.
 
 Reference: one screenshot of CourtCut's Prep Wizard, step 8 (Timeline). The inside
@@ -143,10 +143,25 @@ Welcome, Unpaid Balances, Incomplete Teams, Rating Check, Age Check, Field Size,
 Max Teams, with links to fix pages. Overview and Schedule entry links. Tests.
 Commit and push to `main`.
 
-**Phase 2 — Simulator and times (one migration).** Add the three fields. Steps 7,
-8, 9, 10: Simulator inputs, slot plan, Timeline grid, Player Conflicts, Start
-Times table with Length. Tests for the simulator (round robin, single
-elimination, double elimination, pool play; shared courts; rest rule).
+**Phase 2 — Simulator and times (one migration). Done (28 December 2026).**
+Added the three nullable fields through the direct (non-pooled) database URL.
+Simulator: saves day start, division start time and minutes per match
+(`savePrepTimesAction`); simulates a day from URL choices (day, ticked courts,
+teams per division), nothing is saved to the draw. Output: matches per
+division and the slot plan (code, court, start, end, teams).
+Timeline: court rows x time, coloured blocks per division, header "Day starts
+H:MM · N courts · M matches", day picker, footnote "Times are estimates and
+subject to change." Player Conflicts: overlap and back-to-back checks over the
+simulated slots and every tournament or league match already scheduled at the
+club that day. Start Times: Start, Est. end, Division, Registered teams,
+Simulated teams, Matches, Length. Simulator choices (day, courts, teams per
+division) travel in the URL and on the Back/Next links.
+Files: `src/lib/prep-sim.ts` (pure: clock helpers, simulator, conflicts, URL
+parsing), `src/components/app/PrepSchedulePanels.tsx`, test
+`tests/prep-sim.test.ts`. Round-robin and pool-play matches list real teams;
+knockout rounds after round 1 show TBD and are skipped by the conflict check.
+Tests for the simulator (round robin, single elimination, double elimination,
+pool play; shared courts; rest rule).
 
 **Phase 3 — Output.** Export PDF, full-page timeline, Notify Participants
 (in-app notices; email/SMS later when backlog item 2 lands).

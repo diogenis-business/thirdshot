@@ -15,7 +15,7 @@ import type {
   PrepUnpaidRow,
 } from "@/lib/prep";
 
-function PanelHead({ title, intro, link }: { title: string; intro?: string; link?: { href: string; label: string } }) {
+export function PanelHead({ title, intro, link }: { title: string; intro?: string; link?: { href: string; label: string } }) {
   return (
     <div className="prep-panel-head">
       <div>
@@ -31,7 +31,7 @@ function PanelHead({ title, intro, link }: { title: string; intro?: string; link
   );
 }
 
-function AllClear({ title, children }: { title: string; children?: ReactNode }) {
+export function AllClear({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="alert alert-success" role="status">
       <Check size={17} />
@@ -78,7 +78,7 @@ export function WelcomePanel({
     <>
       <PanelHead
         title="Welcome"
-        intro="This wizard checks the tournament before the day starts. Steps 1–6 and 11 work now. The simulator, timeline, player conflicts, start times and notifications come in later phases."
+        intro="This wizard checks the tournament before the day starts. Steps 1–11 work now. Notifications come in a later phase."
       />
       <div className="rating-grid" style={{ marginBottom: 18 }}>
         <div className="rating-box">

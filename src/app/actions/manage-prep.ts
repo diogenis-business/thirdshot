@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { maxTeamsError } from "@/lib/prep";
+import { prepTimesError } from "@/lib/prep-sim";
 
 /** Save one division's max teams from the Prep Wizard, with the same rules as the division form. */
 export async function savePrepMaxTeamsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -33,5 +34,53 @@ export async function savePrepMaxTeamsAction(_prev: ActionState, formData: FormD
     if (error instanceof AppError) return fail(error.message);
     console.error("savePrepMaxTeamsAction", error);
     return fail("Could not save max teams.");
+  }
+}
+
+/**
+ * Save the Prep Wizard day start (Tournament.dayStart) and, for each division, its start time
+ * (Division.startTime) and minutes per match (Division.matchMinutes). Empty fields store null,
+ * which means "use the default".
+ */
+export async function savePrepTimesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) return fail("Please sign in again.");
+  const tournamentId = String(formData.get("tournamentId") || "");
+  try {
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { clubId: true, divisions: { select: { id: true, name: true } } },
+    });
+    if (!tournament) return fail("Tournament not found.");
+    await assertCanManageTournament(user, tournament);
+
+    const dayStart = String(formData.get("dayStart") || "").trim();
+    const rows = tournament.divisions.map((d) => ({
+      id: d.id,
+      name: d.name,
+      startTime: String(formData.get(`start:${d.id}`) || "").trim(),
+      matchMinutes: String(formData.get(`minutes:${d.id}`) || "").trim(),
+    }));
+    const problem = prepTimesError(dayStart, rows);
+    if (problem) return fail(problem);
+
+    await prisma.$transaction([
+      prisma.tournament.update({ where: { id: tournamentId }, data: { dayStart: dayStart || null } }),
+      ...rows.map((r) =>
+        prisma.division.update({
+          where: { id: r.id },
+          data: {
+            startTime: r.startTime || null,
+            matchMinutes: r.matchMinutes ? Number(r.matchMinutes) : null,
+          },
+        }),
+      ),
+    ]);
+    revalidatePath("/", "layout");
+    return ok("Times saved.");
+  } catch (error) {
+    if (error instanceof AppError) return fail(error.message);
+    console.error("savePrepTimesAction", error);
+    return fail("Could not save the times.");
   }
 }
