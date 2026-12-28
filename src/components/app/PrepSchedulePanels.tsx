@@ -627,10 +627,10 @@ export function NotifyPanel({
     <>
       <PanelHead
         title="Notify Participants"
-        intro="Sends each player an in-app notice with the planned start time of their division. The notices use the current slot plan: the day and courts chosen in the Simulator."
+        intro="Sends each player the planned start time of their division: an in-app notice, plus an email copy when the player has an email address. The notices use the current slot plan: the day and courts chosen in the Simulator."
       />
       <InfoNote>
-        In-app notices only. Email and SMS are not available yet (backlog item 2).
+        Players with an email address get the notice in the app and by email. Players with no email address get the in-app notice only. The result shows how many emails were sent, failed and skipped.
       </InfoNote>
       <div className="tl-head" style={{ marginTop: 12 }}>
         <div>
@@ -693,7 +693,7 @@ export function NotifyPanel({
                 confirmTitle="Send start-time notices?"
                 confirmMessage={`Send an in-app notice to ${total} player${total === 1 ? "" : "s"} across ${ready.length} division${
                   ready.length === 1 ? "" : "s"
-                } with the planned start times?`}
+                } with the planned start times? Players with an email address also get an email copy.`}
                 confirmLabel="Send notices"
               >
                 <input type="hidden" name="tournamentId" value={controls.tournamentId} />

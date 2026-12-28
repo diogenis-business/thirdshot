@@ -16,6 +16,7 @@ import {
   simQueryString,
   simulatePrepDay,
   simulatedPlayerMatches,
+  startTimeEmails,
   startTimeNotices,
   type PrepPlayerMatch,
   type PrepSimCourt,
@@ -468,5 +469,45 @@ describe("start-time notices", () => {
     });
     expect(notices).toHaveLength(1);
     expect(notices[0]!.body).toContain("starts at 6:00 PM");
+  });
+});
+
+describe("start-time emails", () => {
+  const base = {
+    tournamentName: "Brooklyn Winter Open",
+    tournamentSlug: "brooklyn-winter-open",
+    day: "2027-01-16",
+    dayLabel: "Sat, January 16, 2027",
+  };
+  const notices = startTimeNotices({
+    ...base,
+    divisions: [
+      { id: "men", name: "Men's Doubles", startMinute: 480, matches: 3, playerIds: ["u1", "u2", "u3"] },
+      { id: "mixed", name: "Mixed Doubles", startMinute: 600, matches: 6, playerIds: ["u1", "u4"] },
+    ],
+  });
+
+  it("makes one email per player per division and skips players with no email address", () => {
+    const { messages, skipped } = startTimeEmails({
+      notices,
+      emails: { u1: " ann@example.com ", u2: "", u3: "not-an-email", u4: "bo@example.com" },
+      appUrl: "https://thirdshot.app/",
+    });
+    expect(skipped).toBe(2);
+    expect(messages.map((m) => [m.userId, m.to, m.subject])).toEqual([
+      ["u1", "ann@example.com", "Brooklyn Winter Open start time"],
+      ["u1", "ann@example.com", "Brooklyn Winter Open start time"],
+      ["u4", "bo@example.com", "Brooklyn Winter Open start time"],
+    ]);
+    expect(messages[0]!.text).toBe(
+      "Men's Doubles starts at 8:00 AM on Sat, January 16, 2027. Times are estimates and subject to change.\n\nSee the tournament page: https://thirdshot.app/tournaments/brooklyn-winter-open",
+    );
+    expect(messages[1]!.text).toContain("Mixed Doubles starts at 10:00 AM");
+  });
+
+  it("counts every notice as skipped when nobody has an email address", () => {
+    const { messages, skipped } = startTimeEmails({ notices, emails: {}, appUrl: "https://thirdshot.app" });
+    expect(messages).toEqual([]);
+    expect(skipped).toBe(5);
   });
 });

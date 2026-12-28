@@ -1,13 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageTournament } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
 import { maxTeamsError } from "@/lib/prep";
-import { prepTimesError, startTimeNotices } from "@/lib/prep-sim";
+import { prepTimesError, startTimeEmails, startTimeNotices } from "@/lib/prep-sim";
 import { loadPrepDaySetup, notifyDivisions } from "@/lib/prep-data";
+import { deliverEmails, emailAppUrl, isEmailConfigured } from "@/lib/email";
 import { fmtDate } from "@/lib/format";
 
 /** Save one division's max teams from the Prep Wizard, with the same rules as the division form. */
@@ -89,7 +91,8 @@ export async function savePrepTimesAction(_prev: ActionState, formData: FormData
 
 /**
  * Notify Participants: send each player an in-app notice with the planned start time of their
- * division, from the slot plan for the day and courts in the form. Email and SMS are not sent.
+ * division, from the slot plan for the day and courts in the form. Players with an email
+ * address also get an email copy (Resend). SMS is not sent.
  */
 export async function notifyPrepStartTimesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await getCurrentUser();
@@ -116,12 +119,38 @@ export async function notifyPrepStartTimesAction(_prev: ActionState, formData: F
     if (notices.length === 0) {
       return fail("No division has a planned start time and players to notify. Run the Simulator and tick at least one court.");
     }
+    // In-app notices always go out; email is a copy on top of them.
+    const emails = Object.fromEntries(
+      (
+        await prisma.user.findMany({
+          where: { id: { in: [...new Set(notices.map((n) => n.userId))] } },
+          select: { id: true, email: true },
+        })
+      ).map((u) => [u.id, u.email]),
+    );
     await prisma.notification.createMany({ data: notices });
     revalidatePath("/", "layout");
+
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+    const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+    const { messages, skipped } = startTimeEmails({
+      notices,
+      emails,
+      appUrl: emailAppUrl(host ? `${proto}://${host}` : ""),
+    });
+    const configured = isEmailConfigured();
+    const counts = configured ? await deliverEmails(messages) : { sent: 0, failed: 0 };
+
     const divisions = new Set(notices.map((n) => n.body)).size;
-    return ok(
-      `Sent ${notices.length} notice${notices.length === 1 ? "" : "s"} to players in ${divisions} division${divisions === 1 ? "" : "s"}.`,
-    );
+    let message = `Sent ${notices.length} in-app notice${notices.length === 1 ? "" : "s"} to players in ${divisions} division${divisions === 1 ? "" : "s"}.`;
+    if (!configured) {
+      message += " Email not sent: RESEND_API_KEY is not set.";
+      if (skipped > 0) message += ` ${skipped} skipped (no email address).`;
+    } else {
+      message += ` Email: ${counts.sent} sent, ${counts.failed} failed, ${skipped} skipped (no email address).`;
+    }
+    return ok(message);
   } catch (error) {
     if (error instanceof AppError) return fail(error.message);
     console.error("notifyPrepStartTimesAction", error);

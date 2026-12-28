@@ -1,6 +1,6 @@
 # ThirdShot — Prep Wizard Plan (Tournaments)
 
-Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 built (28 December 2026): Timeline has Export PDF (`/manage/tournaments/[id]/prep/timeline-pdf`) and Open Full-Page Timeline (`/manage/tournaments/[id]/prep/timeline`); step 12 Notify Participants sends in-app notices with each division's planned start time. Email and SMS wait for backlog item 2. Tests in `tests/prep-timeline-pdf.test.ts` and `tests/prep-sim.test.ts`.
+Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 built (28 December 2026): Timeline has Export PDF (`/manage/tournaments/[id]/prep/timeline-pdf`) and Open Full-Page Timeline (`/manage/tournaments/[id]/prep/timeline`); step 12 Notify Participants sends in-app notices with each division's planned start time. Email copies added (28 December 2026): each notice also goes by email through Resend when the player has an email address; players with no email address get the in-app notice only. The result shows sent, failed and skipped counts. Without `RESEND_API_KEY`, email is off and the in-app notices still go out. SMS is not built. Tests in `tests/prep-timeline-pdf.test.ts`, `tests/prep-sim.test.ts` and `tests/prep-email.test.ts`.
 Written: 28 December 2026.
 
 Reference: one screenshot of CourtCut's Prep Wizard, step 8 (Timeline). The inside
@@ -175,11 +175,19 @@ in-app `Notification` per player per division (`type: SCHEDULE`, link to the
 public tournament page, body "<Division> starts at <time> on <day>. Times are
 estimates and subject to change."). Players are the roster players of teams in
 the event plus confirmed and pending-payment entry holders. A player in two
-divisions gets one notice for each. Notices only; no email or SMS.
+divisions gets one notice for each. Email copies: each notice is also emailed
+through Resend (`src/lib/email.ts`, batch API, 50 per request) to the player's
+address. Players with no valid email address are counted as skipped. The in-app
+notice is always written first. The result message shows the sent, failed and
+skipped counts. Needs `RESEND_API_KEY` and optionally `EMAIL_FROM` (a verified
+Resend domain); without the key, email is off and the in-app notices still go
+out. No SMS.
 Files: `src/lib/prep-timeline-pdf.ts`, `src/app/(manage)/manage/tournaments/[id]/prep/timeline-pdf/route.ts`,
 `src/app/(manage)/manage/tournaments/[id]/prep/timeline/page.tsx`, `NotifyPanel`
 in `src/components/app/PrepSchedulePanels.tsx`, `notifyPrepStartTimesAction` in
-`src/app/actions/manage-prep.ts`, test `tests/prep-timeline-pdf.test.ts`.
+`src/app/actions/manage-prep.ts`, `startTimeEmails` in `src/lib/prep-sim.ts`,
+`src/lib/email.ts`, tests `tests/prep-timeline-pdf.test.ts` and
+`tests/prep-email.test.ts`.
 
 ---
 

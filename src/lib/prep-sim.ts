@@ -533,6 +533,44 @@ export function startTimeNotices(input: {
   return notices;
 }
 
+export type PrepNoticeEmail = { userId: string; to: string; subject: string; text: string };
+
+/** A trimmed email address when the text looks like one, otherwise null. */
+export function validEmail(value: string | null | undefined): string | null {
+  const v = (value || "").trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : null;
+}
+
+/**
+ * Email copies of the start-time notices: one email per notice, so one per player per
+ * division. A notice whose player has no valid email address is counted as skipped.
+ */
+export function startTimeEmails(input: {
+  notices: PrepStartNotice[];
+  /** Email address by user id. Missing, blank or bad text counts as no email. */
+  emails: Record<string, string | null | undefined>;
+  /** Public app URL, for example "https://thirdshot.app". */
+  appUrl: string;
+}): { messages: PrepNoticeEmail[]; skipped: number } {
+  const messages: PrepNoticeEmail[] = [];
+  let skipped = 0;
+  const base = input.appUrl.trim().replace(/\/+$/, "");
+  for (const n of input.notices) {
+    const to = validEmail(input.emails[n.userId]);
+    if (!to) {
+      skipped++;
+      continue;
+    }
+    messages.push({
+      userId: n.userId,
+      to,
+      subject: n.title,
+      text: `${n.body}\n\nSee the tournament page: ${base}${n.link}`,
+    });
+  }
+  return { messages, skipped };
+}
+
 /* --------------------------------- Query ----------------------------------- */
 
 export type PrepSimQuery = {
