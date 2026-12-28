@@ -57,7 +57,7 @@ export function TvBoard({ data, now, exitHref }: { data: TournamentConsole; now:
               </span>
               <span style={{ color: MUTED, fontSize: 14 }}>Updates by itself every 5 seconds</span>
             </div>
-            <h1 style={{ fontSize: "clamp(28px, 4.2vw, 52px)", lineHeight: 1.05, fontWeight: 800, margin: "10px 0 0", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontSize: "clamp(28px, 4.2vw, 52px)", lineHeight: 1.05, fontWeight: 800, margin: "10px 0 0", letterSpacing: "-0.01em", color: "#f2f6fc" }}>
               {data.tournament.name}
             </h1>
           </div>
