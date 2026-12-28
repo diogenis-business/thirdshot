@@ -212,6 +212,7 @@ describe("court call notices", () => {
   it("notices a player once and skips empty teams, and falls back to the round when no pool is set", () => {
     const shared = match({
       id: "m2",
+      round: 3,
       poolName: null,
       roundName: null,
       teamA: team("a1", "Solo", [{ id: "u1", name: "Ann Lee" }, { id: "u1", name: "Ann Lee" }]),
@@ -225,9 +226,22 @@ describe("court call notices", () => {
       emails: { u1: "ann@example.com" },
     });
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.body).toContain(" · Round 1 · ");
+    expect(notices[0]!.body).toContain(" · Round 3 · ");
     expect(notices[0]!.body).toContain("Solo vs TBD");
     expect(skipped).toBe(0);
+  });
+
+  it("does not repeat the pool name when the round label is the same", () => {
+    const pool = match({ id: "m3", matchNumber: 2, poolName: "Pool A", roundName: "Pool A" });
+    const { notices } = courtCallMessages({
+      match: pool,
+      courtName: "Court 4",
+      eventName: "Brooklyn Winter Open",
+      appUrl: "https://thirdshot.app",
+      emails: {},
+    });
+    expect(notices[0]!.body).toContain("Men's Doubles · Pool A · Match #2: ");
+    expect(notices[0]!.body).not.toContain("Pool A · Pool A");
   });
 });
 

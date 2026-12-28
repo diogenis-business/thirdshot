@@ -36,6 +36,12 @@ export function matchLabel(match: ConsoleMatch): string {
   return `${match.teamA?.name ?? "TBD"} vs ${match.teamB?.name ?? "TBD"}`;
 }
 
+/** Pool and round label without repeats: "Pool A · Semifinal", or "Round 2" when neither is set. */
+export function matchStage(match: ConsoleMatch): string {
+  const parts = [...new Set([match.poolName, match.roundName].filter((x): x is string => !!x && x.trim().length > 0))];
+  return parts.join(" · ") || `Round ${match.round}`;
+}
+
 /** Players in live matches, with the court and match they are playing. */
 export function busyPlayers(matches: ConsoleMatch[], courts: ConsoleCourt[]): Map<string, BusyPlayer> {
   const courtNames = new Map(courts.map((c) => [c.id, c.name]));
@@ -166,7 +172,7 @@ export function courtCallMessages(input: {
   const base = input.appUrl.trim().replace(/\/+$/, "");
   const title = `You're on ${courtName} now`;
   const teams = matchLabel(match);
-  const where = [match.poolName, match.roundName].filter(Boolean).join(" · ") || `Round ${match.round}`;
+  const where = matchStage(match);
   const body = `${eventName} · ${match.divisionName} · ${where} · Match #${match.matchNumber}: ${teams}. Head to ${courtName} for your match.`;
   const link = "/my-matches";
   const notices: CourtCallNotice[] = [];

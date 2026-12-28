@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { requireTournamentManager } from "@/lib/manage";
 import { fmtDateTime } from "@/lib/format";
 import { loadTournamentConsole } from "@/lib/match-console-data";
-import { elapsedMinutes, liveMatchOnCourt, matchLabel, openCourts, queueEntries } from "@/lib/match-console";
+import { elapsedMinutes, liveMatchOnCourt, matchLabel, matchStage, openCourts, queueEntries } from "@/lib/match-console";
 import { ActionForm } from "@/components/client/ActionForm";
 import { ElapsedTimer } from "@/components/app/ConsoleTimer";
 import { Badge, Flash, InfoNote, PageHead, StatCard, firstParam } from "@/components/ui";
@@ -107,7 +107,7 @@ export default async function TournamentConsolePage({
               }
               const started = live.startedAt;
               const initial = elapsedMinutes(started, now) ?? 0;
-              const roundText = [live.poolName, live.roundName].filter(Boolean).join(" · ") || `Round ${live.round}`;
+              const roundText = matchStage(live);
               return (
                 <div key={court.id} className="card card-pad" style={{ borderColor: "var(--lime)", boxShadow: "0 0 0 1px var(--lime) inset" }}>
                   <div className="row-between" style={{ alignItems: "flex-start", gap: 8 }}>
@@ -189,7 +189,7 @@ export default async function TournamentConsolePage({
             <div className="stack-sm" style={{ marginTop: open.length === 0 ? 12 : 0 }}>
               {queue.map(({ match, waitingOn }) => {
                 const isWaiting = waitingOn.length > 0;
-                const roundText = [match.poolName, match.roundName].filter(Boolean).join(" · ") || `Round ${match.round}`;
+                const roundText = matchStage(match);
                 return (
                   <div key={match.id} className="card card-pad" style={{ padding: "14px 17px" }}>
                     <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 8 }}>
