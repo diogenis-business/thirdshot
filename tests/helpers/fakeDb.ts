@@ -19,6 +19,7 @@ type Delegate = {
   create: (args?: any) => Promise<Row>;
   createMany: (args?: any) => Promise<{ count: number }>;
   update: (args?: any) => Promise<Row>;
+  upsert: (args?: any) => Promise<Row>;
   updateMany: (args?: any) => Promise<{ count: number }>;
   delete: (args?: any) => Promise<Row>;
   deleteMany: (args?: any) => Promise<{ count: number }>;
@@ -126,6 +127,18 @@ function delegateFor(name: string): Delegate {
       if (!r) throw new Error(`Record to update not found (${name}).`);
       applyData(r, data);
       return pick(clone(r), select);
+    },
+    async upsert({ where, create, update, select }: any) {
+      const r = find(where);
+      if (r) {
+        applyData(r, update);
+        return pick(clone(r), select);
+      }
+      const row: Row = { ...create };
+      if (row.id == null) row.id = `${name}_${++idSeq}`;
+      if (row.createdAt == null) row.createdAt = new Date();
+      rows().push(row);
+      return pick(clone(row), select);
     },
     async updateMany({ where, data }: any) {
       let count = 0;

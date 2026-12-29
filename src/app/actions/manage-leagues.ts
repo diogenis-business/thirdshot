@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { GENDERS, LEAGUE_FORMATS } from "@/lib/constants";
 import { duprEnabled } from "@/lib/dupr";
+import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
 import { fmtDate, parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
@@ -476,10 +477,15 @@ export async function addSessionSubAction(_prev: ActionState, formData: FormData
     if (!team || team.leagueDivision?.leagueId !== leagueId) return fail("Team not found in this league.");
     const player = await prisma.user.findFirst({
       where: { isActive: true, OR: [{ username: playerQuery }, { email: playerQuery }] },
-      select: { id: true, firstName: true },
+      select: { id: true, firstName: true, lastName: true },
     });
     if (!player) return fail("We could not find a player with that username or email. Ask them to create a free account first.");
     if (team.members.some((m) => m.userId === player.id)) return fail(`${player.firstName} is already on that team's roster.`);
+    // DUPR+ members only: a substitute also plays in the event, so they need PREMIUM_L1.
+    if (league.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
+      if (!gate.ok) return fail(gate.message);
+    }
     const existing = await prisma.leagueSessionSub.findUnique({ where: { sessionId_teamId: { sessionId, teamId } } });
     await prisma.leagueSessionSub.upsert({
       where: { sessionId_teamId: { sessionId, teamId } },
