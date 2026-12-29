@@ -98,7 +98,7 @@ Unit tests: `npm test -- tests/dupr.test.ts` covers payload building, eligibilit
 ## 4. Open items before production keys
 
 1. **Premium events** (`PREMIUM_L1` gating) are not built yet (see User gating).
-2. **Live UAT check**: the singles flow is verified live (section 6). Still to check live: a doubles match with all four players connected, and the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
+2. **Live UAT check**: the singles and doubles flows are verified live (section 6). Still to check: the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
 3. **Four UAT test emails** were sent and the four DUPR UAT users are verified. DUPR offered a UAT test club with User 1 as administrator; it is pending and not needed for our integration (we submit as `PARTNER` with no club ID).
 4. Official DUPR ratings are shown on profiles, but division rating checks, team average checks and rankings still use the manual club ratings (`PlayerProfile.duprDoubles` / `duprSingles`). Moving those reads to the connected DUPR rating is a follow-up change.
 5. Resetting a draw deletes local matches. Remove sent matches on the DUPR tab first; the DUPR records are not deleted automatically by a draw reset.
@@ -137,13 +137,14 @@ ThirdShot
 Tested against the DUPR UAT API with the site keys in Production and the production database:
 
 - **Partner token and webhook.** The partner token call succeeded and the RATING webhook was registered at `https://thirdshot-app.vercel.app/api/dupr/webhook`. DUPR called the URL during registration and the site answered `200`.
-- **SSO connect.** User 1 (`diogenis.test1@gmail.com`) and User 2 (`diogenis.test2@gmail.com`) connected from Profile through the DUPR sign-in page. Both links saved; entitlements returned `BASIC_L1`; both players were subscribed to the rating webhook. Their first seed events had null ratings, as expected for new UAT users.
-- **Test event.** An unpublished test club (`ThirdShot UAT Test Club`) and a draft tournament (`DUPR UAT Test Event`, slug `dupr-uat-test-event`, division `UAT Singles`) with the **Send results to DUPR** switch on were created in the production database for the test. The event is hidden from the public site.
+- **SSO connect.** All four UAT users connected from Profile through the DUPR sign-in page (`diogenis.test1@gmail.com`, `diogenis.test2@gmail.com`, `diogenis.work@gmail.com`, `diogenis.inbox@gmail.com`). All four links saved; entitlements returned `BASIC_L1`; all four were subscribed to the rating webhook. Their first seed events had null ratings, as expected for new UAT users.
+- **Test event.** An unpublished test club (`ThirdShot UAT Test Club`) and a draft tournament (`DUPR UAT Test Event`, slug `dupr-uat-test-event`, divisions `UAT Singles` and `UAT Doubles`) with the **Send results to DUPR** switch on were created in the production database for the test. The event is hidden from the public site.
 - **Create.** A completed singles match (User 1 beat User 2 11–7) was sent: DUPR accepted it and returned match code `6252945872`; the identifier was `thirdshot-<matchId>-1`.
 - **Update.** The score was changed to 11–9 and sent again: DUPR accepted the update for the same match code and identifier.
 - **Delete.** The first delete attempt returned a DUPR server error; a retry deleted the match (a later read returned "has been deleted").
 - **Re-send after remove.** Sending again created a new DUPR match (`4740357795`) with identifier `thirdshot-<matchId>-2`. Later sends created `5164380281` (`-3`) and, after a direct delete at DUPR, `5264715573` (`-4`). No identifier was reused.
-- **Rating webhook.** After the match results reached DUPR, the RATING webhook updated the saved ratings: for example User 1 singles 3.56655 and User 2 singles 3.43343 after the first send, and 3.55 / 3.45 after later sends. The public player profiles showed "3.55 DUPR singles" and "3.45 DUPR singles".
+- **Doubles.** All four connected users played a two-game doubles match (User 1 + User 3 beat User 2 + User 4, 11–8 and 11–6). DUPR accepted it and returned match code `5449543949` (`thirdshot-<matchId>-1`).
+- **Rating webhook.** After the match results reached DUPR, the RATING webhook updated the saved ratings. Singles: User 1 3.56655 and User 2 3.43343 after the first send, then 3.55 / 3.45 (public profiles showed "3.55 DUPR singles" and "3.45 DUPR singles"). Doubles after the doubles match: winners 3.60503, losers 3.39496 for all four players.
 - **Changes from the live test.** The remove action now retries a DUPR server error, records a match that DUPR says is already deleted as Removed, and a send or update on a match DUPR reports as deleted creates a new match with the next identifier version instead of failing.
 
-The unpublished test event, club and match stay in the production database for the DUPR review. Not checked live: doubles (only two DUPR users were connected at test time) and the organizer and admin pages in a browser.
+The unpublished test event, club and matches stay in the production database for the DUPR review. Not checked live: the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
