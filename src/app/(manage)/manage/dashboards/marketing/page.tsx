@@ -7,7 +7,7 @@ import { fmtDate } from "@/lib/format";
 import { Badge, EmptyState, PageHead, StatCard, StatusBadge } from "@/components/ui";
 import { DashboardTabs } from "@/components/app/ManageNav";
 import { loadMarketing } from "@/lib/dashboard-data";
-import { pushIdeas, type MarketingRow } from "@/lib/dashboards";
+import { MIN_VIEWS_FOR_CONVERSION, pushIdeas, type MarketingRow } from "@/lib/dashboards";
 
 export const metadata = { title: "Marketing dashboard" };
 
@@ -61,7 +61,11 @@ export default async function DashboardMarketingPage() {
         <StatCard
           label="Views to sign-ups"
           value={totals.conversionPercent == null ? "—" : `${totals.conversionPercent}%`}
-          hint={totals.views > 0 ? `${totals.signups} sign-ups from ${totals.views} views` : "No views in the last 30 days yet"}
+          hint={
+            totals.conversionPercent == null
+              ? `Needs at least ${MIN_VIEWS_FOR_CONVERSION} views (${totals.views} so far)`
+              : `${totals.signups} sign-ups from ${totals.views} views`
+          }
           icon={<TrendingUp />}
         />
         <StatCard
@@ -182,7 +186,7 @@ export default async function DashboardMarketingPage() {
             <span className="eyebrow">Sign-ups</span>
             <h3 style={{ marginTop: 4 }}>Entries in the last 30 days</h3>
             <p className="small muted mt-2" style={{ lineHeight: 1.55 }}>
-              Every entry created in the last 30 days counts, including entries still waiting to pay. Cancelled entries do not count. Conversion is sign-ups divided by views.
+              Every entry created in the last 30 days counts, including entries still waiting to pay. Cancelled entries do not count. Conversion is sign-ups divided by views, and it shows once an event page has at least {MIN_VIEWS_FOR_CONVERSION} views.
             </p>
           </div>
           <div className="side-box">

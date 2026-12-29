@@ -305,18 +305,28 @@ export type MarketingEventInput = {
 export type MarketingRow = MarketingEventInput & {
   spotsLeft: number;
   fillPercent: number;
-  /** Sign-ups as a percentage of views, one decimal. Null when there are no views. */
+  /**
+   * Sign-ups as a percentage of views, one decimal. Null until the event page has at least
+   * MIN_VIEWS_FOR_CONVERSION views, because a handful of views gives a misleading rate.
+   */
   conversionPercent: number | null;
   /** Whole days until the start date (UTC). Today is 0, past events are negative. */
   daysToStart: number;
 };
+
+/** Fewer views than this give a conversion rate too noisy to show. */
+export const MIN_VIEWS_FOR_CONVERSION = 30;
+
+export function conversionPercentOf(views: number, signups: number): number | null {
+  return views >= MIN_VIEWS_FOR_CONVERSION ? Math.round((signups / views) * 1000) / 10 : null;
+}
 
 export function marketingRow(input: MarketingEventInput, now = new Date()): MarketingRow {
   const maxTeams = Math.max(0, input.maxTeams);
   const registered = Math.max(0, input.registered);
   const spotsLeft = Math.max(0, maxTeams - registered);
   const fillPercent = maxTeams > 0 ? Math.min(100, Math.round((registered / maxTeams) * 100)) : 0;
-  const conversionPercent = input.views > 0 ? Math.round((input.signups / input.views) * 1000) / 10 : null;
+  const conversionPercent = conversionPercentOf(input.views, input.signups);
   return {
     ...input,
     registered,
@@ -346,7 +356,7 @@ export function marketingTotals(rows: MarketingRow[]): MarketingTotals {
   return {
     views,
     signups,
-    conversionPercent: views > 0 ? Math.round((signups / views) * 1000) / 10 : null,
+    conversionPercent: conversionPercentOf(views, signups),
     openEvents,
   };
 }
@@ -415,7 +425,7 @@ export function pushIdeas(rows: MarketingRow[], now = new Date()): PushIdea[] {
       }, row.daysToStart);
     }
 
-    if (open && row.views >= 30 && row.spotsLeft > 0 && row.conversionPercent != null && row.conversionPercent < 5) {
+    if (open && row.spotsLeft > 0 && row.conversionPercent != null && row.conversionPercent < 5) {
       add({
         key: `${key}-conversion`,
         priority: 2,

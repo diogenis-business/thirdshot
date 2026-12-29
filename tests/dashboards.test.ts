@@ -210,12 +210,16 @@ describe("marketing rows and totals", () => {
     expect(row.daysToStart).toBe(7);
   });
 
-  it("treats today as 0 days, past events as negative and no views as no conversion", () => {
+  it("treats today as 0 days, past events as negative and needs 30 views before showing a conversion rate", () => {
     expect(marketingRow(event({ startDate: new Date("2026-12-29T23:00:00.000Z") }), NOW).daysToStart).toBe(0);
     expect(marketingRow(event({ startDate: new Date("2026-12-20T00:00:00.000Z") }), NOW).daysToStart).toBe(-9);
     const row = marketingRow(event({ views: 0, signups: 3 }), NOW);
     expect(row.conversionPercent).toBeNull();
     expect(row.spotsLeft).toBe(10);
+    // A few views with sign-ups from before tracking started must not show as a huge rate.
+    expect(marketingRow(event({ views: 2, signups: 135 }), NOW).conversionPercent).toBeNull();
+    expect(marketingRow(event({ views: 29, signups: 5 }), NOW).conversionPercent).toBeNull();
+    expect(marketingRow(event({ views: 30, signups: 3 }), NOW).conversionPercent).toBe(10);
   });
 
   it("never shows negative open spots when an event is over capacity", () => {
@@ -232,6 +236,7 @@ describe("marketing rows and totals", () => {
     ];
     expect(marketingTotals(rows)).toEqual({ views: 200, signups: 10, conversionPercent: 5, openEvents: 2 });
     expect(marketingTotals([]).conversionPercent).toBeNull();
+    expect(marketingTotals([marketingRow(event({ views: 2, signups: 135 }), NOW)]).conversionPercent).toBeNull();
   });
 });
 
