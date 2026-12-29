@@ -1,6 +1,6 @@
 # ThirdShot — DUPR partner compliance summary and review guide
 
-Status: 29 December 2026. Covers the UAT integration built on this date. Not yet tested against the live DUPR UAT API (the keys are not in the site environment yet).
+Status: 29 December 2026. Covers the UAT integration built on this date. The singles flow was tested live against the DUPR UAT API on 29 December 2026 (see section 6).
 
 Platform link: <https://thirdshot-app.vercel.app>
 
@@ -82,7 +82,7 @@ Not used. Matches are submitted as `PARTNER` with no `clubId`. ThirdShot clubs a
 
 ## 3. Test steps for the DUPR review team
 
-Test accounts: ThirdShot needs four accounts whose email addresses match the four DUPR UAT test users that DUPR verifies. Each player then connects DUPR from Profile.
+Test accounts: the four ThirdShot accounts match the four DUPR UAT test users (emails `diogenis.test1@gmail.com`, `diogenis.test2@gmail.com`, `diogenis.work@gmail.com`, `diogenis.inbox@gmail.com`). Ask ThirdShot for the test password. Each player then connects DUPR from Profile.
 
 1. Open <https://thirdshot-app.vercel.app> and sign in with one of the test accounts.
 2. Open **Profile → DUPR → Connect DUPR account**. Sign in with the matching DUPR UAT user on DUPR's page and accept the consent screen. The dialog closes and the profile shows the DUPR ID, doubles and singles ratings, and "Eligible" for rated play.
@@ -98,11 +98,12 @@ Unit tests: `npm test -- tests/dupr.test.ts` covers payload building, eligibilit
 ## 4. Open items before production keys
 
 1. **Premium events** (`PREMIUM_L1` gating) are not built yet (see User gating).
-2. **Live UAT check** is not done yet. It starts when the UAT keys are saved as Freebuff project secrets and in the site environment.
-3. **Four UAT test emails** must be sent to DUPR so they can create the four DUPR UAT users. Use emails the team can open, log out of DUPR between each verification link, and remember the links last 30 minutes. A UAT club can be requested if needed; ThirdShot does not use DUPR club submission, so a club is only needed if DUPR wants to test club roles.
+2. **Live UAT check**: the singles flow is verified live (section 6). Still to check live: a doubles match with all four players connected, and the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
+3. **Four UAT test emails** were sent and the four DUPR UAT users are verified. DUPR offered a UAT test club with User 1 as administrator; it is pending and not needed for our integration (we submit as `PARTNER` with no club ID).
 4. Official DUPR ratings are shown on profiles, but division rating checks, team average checks and rankings still use the manual club ratings (`PlayerProfile.duprDoubles` / `duprSingles`). Moving those reads to the connected DUPR rating is a follow-up change.
 5. Resetting a draw deletes local matches. Remove sent matches on the DUPR tab first; the DUPR records are not deleted automatically by a draw reset.
 6. Webhook bodies are not signed, so the endpoint cannot prove a caller is DUPR; it only updates players already linked by SSO.
+7. **Remove right after a send or update**: DUPR UAT can answer a delete with a temporary server error when the match was just created or changed. The site tries the delete up to 3 times, then asks the organizer to try again in a moment. A match already deleted at DUPR is recorded as Removed, and a later send creates a new match with the next identifier version.
 
 ## 5. Draft email to DUPR (tech@mydupr.com)
 
@@ -130,3 +131,19 @@ Step-by-step test directions are in docs/DUPR_COMPLIANCE.md section 3 (included 
 Thank you,
 
 ThirdShot
+
+## 6. Live UAT test results (29 December 2026)
+
+Tested against the DUPR UAT API with the site keys in Production and the production database:
+
+- **Partner token and webhook.** The partner token call succeeded and the RATING webhook was registered at `https://thirdshot-app.vercel.app/api/dupr/webhook`. DUPR called the URL during registration and the site answered `200`.
+- **SSO connect.** User 1 (`diogenis.test1@gmail.com`) and User 2 (`diogenis.test2@gmail.com`) connected from Profile through the DUPR sign-in page. Both links saved; entitlements returned `BASIC_L1`; both players were subscribed to the rating webhook. Their first seed events had null ratings, as expected for new UAT users.
+- **Test event.** An unpublished test club (`ThirdShot UAT Test Club`) and a draft tournament (`DUPR UAT Test Event`, slug `dupr-uat-test-event`, division `UAT Singles`) with the **Send results to DUPR** switch on were created in the production database for the test. The event is hidden from the public site.
+- **Create.** A completed singles match (User 1 beat User 2 11–7) was sent: DUPR accepted it and returned match code `6252945872`; the identifier was `thirdshot-<matchId>-1`.
+- **Update.** The score was changed to 11–9 and sent again: DUPR accepted the update for the same match code and identifier.
+- **Delete.** The first delete attempt returned a DUPR server error; a retry deleted the match (a later read returned "has been deleted").
+- **Re-send after remove.** Sending again created a new DUPR match (`4740357795`) with identifier `thirdshot-<matchId>-2`. Later sends created `5164380281` (`-3`) and, after a direct delete at DUPR, `5264715573` (`-4`). No identifier was reused.
+- **Rating webhook.** After the match results reached DUPR, the RATING webhook updated the saved ratings: for example User 1 singles 3.56655 and User 2 singles 3.43343 after the first send, and 3.55 / 3.45 after later sends. The public player profiles showed "3.55 DUPR singles" and "3.45 DUPR singles".
+- **Changes from the live test.** The remove action now retries a DUPR server error, records a match that DUPR says is already deleted as Removed, and a send or update on a match DUPR reports as deleted creates a new match with the next identifier version instead of failing.
+
+The unpublished test event, club and match stay in the production database for the DUPR review. Not checked live: doubles (only two DUPR users were connected at test time) and the organizer and admin pages in a browser.

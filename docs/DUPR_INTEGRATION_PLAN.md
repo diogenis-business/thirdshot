@@ -1,6 +1,6 @@
 # ThirdShot — Optional DUPR Result Submission: Integration Plan
 
-Status: phases 1–2 built on 29 December 2026 (see section 9). UAT keys received; the live UAT test waits for the keys in the site environment.
+Status: phases 1–2 built on 29 December 2026 (see section 9). The live UAT singles flow was verified on 29 December 2026 (see `docs/DUPR_COMPLIANCE.md` section 6).
 Written: 22 December 2026.
 
 References:
@@ -211,4 +211,4 @@ What was built, and the choices taken on the open questions:
 - **Data.** Migration `20261229020000_dupr_integration` adds `DuprConnection`, `DuprMatchSubmission`, `DuprSetting`, and `duprSubmit` / `duprMatchType` on `Tournament` and `League`. Applied to the production and demo databases (22 migrations).
 - **Code.** `src/lib/dupr.ts` (pure rules and HTTP client), `src/lib/dupr-server.ts` (database side), `src/components/client/DuprConnect.tsx` (SSO dialog), `src/components/app/DuprResultsPanel.tsx`, `/manage/tournaments/[id]/dupr`, `/manage/leagues/[id]/dupr`, `/admin/dupr`, `/api/dupr/webhook`, `/api/dupr/sso`, `src/app/actions/dupr.ts`. The profile page, public player profile, tournament and league forms, score completion, manage tabs and admin navigation were updated.
 - **Tests.** `tests/dupr.test.ts` (32 tests, fake fetch) and `tsc --noEmit` pass. The production build passes.
-- **Not verified.** No live call to DUPR UAT has been made yet: the Client Key and Client Secret are not in the site environment. The SSO iframe exchange, rating webhook delivery and real match create/update/delete must be tested after the keys are added. See `docs/DUPR_COMPLIANCE.md` for the test steps and the remaining gaps (premium-only events, club link, team ties, official ratings in rankings).
+- **Live UAT check (29 December 2026).** With the UAT keys in the site environment, the partner token, webhook registration, SSO connect for two users, match create, update, delete, re-send with a new identifier, rating webhook updates and the public profile display all worked. The live test found and fixed two remove cases: a DUPR server error is retried, and a match already deleted at DUPR is recorded as Removed (a later send creates a new match with the next identifier version). Doubles with four connected players and the organizer and admin pages in a browser are still to check. See `docs/DUPR_COMPLIANCE.md` section 6 for details and section 4 for the remaining gaps (premium-only events, club link, team ties, official ratings in rankings).

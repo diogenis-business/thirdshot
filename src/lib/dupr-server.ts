@@ -445,6 +445,11 @@ function connectedPlayersNeedingRefresh(match: DuprMatchRow): string[] {
   return [...ids];
 }
 
+/** True when DUPR says the match no longer exists (for example it was deleted at DUPR directly). */
+function duprMatchGone(error: unknown): boolean {
+  return error instanceof dupr.DuprApiError && (error.status === 410 || /has been deleted/i.test(error.message));
+}
+
 export type DuprSendResult = { ok: boolean; message: string; blocked?: boolean };
 
 /**
@@ -514,20 +519,34 @@ export async function sendMatchToDupr(matchId: string, actor: { userId: string }
   try {
     if (mode === "UPDATE") {
       const savedCode = (existing as NonNullable<typeof existing>).matchCode as string;
-      const result = await dupr.updateDuprMatch(cfg, savedCode, payload);
+      try {
+        const result = await dupr.updateDuprMatch(cfg, savedCode, payload);
+        await prisma.duprMatchSubmission.update({
+          where: { matchId },
+          data: {
+            status: "SUBMITTED",
+            matchCode: result.matchCode,
+            hashedMatchCode: result.hashedMatchCode ?? (existing as NonNullable<typeof existing>).hashedMatchCode,
+            submittedAt: new Date(),
+            lastError: null,
+          },
+        });
+        return { ok: true, message: `Match updated in DUPR (match ${result.matchCode}).` };
+      } catch (error) {
+        // The saved DUPR match was deleted at DUPR directly. Send it again as a new match with a new identifier.
+        if (!duprMatchGone(error)) throw error;
+      }
+    }
+    const createVersion = mode === "UPDATE" ? version + 1 : version;
+    const createIdentifier = mode === "UPDATE" ? dupr.duprIdentifier(matchId, createVersion) : identifier;
+    const createPayload = createIdentifier === payload.identifier ? payload : { ...payload, identifier: createIdentifier };
+    if (mode === "UPDATE") {
       await prisma.duprMatchSubmission.update({
         where: { matchId },
-        data: {
-          status: "SUBMITTED",
-          matchCode: result.matchCode,
-          hashedMatchCode: result.hashedMatchCode ?? (existing as NonNullable<typeof existing>).hashedMatchCode,
-          submittedAt: new Date(),
-          lastError: null,
-        },
+        data: { identifier: createIdentifier, version: createVersion, status: "PENDING", requestJson: JSON.stringify(createPayload), lastError: null },
       });
-      return { ok: true, message: `Match updated in DUPR (match ${result.matchCode}).` };
     }
-    const created = await dupr.createDuprMatch(cfg, payload);
+    const created = await dupr.createDuprMatch(cfg, createPayload);
     await prisma.duprMatchSubmission.update({
       where: { matchId },
       data: {
@@ -556,14 +575,31 @@ export async function removeMatchFromDupr(matchId: string): Promise<DuprSendResu
   const existing = await prisma.duprMatchSubmission.findUnique({ where: { matchId } });
   if (!existing || existing.status === "REMOVED") return { ok: false, blocked: true, message: "This match has not been sent to DUPR." };
   if (!existing.matchCode) return { ok: false, blocked: true, message: "This match has no DUPR match code. It was never sent." };
-  try {
-    await dupr.deleteDuprMatch(cfg, existing.matchCode, existing.identifier);
-    await prisma.duprMatchSubmission.update({
+  const markRemoved = () =>
+    prisma.duprMatchSubmission.update({
       where: { matchId },
       data: { status: "REMOVED", removedAt: new Date(), lastError: null },
     });
+  try {
+    // A 5xx from DUPR right after a create or update can be transient; try up to 3 times.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await dupr.deleteDuprMatch(cfg, existing.matchCode, existing.identifier);
+        break;
+      } catch (error) {
+        const transient = error instanceof dupr.DuprApiError && error.status >= 500;
+        if (!transient || attempt >= 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+      }
+    }
+    await markRemoved();
     return { ok: true, message: "Match removed from DUPR. DUPR reverses its rating impact." };
   } catch (error) {
+    // The match is already gone at DUPR (for example it was deleted there directly): record it as removed.
+    if (duprMatchGone(error)) {
+      await markRemoved();
+      return { ok: true, message: "Match removed from DUPR. DUPR reverses its rating impact." };
+    }
     return { ok: false, message: `DUPR did not remove this match: ${dupr.duprErrorMessage(error)}` };
   }
 }
