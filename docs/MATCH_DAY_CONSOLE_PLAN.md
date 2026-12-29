@@ -51,7 +51,8 @@ written to matches; the Prep Wizard stays a plan.
   console says it is live; returning a match to the queue sends no notice. The match page
   **Start match** button sends the same court call when the match already has a court
   (tournament or league match), using the same event, division, round and team details,
-  and its message shows the player count and email results.
+  and its message shows the player count and email results. The message stays on the page
+  after the refresh (in the page link, like the console banner).
 - Guards (pure `assignProblem`): court must be active and belong to the club; no live match
   on that court; no player still in a live match; both teams set; match still scheduled.
 - Court timer safety: `startMatch` (match page Start button) sets `startedAt` when empty;

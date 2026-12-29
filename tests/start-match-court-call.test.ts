@@ -17,7 +17,21 @@ vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ host: "example.com", "x-forwarded-proto": "https" })),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn(), notFound: vi.fn() }));
+const redirectState = vi.hoisted(() => ({ calls: [] as string[] }));
+
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    redirectState.calls.push(url);
+    const error = new Error("NEXT_REDIRECT") as Error & { digest?: string };
+    error.digest = `NEXT_REDIRECT;replace;${url};303;`;
+    throw error;
+  },
+  notFound: () => {
+    const error = new Error("NEXT_NOT_FOUND") as Error & { digest?: string };
+    error.digest = "NEXT_NOT_FOUND";
+    throw error;
+  },
+}));
 
 import { startMatchAction } from "@/app/actions/manage-matches";
 import { notifyCourtCall } from "@/lib/court-calls";
@@ -79,9 +93,23 @@ function seedMatch(opts: { courtId: string | null }) {
 }
 
 async function runStart() {
+  redirectState.calls = [];
   const data = new FormData();
   data.set("matchId", "match_1");
-  return startMatchAction(emptyActionState, data);
+  try {
+    const result = await startMatchAction(emptyActionState, data);
+    return { result, redirect: null as string | null };
+  } catch (error) {
+    if ((error as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) {
+      return { result: null, redirect: redirectState.calls[redirectState.calls.length - 1] };
+    }
+    throw error;
+  }
+}
+
+/** The notice text carried back to the match page in the redirect link. */
+function noticeOf(redirect: string | null) {
+  return new URL(redirect ?? "", "https://example.com").searchParams.get("notice");
 }
 
 beforeEach(() => {
@@ -101,10 +129,11 @@ describe("startMatchAction: court call when the match already has a court", () =
       failed: false,
     });
 
-    const res = await runStart();
+    const { result, redirect } = await runStart();
 
-    expect(res!.ok).toBe(true);
-    expect(res!.message).toBe(
+    expect(result).toBeNull();
+    expect(redirect).toMatch(/^\/manage\/matches\/match_1\?notice=/);
+    expect(noticeOf(redirect)).toBe(
       "Match marked in progress on Court 1. Enter scores when the games finish. 4 players notified. Email: 2 sent, 0 failed, 0 skipped (no email address).",
     );
     expect(notifyCourtCall).toHaveBeenCalledWith(
@@ -131,10 +160,10 @@ describe("startMatchAction: court call when the match already has a court", () =
   it("sends no court call when the match has no court", async () => {
     seedMatch({ courtId: null });
 
-    const res = await runStart();
+    const { result, redirect } = await runStart();
 
-    expect(res!.ok).toBe(true);
-    expect(res!.message).toBe("Match marked in progress. Enter scores when the games finish.");
+    expect(result).toBeNull();
+    expect(noticeOf(redirect)).toBe("Match marked in progress. Enter scores when the games finish.");
     expect(notifyCourtCall).not.toHaveBeenCalled();
     expect(tableRow("match", "match_1")!.status).toBe("IN_PROGRESS");
   });
@@ -150,9 +179,9 @@ describe("startMatchAction: court call when the match already has a court", () =
       failed: true,
     });
 
-    const res = await runStart();
+    const { result, redirect } = await runStart();
 
-    expect(res!.ok).toBe(true);
-    expect(res!.message).toBe("Match marked in progress on Court 1. Enter scores when the games finish. Player notices could not be sent.");
+    expect(result).toBeNull();
+    expect(noticeOf(redirect)).toBe("Match marked in progress on Court 1. Enter scores when the games finish. Player notices could not be sent.");
   });
 });

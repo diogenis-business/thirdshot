@@ -152,8 +152,11 @@ export async function startMatchAction(_prev: ActionState, formData: FormData): 
         notice += outcome.failed ? " Player notices could not be sent." : courtCallReport(outcome);
       }
     }
-    return ok(notice);
+    // Return to the match page with the notice in the link so the message stays on screen
+    // after the Start match form is replaced by the live match view.
+    redirect(`/manage/matches/${matchId}?notice=${encodeURIComponent(notice)}`);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (error instanceof AppError) return fail(error.message);
     console.error("startMatchAction", error);
     return fail(error instanceof Error ? error.message : "Could not start the match.");
