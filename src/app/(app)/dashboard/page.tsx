@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { duprEnabled } from "@/lib/dupr";
 import { fmtDate, fmtDateTime, fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
 import { eventLink, matchPerspective, playerMatchInclude, playerMatchWhere } from "@/lib/player";
 import { Avatar, Badge, Flash, PageHead, StatCard, StatusBadge, firstParam } from "@/components/ui";
@@ -31,6 +32,7 @@ export default async function DashboardPage({
   const notice = firstParam(sp.notice);
   const error = firstParam(sp.error);
   const user = await requireUser("/dashboard");
+  const duprConn = duprEnabled() ? user.duprConnection : null;
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const where = playerMatchWhere(user.id);
@@ -369,12 +371,12 @@ export default async function DashboardPage({
             <p className="small muted mt-2" style={{ lineHeight: 1.5 }}>{user.profile?.headline || "Add a short headline so players know your game."}</p>
             <div className="rating-grid mt-3">
               <div className="rating-box">
-                <span>Doubles</span>
-                <strong>{user.profile?.duprDoubles?.toFixed(2) ?? "—"}</strong>
+                <span>{duprConn ? "DUPR doubles" : "Club doubles"}</span>
+                <strong>{(duprConn ? duprConn.doublesRating : user.profile?.duprDoubles)?.toFixed(2) ?? "—"}</strong>
               </div>
               <div className="rating-box">
-                <span>Singles</span>
-                <strong>{user.profile?.duprSingles?.toFixed(2) ?? "—"}</strong>
+                <span>{duprConn ? "DUPR singles" : "Club singles"}</span>
+                <strong>{(duprConn ? duprConn.singlesRating : user.profile?.duprSingles)?.toFixed(2) ?? "—"}</strong>
               </div>
               <div className="rating-box">
                 <span>Skill</span>

@@ -194,10 +194,10 @@ export default async function ProfilePage() {
                 <div className="field">
                   <label className="label" htmlFor="duprDoubles">
                     <span>Club doubles rating</span>
-                    <span className="opt">Used when no DUPR account is connected</span>
+                    <span className="opt">Shown when no DUPR account is connected</span>
                   </label>
                   <input className="input" id="duprDoubles" name="duprDoubles" type="number" step="0.01" min="1.5" max="8" defaultValue={p?.duprDoubles ?? ""} placeholder="3.75" />
-                  <span className="hint">Used for doubles, mixed and team-average checks on ThirdShot. Official DUPR ratings come from your connected DUPR account.</span>
+                  <span className="hint">Shown on your profile as a club rating when no DUPR account is connected. Rating checks, team averages and rankings use official DUPR ratings.</span>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="duprSingles">
@@ -205,7 +205,7 @@ export default async function ProfilePage() {
                     <span className="opt">Optional</span>
                   </label>
                   <input className="input" id="duprSingles" name="duprSingles" type="number" step="0.01" min="1.5" max="8" defaultValue={p?.duprSingles ?? ""} placeholder="3.50" />
-                  <span className="hint">Used for singles divisions and singles rankings on ThirdShot.</span>
+                  <span className="hint">Shown on your profile as a club rating when no DUPR account is connected.</span>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="duprReliability">
@@ -313,10 +313,10 @@ export default async function ProfilePage() {
           <div className="side-box">
             <span className="eyebrow">How it is used</span>
             <ul className="tick-list mt-2">
-              <li>Divisions with a skill range check your team average before accepting an entry.</li>
-              <li>Club doubles rating is used for doubles and mixed; club singles rating for singles divisions.</li>
-              <li>Rankings use the best club rating available for each discipline.</li>
-              <li>When you connect DUPR, your official DUPR rating shows on your public profile.</li>
+              <li>Divisions with a rating range check the official DUPR rating (player rating or team average) before accepting an entry.</li>
+              <li>Rankings, team averages and rating checks use your official DUPR doubles or singles rating from your connected DUPR account.</li>
+              <li>Club ratings show on your profile when no DUPR account is connected.</li>
+              <li>When you connect DUPR, your official DUPR rating shows on your dashboard and public profile.</li>
               <li>Your email and phone are never shown on your public profile.</li>
             </ul>
           </div>

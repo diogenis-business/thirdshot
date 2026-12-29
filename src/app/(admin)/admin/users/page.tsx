@@ -3,6 +3,7 @@ import { ShieldCheck, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/auth";
+import { duprEnabled } from "@/lib/dupr";
 import { fmtDate, fullName } from "@/lib/format";
 import { Avatar, Badge, EmptyState, Flash, PageHead, Pager, StatusBadge, firstParam } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -55,6 +56,7 @@ export default async function AdminUsersPage({
         isActive: true,
         createdAt: true,
         profile: { select: { avatarUrl: true, city: true, state: true, duprDoubles: true, duprSingles: true } },
+        duprConnection: { select: { doublesRating: true, singlesRating: true } },
         _count: { select: { clubMemberships: true, tournamentRegs: true, leagueRegs: true, directedTournaments: true } },
       },
     }),
@@ -70,6 +72,7 @@ export default async function AdminUsersPage({
     return s ? `/admin/users?${s}` : "/admin/users";
   };
   const hasFilters = !!(q || role || status);
+  const showDupr = duprEnabled();
 
   return (
     <>
@@ -127,6 +130,16 @@ export default async function AdminUsersPage({
           <div className="stack">
             {users.map((u) => {
               const isSelf = u.id === admin.id;
+              // Official DUPR rating first (average of the connected singles and doubles ratings);
+              // the manual values stay labelled as club ratings.
+              const official = showDupr ? u.duprConnection : null;
+              const officialRatings = [official?.doublesRating, official?.singlesRating].filter((v): v is number => typeof v === "number");
+              const clubRatings = [u.profile?.duprDoubles, u.profile?.duprSingles].filter((v): v is number => typeof v === "number");
+              const ratingBadge = officialRatings.length
+                ? `DUPR ${(officialRatings.reduce((a, b) => a + b, 0) / officialRatings.length).toFixed(2)}`
+                : clubRatings.length
+                  ? `Club ${(clubRatings.reduce((a, b) => a + b, 0) / clubRatings.length).toFixed(2)}`
+                  : null;
               return (
                 <div className="card card-pad" key={u.id} style={{ opacity: u.isActive ? 1 : 0.72 }}>
                   <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
@@ -143,7 +156,7 @@ export default async function AdminUsersPage({
                         {u.profile?.city ? ` · ${u.profile.city}${u.profile.state ? `, ${u.profile.state}` : ""}` : ""} · joined {fmtDate(u.createdAt, "short")}
                       </div>
                       <div className="row-wrap mt-2" style={{ gap: 6 }}>
-                        <span className="badge badge-neutral">DUPR {(((u.profile?.duprDoubles ?? 0) + (u.profile?.duprSingles ?? 0)) / 2).toFixed(2)}</span>
+                        {ratingBadge ? <span className="badge badge-neutral">{ratingBadge}</span> : null}
                         <span className="badge badge-neutral">{u._count.tournamentRegs} tournament entr{u._count.tournamentRegs === 1 ? "y" : "ies"}</span>
                         <span className="badge badge-neutral">{u._count.leagueRegs} league team{u._count.leagueRegs === 1 ? "" : "s"}</span>
                         <span className="badge badge-neutral">{u._count.clubMemberships} club membership{u._count.clubMemberships === 1 ? "" : "s"}</span>
