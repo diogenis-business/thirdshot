@@ -237,7 +237,7 @@ export default async function ManageMatchPage({
                     <ActionForm action={startMatchAction} submitLabel="Start match" pendingText="Starting…" submitClassName="btn btn-outline btn-sm" actionsClassName="">
                       <input type="hidden" name="matchId" value={match.id} />
                     </ActionForm>
-                    <span className="small muted">Starting marks the match live for players. You can also enter the final score directly below when it finishes.</span>
+                    <span className="small muted">Starting marks the match live for players and sends a court call when a court is set. You can also enter the final score directly below when it finishes.</span>
                   </div>
                 ) : null}
                 {scoringOpen ? (

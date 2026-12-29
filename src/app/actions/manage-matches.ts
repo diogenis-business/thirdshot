@@ -1,10 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { completeMatch, reopenMatch, startMatch, syncLeagueSessionStatus } from "@/lib/matches";
+import { notifyCourtCall } from "@/lib/court-calls";
+import { toConsoleMatch } from "@/lib/match-console-data";
+import { courtCallReport } from "@/lib/match-console";
 import { isTieDivision, saveTieResult, tieGameTemplates, type TieGameInput } from "@/lib/team-ties";
 import { parseScoreGames } from "@/lib/score-input";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
@@ -18,6 +22,15 @@ function isRedirectError(error: unknown) {
 
 function bust() {
   revalidatePath("/", "layout");
+}
+
+/** Request origin for email links (APP_URL still wins when it is set). */
+async function requestOrigin(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  if (!host) return "";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 async function loadMatchForUser(matchId: string, user: CurrentUser) {
@@ -112,7 +125,34 @@ export async function startMatchAction(_prev: ActionState, formData: FormData): 
       await prisma.leagueSession.updateMany({ where: { id: match.leagueSessionId, status: "SCHEDULED" }, data: { status: "IN_PROGRESS" } });
     }
     bust();
-    return ok("Match marked in progress. Enter scores when the games finish.");
+    let notice = "Match marked in progress. Enter scores when the games finish.";
+    // A match that already has a court sends the same court call as the console: an in-app
+    // notice for every roster player on both teams, plus an email copy when Resend is set up.
+    if (match.courtId) {
+      const row = await prisma.match.findUnique({
+        where: { id: matchId },
+        include: {
+          court: { select: { name: true } },
+          teamA: { include: { members: { select: { role: true, user: { select: { id: true, firstName: true, lastName: true } } } } } },
+          teamB: { include: { members: { select: { role: true, user: { select: { id: true, firstName: true, lastName: true } } } } } },
+          division: { select: { name: true, sortOrder: true } },
+          leagueDivision: { select: { name: true, sortOrder: true } },
+        },
+      });
+      if (row?.court) {
+        const division = row.division ?? row.leagueDivision ?? undefined;
+        const eventName = match.tournament?.name ?? match.league?.name ?? "your event";
+        const outcome = await notifyCourtCall({
+          match: toConsoleMatch(row, division),
+          courtName: row.court.name,
+          eventName,
+          origin: await requestOrigin(),
+        });
+        notice = `Match marked in progress on ${row.court.name}. Enter scores when the games finish.`;
+        notice += outcome.failed ? " Player notices could not be sent." : courtCallReport(outcome);
+      }
+    }
+    return ok(notice);
   } catch (error) {
     if (error instanceof AppError) return fail(error.message);
     console.error("startMatchAction", error);
