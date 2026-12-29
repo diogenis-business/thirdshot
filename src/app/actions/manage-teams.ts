@@ -1,7 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
+
+function isRedirectError(error: unknown) {
+  const digest = (error as { digest?: string } | null)?.digest;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { AppError, assertCanManageLeague, assertCanManageTournament } from "@/lib/rbac";
@@ -279,8 +285,15 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
       },
     });
     revalidatePath("/", "layout");
-    return ok(`${player.firstName} ${player.lastName} added to the team.`);
+    const message = `${player.firstName} ${player.lastName} added to the team.`;
+    // When the roster becomes full the add form unmounts, so return to the teams page
+    // with the message in the link to keep the notice on screen (same as Start match).
+    if (players.length + 1 >= division.teamSize) {
+      redirect(`${backPath(team)}?notice=${encodeURIComponent(message)}`);
+    }
+    return ok(message);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (error instanceof AppError) return fail(error.message);
     console.error("addTeamMemberAction", error);
     return fail("Could not add that player to the team.");
