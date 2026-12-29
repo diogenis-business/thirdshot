@@ -44,6 +44,7 @@ export function TournamentForm({
     passFees: boolean;
     duprSubmit: boolean;
     duprMatchType: string;
+    duprPremiumOnly: boolean;
   };
 }) {
   const duprOn = duprEnabled();
@@ -229,6 +230,13 @@ export function TournamentForm({
               </select>
               <span className="hint">Use sideout scoring for standard pickleball. Choose rally only when a point is scored on every rally.</span>
             </div>
+            <label className="check span-2">
+              <input type="checkbox" name="duprPremiumOnly" defaultChecked={tournament?.duprPremiumOnly ?? false} />
+              <span>
+                <strong>DUPR+ members only.</strong> Only players with an active DUPR+ membership can register or be added to a team in
+                this tournament. ThirdShot checks each player with DUPR when they register, or when an organizer adds them. Off by default.
+              </span>
+            </label>
           </>
         ) : null}
         {isAdmin ? (

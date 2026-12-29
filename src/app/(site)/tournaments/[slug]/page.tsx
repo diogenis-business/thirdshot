@@ -199,6 +199,11 @@ export default async function TournamentDetailPage({
                   Results from this tournament are sent to DUPR for players who connected a DUPR account.
                 </p>
               ) : null}
+              {tournament.duprPremiumOnly ? (
+                <p className="small muted" style={{ marginTop: 6 }}>
+                  This is a DUPR+ members only tournament. Players need an active DUPR+ membership to register.
+                </p>
+              ) : null}
             </div>
 
             <div>

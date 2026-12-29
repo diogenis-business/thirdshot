@@ -72,6 +72,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
   const passFees = formData.get("passFees") === "on";
   const duprSubmit = formData.get("duprSubmit") === "on";
   const duprMatchType = formData.get("duprMatchType") === "RALLY" ? "RALLY" : "SIDEOUT";
+  const duprPremiumOnly = formData.get("duprPremiumOnly") === "on";
   const duprOn = duprEnabled();
 
   if (name.length < 3) return fail("League name must be at least 3 characters.");
@@ -92,7 +93,7 @@ export async function saveLeagueAction(_prev: ActionState, formData: FormData): 
     name, summary, description, format, gender, skillLevel, startDate, endDate, regClosesAt,
     feeCents, bestOf, gamesTo, winBy, pointsCap, venueName, city, state, waiverRequired, passFees,
     nightSignupEnabled: nightSignupEnabled && format !== "INTER_CLUB", dropInFeeCents,
-    ...(duprOn ? { duprSubmit, duprMatchType } : {}),
+    ...(duprOn ? { duprSubmit, duprMatchType, duprPremiumOnly } : {}),
   };
 
   try {

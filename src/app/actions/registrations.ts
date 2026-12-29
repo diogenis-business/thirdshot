@@ -14,6 +14,7 @@ import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
 import { disciplineLabel, ratingDisciplineForLeague, ratingRangeError, ratingSubject } from "@/lib/ratings";
+import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
 import {
   activeWaiverForClub,
   hasSigned,
@@ -179,6 +180,15 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
     if (teamSize > 1 && partnerMode === "partner") {
       partner = await findPartner(partnerQuery, user.id);
       await assertFreeOfDivision(partner.id, divisionId, { tournament: true, label: division.name });
+    }
+
+    // DUPR+ members only: every player entering must hold PREMIUM_L1 (stale checks refresh first).
+    if (tournament.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([
+        { userId: user.id, name: `${user.firstName} ${user.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) throw new AppError(gate.message);
     }
 
     // Skill / rating eligibility check for the division's discipline.
@@ -367,6 +377,15 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     if (teamSize > 2) {
       // Larger league rosters are completed by the organizer from the teams page.
       await assertFreeOfDivision(user.id, divisionId, { tournament: false, label: division.name });
+    }
+
+    // DUPR+ members only: every player entering must hold PREMIUM_L1 (stale checks refresh first).
+    if (league.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([
+        { userId: user.id, name: `${user.firstName} ${user.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) throw new AppError(gate.message);
     }
 
     // Rating range for the division: checked now for a solo entry or a team with a partner;
@@ -585,6 +604,12 @@ export async function registerLeagueNightsAction(_prev: ActionState, formData: F
     const chosen = league.sessions.filter((s) => sessionIds.includes(s.id) && openIds.has(s.id));
     if (chosen.length === 0) throw new AppError("Pick at least one league night.");
     if (chosen.length !== sessionIds.length) throw new AppError("One of those nights is not open for sign-up. Refresh the page and pick again.");
+
+    // DUPR+ members only: single-night players also need PREMIUM_L1.
+    if (league.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([{ userId: user.id, name: `${user.firstName} ${user.lastName}`.trim() }]);
+      if (!gate.ok) throw new AppError(gate.message);
+    }
 
     // A whole-season entry already covers every night in this division.
     const seasonEntry = await prisma.leagueRegistration.findUnique({

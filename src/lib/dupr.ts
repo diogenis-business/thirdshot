@@ -422,6 +422,14 @@ export function hasPremiumEntitlement(entitlements: DuprEntitlements | null | un
   return !!entitlements?.tournaments?.includes("PREMIUM_L1");
 }
 
+/** Why a player cannot enter a DUPR+ (premium-only) event, or null when they can. */
+export function duprPremiumBlockReason(player: { name: string; connected: boolean; premium: boolean | null }): string | null {
+  if (!player.connected) return `${player.name} has not connected a DUPR account. This event is for DUPR+ members only.`;
+  if (player.premium == null) return `DUPR+ eligibility for ${player.name} could not be checked. Try again in a moment.`;
+  if (!player.premium) return `${player.name} is not a DUPR+ member. This event is for DUPR+ members only.`;
+  return null;
+}
+
 export function readStoredEntitlements(json: string | null | undefined): DuprEntitlements | null {
   if (!json) return null;
   try {

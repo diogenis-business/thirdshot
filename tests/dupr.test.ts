@@ -11,6 +11,7 @@ import {
   duprErrorMessage,
   duprIdentifier,
   duprMatchDate,
+  duprPremiumBlockReason,
   duprSsoUrl,
   encryptDuprToken,
   getDuprBasicInfo,
@@ -603,5 +604,34 @@ describe("DUPR HTTP client", () => {
     });
     expect(await getDuprBasicInfo(config(), "user-token", impl)).toEqual({ duprId: "ABC123", fullName: null });
     expect(calls).toBe(2);
+  });
+});
+
+describe("DUPR+ premium-only gate", () => {
+  it("blocks a player who has not connected DUPR", () => {
+    expect(duprPremiumBlockReason({ name: "Ana Silva", connected: false, premium: null })).toBe(
+      "Ana Silva has not connected a DUPR account. This event is for DUPR+ members only.",
+    );
+  });
+
+  it("blocks a player without PREMIUM_L1", () => {
+    expect(duprPremiumBlockReason({ name: "Ana Silva", connected: true, premium: false })).toBe(
+      "Ana Silva is not a DUPR+ member. This event is for DUPR+ members only.",
+    );
+  });
+
+  it("blocks when eligibility could not be checked", () => {
+    expect(duprPremiumBlockReason({ name: "Ana Silva", connected: true, premium: null })).toBe(
+      "DUPR+ eligibility for Ana Silva could not be checked. Try again in a moment.",
+    );
+  });
+
+  it("allows a DUPR+ member", () => {
+    expect(duprPremiumBlockReason({ name: "Ana Silva", connected: true, premium: true })).toBeNull();
+  });
+
+  it("takes PREMIUM_L1 from the tournaments resource only", () => {
+    expect(hasPremiumEntitlement({ tournaments: ["BASIC_L1"], merchandise: ["PREMIUM_L1"] })).toBe(false);
+    expect(hasPremiumEntitlement({ tournaments: ["BASIC_L1", "PREMIUM_L1"], merchandise: [] })).toBe(true);
   });
 });

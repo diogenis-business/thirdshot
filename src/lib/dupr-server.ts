@@ -434,6 +434,44 @@ async function refreshEntitlementsForUser(userId: string): Promise<void> {
   }
 }
 
+export type DuprPremiumGate = { ok: true } | { ok: false; message: string };
+
+/**
+ * Check that players can enter a DUPR+ members only event (registration, team entry, substitute).
+ * The saved entitlements are refreshed from DUPR first when they are older than 24 hours.
+ */
+export async function checkDuprPremiumPlayers(players: Array<{ userId: string; name: string }>): Promise<DuprPremiumGate> {
+  const cfg = dupr.duprConfig();
+  if (!cfg) return { ok: false, message: "DUPR is not turned on for this site, so DUPR+ membership cannot be checked." };
+  for (const player of players) {
+    const conn = await prisma.duprConnection.findUnique({ where: { userId: player.userId } });
+    if (!conn) {
+      const reason = dupr.duprPremiumBlockReason({ name: player.name, connected: false, premium: null });
+      return { ok: false, message: reason ?? `${player.name} has not connected a DUPR account.` };
+    }
+    const stale = isStale(conn.entitlementsFetchedAt);
+    const stored = dupr.readStoredEntitlements(conn.entitlementsJson);
+    let premium: boolean | null = stale ? null : stored ? dupr.hasPremiumEntitlement(stored) : null;
+    if (stale) {
+      try {
+        const accessToken = await validAccessToken(cfg, conn);
+        const entitlements = await dupr.getDuprEntitlements(cfg, accessToken);
+        await prisma.duprConnection.update({
+          where: { id: conn.id },
+          data: { entitlementsJson: JSON.stringify(entitlements), entitlementsFetchedAt: new Date() },
+        });
+        premium = dupr.hasPremiumEntitlement(entitlements);
+      } catch (error) {
+        console.error("DUPR premium entitlement refresh failed for", player.userId, dupr.duprErrorMessage(error));
+        premium = null;
+      }
+    }
+    const reason = dupr.duprPremiumBlockReason({ name: player.name, connected: true, premium });
+    if (reason) return { ok: false, message: reason };
+  }
+  return { ok: true };
+}
+
 function connectedPlayersNeedingRefresh(match: DuprMatchRow): string[] {
   const ids = new Set<string>();
   for (const team of [match.teamA, match.teamB]) {

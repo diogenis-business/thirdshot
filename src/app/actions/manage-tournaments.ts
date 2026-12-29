@@ -74,6 +74,7 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
   const passFees = formData.get("passFees") === "on";
   const duprSubmit = formData.get("duprSubmit") === "on";
   const duprMatchType = formData.get("duprMatchType") === "RALLY" ? "RALLY" : "SIDEOUT";
+  const duprPremiumOnly = formData.get("duprPremiumOnly") === "on";
   const duprOn = duprEnabled();
 
   if (name.length < 3) return fail("Tournament name must be at least 3 characters.");
@@ -97,7 +98,7 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
       name, summary, description, prizeInfo, rulesInfo, startDate, endDate, regOpensAt, regClosesAt,
       venueName, address, city, state, prizePoolCents, registrationFeeCents, ball, contactName, contactEmail, contactPhone,
       directorId, waiverRequired, passFees, isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : undefined,
-      ...(duprOn ? { duprSubmit, duprMatchType } : {}),
+      ...(duprOn ? { duprSubmit, duprMatchType, duprPremiumOnly } : {}),
     };
 
     if (tournamentId) {

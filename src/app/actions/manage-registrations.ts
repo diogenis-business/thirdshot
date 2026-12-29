@@ -22,6 +22,7 @@ import { nightSignupRefundPercent, nightStartDate } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { refundPolicySnapshotText } from "@/lib/refunds";
 import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -231,6 +232,14 @@ export async function addTournamentEntryAction(_prev: ActionState, formData: For
         where: { divisionId_userId: { divisionId, userId: partner.id } },
       });
       if (partnerReg) return fail(`${partner.firstName} ${partner.lastName} already has an entry in this division.`);
+    }
+    // DUPR+ members only: the player and partner need PREMIUM_L1 (stale checks refresh first).
+    if (tournament.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([
+        { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) return fail(gate.message);
     }
     const activeCount = await prisma.tournamentRegistration.count({
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
@@ -676,6 +685,14 @@ export async function addLeagueEntryAction(_prev: ActionState, formData: FormDat
         where: { divisionId_userId: { divisionId, userId: partner.id } },
       });
       if (partnerReg) return fail(`${partner.firstName} ${partner.lastName} already has an entry in this division.`);
+    }
+    // DUPR+ members only: the player and partner need PREMIUM_L1 (stale checks refresh first).
+    if (league.duprPremiumOnly) {
+      const gate = await checkDuprPremiumPlayers([
+        { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) return fail(gate.message);
     }
     const activeCount = await prisma.leagueRegistration.count({
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },

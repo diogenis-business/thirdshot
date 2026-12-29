@@ -55,7 +55,9 @@ With the keys in place:
 
 - Entitlements are read from `POST /subscription/active` with the player's user token and stored as `{ tournaments, merchandise }`. Unknown resource keys are ignored. They are cached for at most 24 hours.
 - Before a match is sent, any entitlement cache older than 24 hours is refreshed. If a player's `BASIC_L1` is missing, the match is blocked with the player's name and the reason ("not eligible for rated DUPR play"). If eligibility cannot be checked, the match is blocked with "DUPR eligibility for … has not been checked".
-- `PREMIUM_L1` is stored and shown as "DUPR+ member" on Profile. **Not built:** premium-only event gating (`PREMIUM_L1` required to register). This is required for full partner status. It is the main open item before the production review.
+- `PREMIUM_L1` is stored and shown as "DUPR+ member" on Profile.
+- **Premium events (DUPR+ members only).** Organizers can tick **DUPR+ members only** on a tournament or league (off by default). When it is on, every player must hold `PREMIUM_L1` in `tournaments`: the player and their partner at self-registration for a tournament or league, single-night league sign-ups, a player or partner added by an organizer, and a player added to a team or as a substitute. Before the check, any saved entitlement older than 24 hours (or never fetched) is refreshed from DUPR with the player's user token. A player who has not connected DUPR is blocked; a player without `PREMIUM_L1` is blocked; if eligibility cannot be checked (no DUPR connection, expired session, or a DUPR error), the entry is blocked with "DUPR+ eligibility for … could not be checked". The public event page shows that the event is for DUPR+ members only.
+- When DUPR is not turned on, the switches are hidden and the saved flags are kept as they are.
 
 ### Match upload and management
 
@@ -92,14 +94,15 @@ Test accounts: the four ThirdShot accounts match the four DUPR UAT test users (e
 6. Change the score and save it again. The DUPR tab offers **Update in DUPR** (and updates automatically on the save). Check that the match changed in DUPR.
 7. Click **Remove** on a sent row. The row shows **Removed** and the match is removed at DUPR. **Send again to DUPR** sends it with a new identifier.
 8. To see a rating change webhook, submit a match where a connected test player plays and wait for DUPR to post `RATING` to `/api/dupr/webhook`; the player's profile rating updates.
+9. Premium events: as an organizer, tick **DUPR+ members only** on a tournament or league and save. A player without `PREMIUM_L1` (for example a test user with only `BASIC_L1`) who tries to register, sign up for a single night, or be added to a team gets the block message "… is not a DUPR+ member. This event is for DUPR+ members only." A player with `PREMIUM_L1` can enter.
 
 Unit tests: `npm test -- tests/dupr.test.ts` covers payload building, eligibility checks, webhook parsing, entitlements, token encryption/branding, SSO URL and the HTTP client calls (create, update, delete, webhook registration, rating subscription, user info, entitlements, token refresh, 429 retry). These tests use a fake fetch; they do not call DUPR.
 
 ## 4. Open items before production keys
 
-1. **Premium events** (`PREMIUM_L1` gating) are not built yet (see User gating).
-2. **Live UAT check**: the singles and doubles flows are verified live (section 6). Still to check: the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
-3. **Four UAT test emails** were sent and the four DUPR UAT users are verified. DUPR offered a UAT test club with User 1 as administrator; it is pending and not needed for our integration (we submit as `PARTNER` with no club ID).
+1. **Premium events** (`PREMIUM_L1` gating) are built. The blocked path was tested live (section 6). The allowed path with a real DUPR+ member was not tested: the UAT users hold only `BASIC_L1`. To test it, complete the DUPR+ signup in UAT with a Stripe test card for one test user (see the DUPR user-gating guide).
+2. **Live UAT check**: the singles, doubles and premium blocked paths are verified live against the DUPR UAT API (section 6). Still to check: the organizer and admin pages and the registration form in a browser (the live calls used the same server functions the pages call).
+3. **Four UAT test emails** were sent and the four DUPR UAT users are verified. DUPR set up the UAT test club (ID `5286532964`, User 1 as club director). ThirdShot does not submit through DUPR clubs, so the club is not used (we submit as `PARTNER` with no club ID). DUPR asks User 1 to reset the password and set up an authenticator app before using club administration.
 4. Official DUPR ratings are shown on profiles, but division rating checks, team average checks and rankings still use the manual club ratings (`PlayerProfile.duprDoubles` / `duprSingles`). Moving those reads to the connected DUPR rating is a follow-up change.
 5. Resetting a draw deletes local matches. Remove sent matches on the DUPR tab first; the DUPR records are not deleted automatically by a draw reset.
 6. Webhook bodies are not signed, so the endpoint cannot prove a caller is DUPR; it only updates players already linked by SSO.
@@ -115,13 +118,13 @@ ThirdShot is ready for the UAT integration review.
 
 - Platform link: https://thirdshot-app.vercel.app
 - Test accounts: (list the four ThirdShot test accounts with their email addresses here; use the same email addresses sent for the DUPR UAT users)
-- Test club: not required for our integration (we submit as PARTNER without a clubId)
+- Test club: not required for our integration (we submit as PARTNER without a clubId). The UAT test club from DUPR is not used.
 
 How we meet the checklist:
 
 - SSO Login: all players connect through the DUPR iframe on Profile. Manual DUPR IDs are not allowed. Tokens are encrypted at rest, refreshed, and removed on disconnect.
 - Ratings and Webhooks: the official DUPR rating shows on Profile and the public player profile. We registered the RATING webhook at https://thirdshot-app.vercel.app/api/dupr/webhook and subscribe players on connect (RATING, with the seed event).
-- User Gating: we read entitlements from /subscription/active, cache them for at most 24 hours, and block a match when a player's BASIC_L1 is missing. Premium-only events are planned; please advise if this must be in place before UAT sign-off.
+- User Gating: we read entitlements from /subscription/active, cache them for at most 24 hours, and block a match when a player's BASIC_L1 is missing. Premium events are supported: organizers can mark a tournament or league DUPR+ members only; players without PREMIUM_L1 are blocked from registering, single-night sign-ups, team entry and substitute entry, with stale entitlements refreshed first, and DUPR+ members are allowed.
 - Match Upload and Management: organizers send results from the DUPR tab of a tournament or league. Create, update and delete are supported for singles and doubles (PARTNER source). Players cannot submit matches. Matches are sent automatically when a score is saved, and failures can be retried.
 - Club integration: not used; matches are submitted with matchSource PARTNER and no clubId.
 - Support: players and organizers can reach our support team through the contact page at https://thirdshot-app.vercel.app/contact.
@@ -145,6 +148,8 @@ Tested against the DUPR UAT API with the site keys in Production and the product
 - **Re-send after remove.** Sending again created a new DUPR match (`4740357795`) with identifier `thirdshot-<matchId>-2`. Later sends created `5164380281` (`-3`) and, after a direct delete at DUPR, `5264715573` (`-4`). No identifier was reused.
 - **Doubles.** All four connected users played a two-game doubles match (User 1 + User 3 beat User 2 + User 4, 11–8 and 11–6). DUPR accepted it and returned match code `5449543949` (`thirdshot-<matchId>-1`).
 - **Rating webhook.** After the match results reached DUPR, the RATING webhook updated the saved ratings. Singles: User 1 3.56655 and User 2 3.43343 after the first send, then 3.55 / 3.45 (public profiles showed "3.55 DUPR singles" and "3.45 DUPR singles"). Doubles after the doubles match: winners 3.60503, losers 3.39496 for all four players.
+- **Premium events (blocked path).** With the draft test event switched to **DUPR+ members only**, the gate blocked User 2 with "DUPR Test User 2 is not a DUPR+ member. This event is for DUPR+ members only." (saved entitlements `BASIC_L1` only). The saved check time was then set 25 hours back and the gate was called again: it refreshed the entitlements from DUPR (`POST /subscription/active`, still `BASIC_L1` only), saved the new check time, and blocked the entry with the same message. A user with no DUPR connection was blocked with "… has not connected a DUPR account. This event is for DUPR+ members only." The event switch was then turned off again.
+- **User 1 and strong two-factor setup.** When User 1's entitlements were refreshed, DUPR answered `428 Strong two-factor (authenticator or passkey) setup is required to continue` (`STRONG_MFA_SETUP_REQUIRED`); the same answer came for other user-token calls and with a freshly refreshed token. Users 2–4 did not get this error. User 1 is the UAT club director, so this matches DUPR's note that club administration needs MFA setup. The gate handled it safely: it blocked the entry with "DUPR+ eligibility for … could not be checked. Try again in a moment." User 1 must set up an authenticator app on `uat.dupr.gg` before their entitlements can be refreshed again; the saved earlier check time from 17:05 UTC was restored, so cached entitlements stay valid for 24 hours from then.
 - **Changes from the live test.** The remove action now retries a DUPR server error, records a match that DUPR says is already deleted as Removed, and a send or update on a match DUPR reports as deleted creates a new match with the next identifier version instead of failing.
 
-The unpublished test event, club and matches stay in the production database for the DUPR review. Not checked live: the organizer and admin pages in a browser (the live calls used the same server functions the pages call).
+The unpublished test event, club and matches stay in the production database for the DUPR review. Not checked live: the allowed path with a real DUPR+ (`PREMIUM_L1`) member, the registration form and the organizer and admin pages in a browser (the live calls used the same server functions the pages call).

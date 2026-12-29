@@ -571,6 +571,11 @@ export default async function LeagueDetailPage({
                       <ShieldCheck size={15} className="muted" /> <span>Results are sent to DUPR for players who connected a DUPR account</span>
                     </div>
                   ) : null}
+                  {league.duprPremiumOnly ? (
+                    <div className="row">
+                      <ShieldCheck size={15} className="muted" /> <span>DUPR+ members only: players need an active DUPR+ membership to register</span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </aside>
