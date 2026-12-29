@@ -19,7 +19,7 @@ type Props = {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   leagueId: string;
   eventName: string;
-  divisions: Array<{ id: string; name: string }>;
+  divisions: Array<{ id: string; name: string; teamSize: number; ratingLabel: string | null }>;
   defaultDivisionId?: string;
   sessions: NightSignupSessionOption[];
   /** Drop-in price for one night, in cents. */
@@ -53,6 +53,7 @@ export function NightSignupForm({
     divisions.find((d) => d.id === defaultDivisionId)?.id || divisions[0]?.id || "",
   );
   const [picked, setPicked] = useState<string[]>([]);
+  const selectedDivision = divisions.find((d) => d.id === divisionId) || divisions[0];
 
   function toggle(id: string) {
     setPicked((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
@@ -97,6 +98,13 @@ export function NightSignupForm({
           ) : (
             <input type="hidden" name="divisionId" value={divisions[0]?.id || ""} />
           )}
+          {selectedDivision?.ratingLabel ? (
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              {selectedDivision.ratingLabel.startsWith("Player")
+                ? `${selectedDivision.ratingLabel}: your own rating must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR.`
+                : `${selectedDivision.ratingLabel}: single-night players need a connected DUPR account with an official rating. The range applies to full-season team rosters, not to single-night players.`}
+            </p>
+          ) : null}
         </div>
 
         <div>

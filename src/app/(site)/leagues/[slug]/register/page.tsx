@@ -232,7 +232,7 @@ export default async function LeagueRegisterPage({
                     action={registerLeagueNightsAction}
                     leagueId={league.id}
                     eventName={league.name}
-                    divisions={league.divisions.map((d) => ({ id: d.id, name: d.name }))}
+                    divisions={league.divisions.map((d) => ({ id: d.id, name: d.name, teamSize: d.teamSize, ratingLabel: ratingRangeLabel(d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) }))}
                     defaultDivisionId={defaultDivisionId}
                     sessions={nightOptions}
                     dropInFeeCents={league.dropInFeeCents}

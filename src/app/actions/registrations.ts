@@ -625,6 +625,25 @@ export async function registerLeagueNightsAction(_prev: ActionState, formData: F
       throw new AppError("You already have single-night sign-ups in this division. Check My leagues to view them.");
     }
 
+    // Rating range for the division. A single-night player signs up as an individual:
+    // - In any division with a rating range, they need a connected official DUPR rating.
+    // - In a singles division (team size 1) the range applies to their own rating, so the
+    //   range check is the same as for a whole-season singles entry.
+    // - In a team division the range applies to a team's full-roster average. A single-night
+    //   player has no roster, so the range is not checked on one player.
+    if (division.ratingMin != null || division.ratingMax != null) {
+      const category = ratingDisciplineForLeague(league.format);
+      const disc = disciplineLabel(category);
+      const primaryRating = disciplineRating({ dupr: user.duprConnection, profile: user.profile }, category);
+      if (primaryRating == null) {
+        throw new AppError(`Connect your DUPR account with a ${disc} rating before signing up for single nights in a division with a rating range.`);
+      }
+      if (division.teamSize === 1) {
+        const rangeError = ratingRangeError(primaryRating, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
+        if (rangeError) throw new AppError(`${rangeError} Choose another division.`);
+      }
+    }
+
     const { waiver, acceptance } = await waiverCheck({
       required: league.waiverRequired,
       clubId: league.clubId,

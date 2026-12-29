@@ -33,6 +33,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { registerLeagueNightsAction } from "@/app/actions/registrations";
+import { getCurrentUser } from "@/lib/auth";
 import { emptyActionState } from "@/lib/action-state";
 import { fakeStripe } from "./helpers/fakeStripe";
 import { resetDb, seedRow, tableRow, tableRows, type Row } from "./helpers/fakeDb";
@@ -130,12 +131,87 @@ function signupAfter() {
   return tableRow("leagueNightSignup", SIGNUP_ID)!;
 }
 
+/** Set the signed-in player with an official DUPR connection (ratings from DUPR). */
+function playerWithDupr(doublesRating: number | null, singlesRating: number | null = null) {
+  vi.mocked(getCurrentUser).mockResolvedValueOnce({
+    id: USER.id, role: "PLAYER", firstName: "Alex", lastName: "Rivera", email: "payer@example.com",
+    duprConnection: { doublesRating, singlesRating }, profile: null,
+  } as never);
+}
+
+/** Change fields on the seeded division (for example its format, team size or rating range). */
+function setDivision(overrides: Row) {
+  Object.assign(tableRow("league", LEAGUE_ID)!.divisions[0], overrides);
+}
+
 beforeEach(() => {
   resetDb();
   fakeStripe.reset();
   seedUser();
   seedLeague();
   redirectState.calls = [];
+});
+
+describe("registerLeagueNightsAction: division rating range", () => {
+  it("blocks a singles night sign-up when the player has no official DUPR rating", async () => {
+    tableRow("league", LEAGUE_ID)!.format = "SINGLES";
+    setDivision({ teamSize: 1, ratingMin: 3.5, ratingMax: 4 });
+    // The default mock player has no DUPR connection and no profile rating.
+    const { result, redirect } = await runSignup();
+
+    expect(redirect).toBeNull();
+    expect(result!.ok).toBe(false);
+    expect(result!.message).toBe("Connect your DUPR account with a singles rating before signing up for single nights in a division with a rating range.");
+    expect(tableRows("leagueNightSignup")).toHaveLength(0);
+  });
+
+  it("blocks a singles night sign-up when the player's official rating is outside the range", async () => {
+    tableRow("league", LEAGUE_ID)!.format = "SINGLES";
+    setDivision({ teamSize: 1, ratingMin: 3.5, ratingMax: 4 });
+    playerWithDupr(null, 3.45);
+
+    const { result, redirect } = await runSignup();
+
+    expect(redirect).toBeNull();
+    expect(result!.ok).toBe(false);
+    expect(result!.message).toBe("Player rating 3.45 is below the minimum of 3.50 for this division. Choose another division.");
+    expect(tableRows("leagueNightSignup")).toHaveLength(0);
+  });
+
+  it("allows a singles night sign-up when the player's official rating is inside the range", async () => {
+    tableRow("league", LEAGUE_ID)!.format = "SINGLES";
+    setDivision({ teamSize: 1, ratingMin: 3.5, ratingMax: 4 });
+    playerWithDupr(null, 3.6);
+
+    const { result, redirect } = await runSignup();
+
+    expect(result).toBeNull();
+    expect(redirect).toMatch(/^\/checkout\//);
+    expect(tableRows("leagueNightSignup")).toHaveLength(1);
+  });
+
+  it("blocks a team-division night sign-up when the player has no official DUPR rating", async () => {
+    setDivision({ teamSize: 2, ratingMin: 3.5, ratingMax: 4 });
+    const { result, redirect } = await runSignup();
+
+    expect(redirect).toBeNull();
+    expect(result!.ok).toBe(false);
+    expect(result!.message).toBe("Connect your DUPR account with a doubles rating before signing up for single nights in a division with a rating range.");
+    expect(tableRows("leagueNightSignup")).toHaveLength(0);
+  });
+
+  it("does not check one player against the team average range in a team division", async () => {
+    // A 3.39 player can be on a team averaging 3.50 or more, so the player's own rating is not
+    // compared with the team range for a single-night sign-up.
+    setDivision({ teamSize: 2, ratingMin: 3.5, ratingMax: 4 });
+    playerWithDupr(3.39);
+
+    const { result, redirect } = await runSignup();
+
+    expect(result).toBeNull();
+    expect(redirect).toMatch(/^\/checkout\//);
+    expect(tableRows("leagueNightSignup")).toHaveLength(1);
+  });
 });
 
 describe("registerLeagueNightsAction: sign up again after a cancel", () => {
