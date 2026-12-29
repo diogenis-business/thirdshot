@@ -276,7 +276,7 @@ export function UserMenu({
               <LayoutDashboard size={15} /> Dashboard
             </Link>
             <Link href="/profile">
-              <User size={15} /> Player profile
+              <User size={15} /> Profile
             </Link>
             <Link href="/my-matches">
               <Swords size={15} /> My matches
