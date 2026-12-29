@@ -8,7 +8,7 @@ import type { SideNavItem } from "@/components/client/NavClient";
 
 export default async function ManageLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser("/manage");
-  const [{ managed, active }, unread] = await Promise.all([
+  const [{ managed, active, perms }, unread] = await Promise.all([
     getClubWorkspace(user),
     prisma.notification.count({ where: { userId: user.id, isRead: false } }),
   ]);
@@ -22,6 +22,7 @@ export default async function ManageLayout({ children }: { children: React.React
           { href: "/manage/leagues", label: "Leagues", icon: "lists" } as SideNavItem,
           { href: "/manage/club", label: "Club workspace", icon: "club", exact: true } as SideNavItem,
           { href: "/manage/club/events", label: "Club events", icon: "calendar" } as SideNavItem,
+          ...(perms?.canManageClub ? [{ href: "/manage/dashboards", label: "Dashboards", icon: "analytics" } as SideNavItem] : []),
           { href: "/manage/club/members", label: "Members & staff", icon: "users" } as SideNavItem,
           { href: "/manage/club/courts", label: "Courts", icon: "pin" } as SideNavItem,
           { href: "/manage/club/settings", label: "Club settings", icon: "settings" } as SideNavItem,

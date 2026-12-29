@@ -6,6 +6,7 @@ import {
   Check,
   CircleAlert,
   Info,
+  Star,
   TriangleAlert,
 } from "lucide-react";
 import { cn, fullName, initials, label as prettyLabel, toneForStatus } from "@/lib/format";
@@ -250,6 +251,18 @@ export function InfoNote({ children, tone = "info" }: { children: ReactNode; ton
       <Icon size={17} />
       <div>{children}</div>
     </div>
+  );
+}
+
+/** Five stars with the given rating filled in (rounded to the nearest star). */
+export function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
+  const filled = Math.round(rating);
+  return (
+    <span className="stars" role="img" aria-label={`${rating} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star key={n} size={size} className={n <= filled ? "star-on" : "star-off"} aria-hidden="true" />
+      ))}
+    </span>
   );
 }
 

@@ -23,6 +23,7 @@ import { Badge, ClubMark, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 import { ShareButton } from "@/components/client/ShareButton";
+import { ViewBeacon } from "@/components/site/ViewBeacon";
 
 export default async function TournamentDetailPage({
   params,
@@ -109,6 +110,7 @@ export default async function TournamentDetailPage({
         </div>
       </section>
 
+      <ViewBeacon type="TOURNAMENT" id={tournament.id} />
       <div className="wrap overlap-top">
         {notice === "registered" ? (
           <div className="alert alert-success mb-3">

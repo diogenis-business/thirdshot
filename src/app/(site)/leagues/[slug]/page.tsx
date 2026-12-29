@@ -28,6 +28,7 @@ import { FullDivisionNote } from "@/components/site/FullDivisionNote";
 import { isDivisionFull } from "@/lib/interclub";
 import { appliedCountsByDivision } from "@/lib/interclub-server";
 import { PublicPageTools } from "@/components/client/PublicPageTools";
+import { ViewBeacon } from "@/components/site/ViewBeacon";
 import { UnpaidBalance } from "@/components/app/UnpaidBalance";
 
 export const metadata = { title: "League details" };
@@ -282,6 +283,7 @@ export default async function LeagueDetailPage({
       <div className="wrap overlap-top">
         <Tabs tabs={publicTabs} />
 
+        <ViewBeacon type="LEAGUE" id={league.id} />
         <PublicPageTools live={league.status === "IN_PROGRESS"} />
 
         {unpaidEntry?.payment && tab !== "overview" ? (

@@ -35,6 +35,18 @@ export function LeagueTabs({ id, active }: { id: string; active: string }) {
   );
 }
 
+export function DashboardTabs({ active }: { active: "financial" | "marketing" | "feedback" }) {
+  return (
+    <Tabs
+      tabs={[
+        { href: "/manage/dashboards", label: "Financial", active: active === "financial" },
+        { href: "/manage/dashboards/marketing", label: "Marketing", active: active === "marketing" },
+        { href: "/manage/dashboards/feedback", label: "Player feedback", active: active === "feedback" },
+      ]}
+    />
+  );
+}
+
 export function ClubTabs({ active }: { active: string }) {
   return (
     <Tabs

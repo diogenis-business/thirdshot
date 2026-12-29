@@ -41,6 +41,7 @@ model User {
   payments              Payment[]
   notifications         Notification[]
   waiverSignatures      WaiverSignature[]
+  feedback              EventFeedback[]
 
   @@index([role])
 }
@@ -245,6 +246,7 @@ model Tournament {
   priceTiers   PriceTier[]
   discountCodes DiscountCode[]
   prizes       TournamentPrize[]
+  feedback     EventFeedback[]
 
   @@index([clubId])
   @@index([status, startDate])
@@ -859,4 +861,36 @@ model ContactMessage {
   message   String
   status    String   @default("NEW") // NEW | READ | CLOSED
   createdAt DateTime @default(now())
+}
+
+/// Player feedback on a completed tournament: one rating (1-5) and an optional comment per player.
+model EventFeedback {
+  id           String   @id @default(cuid())
+  tournamentId String
+  userId       String
+  rating       Int
+  comment      String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, userId])
+  @@index([userId])
+}
+
+/// One public view of an event page, counted once per visitor per day. Stores only a daily salted hash.
+model EventView {
+  id         String   @id @default(cuid())
+  targetType String // TOURNAMENT | LEAGUE
+  targetId   String
+  clubId     String
+  visitorKey String
+  day        String // YYYY-MM-DD (UTC)
+  createdAt  DateTime @default(now())
+
+  @@unique([targetType, targetId, visitorKey, day])
+  @@index([clubId, day])
+  @@index([targetType, targetId, day])
 }

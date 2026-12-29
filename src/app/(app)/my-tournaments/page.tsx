@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, CreditCard, Search, Trophy, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, CreditCard, Search, Star, Trophy, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateRangeCompact, fullName, money, teamName } from "@/lib/format";
@@ -30,7 +30,11 @@ export default async function MyTournamentsPage({
       payment: true,
     },
   });
-  const signedKeys = await signatureKeys(user.id, "TOURNAMENT", regs.map((r) => r.tournamentId));
+  const [signedKeys, myFeedback] = await Promise.all([
+    signatureKeys(user.id, "TOURNAMENT", regs.map((r) => r.tournamentId)),
+    prisma.eventFeedback.findMany({ where: { userId: user.id }, select: { tournamentId: true, rating: true } }),
+  ]);
+  const feedbackByTournament = new Map(myFeedback.map((f) => [f.tournamentId, f.rating]));
   const now = new Date();
   const upcoming = regs.filter((r) => r.status !== "CANCELLED" && r.tournament.endDate >= now);
   const past = regs.filter((r) => r.status !== "CANCELLED" && r.tournament.endDate < now);
@@ -77,6 +81,12 @@ export default async function MyTournamentsPage({
             {reg.tournament.status === "IN_PROGRESS" || reg.tournament.status === "COMPLETED" ? (
               <Link href={`/tournaments/${reg.tournament.slug}/brackets`} className="btn btn-outline btn-sm">
                 Brackets
+              </Link>
+            ) : null}
+            {reg.tournament.status === "COMPLETED" && reg.status !== "WAITLISTED" ? (
+              <Link href={`/tournaments/${reg.tournament.slug}/feedback`} className="btn btn-outline btn-sm">
+                <Star size={14} />
+                {feedbackByTournament.has(reg.tournamentId) ? `Your feedback: ${feedbackByTournament.get(reg.tournamentId)}/5` : "Leave feedback"}
               </Link>
             ) : null}
           </div>

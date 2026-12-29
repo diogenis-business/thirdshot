@@ -1453,3 +1453,22 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 /* TV board (console TV mode): buttons that sit on the dark forest header. */
 .tv-hbtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.08); color: #fff; font-family: var(--font-body); font-weight: 700; font-size: 14px; line-height: 1.2; }
 .tv-hbtn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.5); }
+
+/* Organizer dashboards + player feedback */
+.stars { display: inline-flex; gap: 2px; vertical-align: -2px; }
+.stars .star-on { color: #d99a1e; fill: #d99a1e; }
+.stars .star-off { color: var(--line-strong); }
+.star-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+.star-field legend { padding: 0; margin-bottom: 6px; }
+.star-picker { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: 4px; }
+.star-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.star-picker label { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--line-strong); cursor: pointer; transition: color 0.12s ease, transform 0.12s ease; }
+.star-picker label svg { fill: transparent; }
+.star-picker label:hover, .star-picker label:hover ~ label, .star-picker input:checked ~ label { color: #d99a1e; }
+.star-picker label:hover svg, .star-picker input:checked ~ label svg { fill: currentColor; }
+.star-picker label:hover { transform: translateY(-1px); }
+.star-picker input:focus-visible + label { outline: 2px solid var(--forest); outline-offset: 2px; }
+.fill-meter { height: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; min-width: 64px; }
+.fill-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--forest-3); }
+.push-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.dash-period { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
