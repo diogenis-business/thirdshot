@@ -21,7 +21,7 @@ import { buildQuote, refundCentsFor, refundRuleAt } from "@/lib/pricing";
 import { nightSignupRefundPercent, nightStartDate } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { refundPolicySnapshotText } from "@/lib/refunds";
-import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating, type RatingDiscipline } from "@/lib/ratings";
 import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
 
 function bust() {
@@ -248,6 +248,20 @@ export async function addTournamentEntryAction(_prev: ActionState, formData: For
         ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
       ]);
       if (!gate.ok) return fail(gate.message);
+    }
+    // Skill / rating range for the division, from connected official DUPR ratings. A player with
+    // a partner is checked on the team average; a solo player or a player waiting for a partner
+    // is checked on their own rating.
+    if (division.skillMin != null || division.skillMax != null) {
+      const category: RatingDiscipline = division.category === "SINGLES" ? "SINGLES" : "DOUBLES";
+      const disc = disciplineLabel(category);
+      const playerRating = disciplineRating({ dupr: player.duprConnection, profile: player.profile }, category);
+      if (playerRating == null) return fail(`${player.firstName} ${player.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account, or pick another player.`);
+      const partnerRating = partner ? disciplineRating({ dupr: partner.duprConnection, profile: partner.profile }, category) : null;
+      if (partner && partnerRating == null) return fail(`${partner.firstName} ${partner.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account, or pick another partner.`);
+      const teamRating = division.teamSize > 1 && partner ? (playerRating + (partnerRating as number)) / 2 : playerRating;
+      const rangeError = ratingRangeError(teamRating, division.skillMin, division.skillMax, ratingSubject(division.teamSize));
+      if (rangeError) return fail(`${rangeError} Choose another player or division.`);
     }
     const activeCount = await prisma.tournamentRegistration.count({
       where: { divisionId, status: { in: ["CONFIRMED", "PENDING_PAYMENT"] } },
