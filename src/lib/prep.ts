@@ -230,7 +230,7 @@ export function ratingIssues(divisions: PrepDivision[]): PrepRatingIssue[] {
       const roster = rosterPlayers(team.members);
       if (roster.length < d.teamSize) continue;
       const ratings = roster.map((m) =>
-        disciplineRating({ duprDoubles: m.player.doublesRating, duprSingles: m.player.singlesRating }, discipline),
+        disciplineRating({ dupr: { doublesRating: m.player.doublesRating, singlesRating: m.player.singlesRating } }, discipline),
       );
       const average = teamAverageRating(ratings);
       const base = {

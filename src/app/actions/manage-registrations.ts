@@ -33,7 +33,15 @@ async function findUser(query: string) {
   if (!value) return null;
   return prisma.user.findFirst({
     where: { OR: [{ username: value }, { email: value }] },
-    select: { id: true, firstName: true, lastName: true, isActive: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      isActive: true,
+      username: true,
+      profile: { select: { duprDoubles: true, duprSingles: true } },
+      duprConnection: { select: { doublesRating: true, singlesRating: true } },
+    },
   });
 }
 
@@ -703,10 +711,10 @@ export async function addLeagueEntryAction(_prev: ActionState, formData: FormDat
     if (division.ratingMin != null || division.ratingMax != null) {
       const category = ratingDisciplineForLeague(league.format);
       const disc = disciplineLabel(category);
-      const playerRating = disciplineRating(player.profile, category);
-      if (playerRating == null) return fail(`${player.firstName} ${player.lastName} has no ${disc} rating. Add it to their profile, or pick another player.`);
-      const partnerRating = partner ? disciplineRating(partner.profile, category) : null;
-      if (partner && partnerRating == null) return fail(`${partner.firstName} ${partner.lastName} has no ${disc} rating. Add it to their profile, or pick another partner.`);
+      const playerRating = disciplineRating({ dupr: player.duprConnection, profile: player.profile }, category);
+      if (playerRating == null) return fail(`${player.firstName} ${player.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account, or pick another player.`);
+      const partnerRating = partner ? disciplineRating({ dupr: partner.duprConnection, profile: partner.profile }, category) : null;
+      if (partner && partnerRating == null) return fail(`${partner.firstName} ${partner.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account, or pick another partner.`);
       const complete = division.teamSize === 1 || (division.teamSize === 2 && !!partner);
       if (complete) {
         const average = teamAverageRating(partner ? [playerRating, partnerRating] : [playerRating]);

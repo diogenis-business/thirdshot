@@ -39,6 +39,7 @@ const userSelect = {
   lastName: true,
   username: true,
   profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true } },
+  duprConnection: { select: { doublesRating: true, singlesRating: true } },
 } as const;
 
 const teamInclude = {
@@ -335,8 +336,8 @@ export default async function LeagueDetailPage({
                   {league.divisions.some(hasRatingRange) ? (
                     <p>
                       {singlesLeague
-                        ? `Divisions with a rating range check the player's own ${ratingDisciplineText} rating, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they add it to their profile.`
-                        : `Divisions with a rating range check the average rating of the full roster. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they add it to their profile. Solo entries and short rosters are checked when the roster is full.`}
+                        ? `Divisions with a rating range check the player's own official DUPR ${ratingDisciplineText} rating from a connected DUPR account, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they connect DUPR.`
+                        : `Divisions with a rating range check the average of the roster's official DUPR ratings from connected DUPR accounts. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they connect DUPR. Solo entries and short rosters are checked when the roster is full.`}
                     </p>
                   ) : null}
                   {interClub ? (
@@ -857,7 +858,7 @@ export default async function LeagueDetailPage({
                                 <Badge tone="neutral">{players.length} player{players.length === 1 ? "" : "s"}</Badge>
                                 {players.length >= division.teamSize
                                   ? (() => {
-                                      const average = teamAverageRating(players.map((m) => disciplineRating(m.user.profile, ratingCategory)));
+                                      const average = teamAverageRating(players.map((m) => disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, ratingCategory)));
                                       if (average == null) return <Badge tone="neutral">Rating pending</Badge>;
                                       const out = ratingRangeError(average, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
                                       return <Badge tone={out ? "red" : hasRatingRange(division) ? "green" : "neutral"}>{division.teamSize === 1 ? "Rating" : "Team avg"} {average.toFixed(2)}</Badge>;
@@ -866,18 +867,21 @@ export default async function LeagueDetailPage({
                               </div>
                             </div>
                             <div className="stack-sm mt-3">
-                              {players.map((member) => (
-                                <Link href={`/players/${member.user.username}`} key={member.userId} className="row">
-                                  <Avatar person={member.user} size="sm" />
-                                  <div className="grow">
-                                    <div className="small strong">{fullName(member.user)}</div>
-                                    <div className="tiny muted">
-                                      @{member.user.username} · {member.role === "CAPTAIN" ? "Captain" : "Player"}
+                              {players.map((member) => {
+                                const memberRating = disciplineRating({ dupr: member.user.duprConnection, profile: member.user.profile }, ratingCategory);
+                                return (
+                                  <Link href={`/players/${member.user.username}`} key={member.userId} className="row">
+                                    <Avatar person={member.user} size="sm" />
+                                    <div className="grow">
+                                      <div className="small strong">{fullName(member.user)}</div>
+                                      <div className="tiny muted">
+                                        @{member.user.username} · {member.role === "CAPTAIN" ? "Captain" : "Player"}
+                                      </div>
                                     </div>
-                                  </div>
-                                  {member.user.profile?.duprDoubles != null ? <Badge tone="green">{member.user.profile.duprDoubles.toFixed(2)}</Badge> : null}
-                                </Link>
-                              ))}
+                                    {memberRating != null ? <Badge tone="green">{memberRating.toFixed(2)}</Badge> : null}
+                                  </Link>
+                                );
+                              })}
                             </div>
                             {subs.length > 0 ? (
                               <div className="tiny muted" style={{ marginTop: 10, paddingTop: 9, borderTop: "1px solid var(--line)" }}>

@@ -33,7 +33,7 @@ export type ManagedDivision = {
   teams: ManagedTeam[];
   /** Team rating range label when the league division has one. */
   ratingLabel?: string | null;
-  /** "doubles" or "singles": which profile rating the range uses. */
+  /** "doubles" or "singles": which official DUPR rating the range uses. */
   ratingDiscipline?: string | null;
 };
 

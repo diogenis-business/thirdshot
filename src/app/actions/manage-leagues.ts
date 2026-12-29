@@ -300,15 +300,28 @@ export async function saveLeagueDivisionAction(_prev: ActionState, formData: For
         const disc = disciplineLabel(category);
         const teams = await prisma.team.findMany({
           where: { leagueDivisionId: divisionId, status: "ACTIVE" },
-          include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } },
+          include: {
+            members: {
+              include: {
+                user: {
+                  select: {
+                    firstName: true,
+                    lastName: true,
+                    profile: { select: { duprDoubles: true, duprSingles: true } },
+                    duprConnection: { select: { doublesRating: true, singlesRating: true } },
+                  },
+                },
+              },
+            },
+          },
         });
         for (const team of teams) {
           const players = rosterPlayers(team.members);
           if (players.length < division.teamSize) continue;
           const label = team.name || players.map((m) => m.user.lastName).join(" / ") || "Team";
-          const average = teamAverageRating(players.map((m) => disciplineRating(m.user.profile, category)));
+          const average = teamAverageRating(players.map((m) => disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, category)));
           if (average == null) {
-            return fail(`${label} has a player without a ${disc} rating. Add the rating to their profile or remove that team before setting a rating range.`);
+            return fail(`${label} has a player without a connected DUPR ${disc} rating. Ask them to connect their DUPR account or remove that team before setting a rating range.`);
           }
           const rangeError = ratingRangeError(average, ratingMin, ratingMax, ratingSubject(division.teamSize));
           if (rangeError) return fail(`${label}: ${rangeError} Change that team or the range first.`);

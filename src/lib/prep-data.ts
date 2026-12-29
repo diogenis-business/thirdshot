@@ -3,6 +3,7 @@ import { fullName } from "./format";
 import { teamDisplayName } from "./team-utils";
 import { rosterPlayers } from "./roster";
 import { teamInPrep, type PrepDivision, type PrepRegistration } from "./prep";
+import { disciplineRating } from "./ratings";
 import {
   parseSimQuery,
   prepDays,
@@ -87,6 +88,7 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
                       lastName: true,
                       username: true,
                       profile: { select: { duprDoubles: true, duprSingles: true, birthDate: true } },
+                      duprConnection: { select: { doublesRating: true, singlesRating: true } },
                     },
                   },
                 },
@@ -162,8 +164,8 @@ export async function loadTournamentPrep(tournamentId: string): Promise<Tourname
             userId: m.user.id,
             name: fullName(m.user),
             username: m.user.username,
-            doublesRating: m.user.profile?.duprDoubles ?? null,
-            singlesRating: m.user.profile?.duprSingles ?? null,
+            doublesRating: disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, "DOUBLES"),
+            singlesRating: disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, "SINGLES"),
             birthDate: m.user.profile?.birthDate ?? null,
           },
         })),

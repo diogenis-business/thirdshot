@@ -9,7 +9,9 @@ import { prisma } from "./db";
 export const SESSION_COOKIE = "ts_session";
 const SESSION_DAYS = 30;
 
-export type CurrentUser = Prisma.UserGetPayload<{ include: { profile: true } }>;
+export type CurrentUser = Prisma.UserGetPayload<{
+  include: { profile: true; duprConnection: { select: { doublesRating: true; singlesRating: true } } };
+}>;
 
 export function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
@@ -54,7 +56,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!token) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: { include: { profile: true } } },
+    include: { user: { include: { profile: true, duprConnection: { select: { doublesRating: true, singlesRating: true } } } } },
   });
   if (!session) return null;
   if (session.expiresAt.getTime() < Date.now()) return null;

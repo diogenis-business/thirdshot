@@ -260,7 +260,7 @@ export function RatingPanel({
   const head = (
     <PanelHead
       title="Rating Check"
-      intro="Compares each full team's average rating with its division's rating range. Ratings come from player profiles; a player with no rating shows as missing."
+      intro="Compares each full team's average official DUPR rating with its division's rating range. Ratings come from connected DUPR accounts; a player with no rating shows as missing."
       link={{ href: `/manage/tournaments/${tournamentId}/teams`, label: "Open teams" }}
     />
   );

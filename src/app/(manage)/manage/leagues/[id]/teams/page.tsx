@@ -38,7 +38,15 @@ export default async function LeagueTeamsPage({
               members: {
                 include: {
                   club: { select: { name: true } },
-                  user: { select: { firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } } },
+                  user: {
+                    select: {
+                      firstName: true,
+                      lastName: true,
+                      username: true,
+                      profile: { select: { duprDoubles: true, duprSingles: true } },
+                      duprConnection: { select: { doublesRating: true, singlesRating: true } },
+                    },
+                  },
                 },
               },
               leagueReg: { select: { status: true, notes: true, payment: { select: { status: true, amountCents: true } } } },
@@ -69,7 +77,7 @@ export default async function LeagueTeamsPage({
       teams: d.teams.map((t) => {
         const players = rosterPlayers(t.members);
         const subs = substituteMembers(t.members);
-        const average = players.length >= d.teamSize ? teamAverageRating(players.map((m) => disciplineRating(m.user.profile, ratingCategory))) : null;
+        const average = players.length >= d.teamSize ? teamAverageRating(players.map((m) => disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, ratingCategory))) : null;
         const rangeError = average != null && hasRatingRange(d) ? ratingRangeError(average, d.ratingMin, d.ratingMax, ratingSubject(d.teamSize)) : null;
         return {
           id: t.id,

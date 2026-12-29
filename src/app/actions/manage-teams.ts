@@ -34,7 +34,17 @@ async function loadTeam(teamId: string, user: CurrentUser) {
       members: {
         include: {
           club: { select: { id: true, name: true, slug: true } },
-          user: { select: { id: true, firstName: true, lastName: true, username: true, email: true, profile: { select: { duprDoubles: true, duprSingles: true } } } },
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              username: true,
+              email: true,
+              profile: { select: { duprDoubles: true, duprSingles: true } },
+              duprConnection: { select: { doublesRating: true, singlesRating: true } },
+            },
+          },
         },
       },
     },
@@ -179,7 +189,14 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
     }
     const player = await prisma.user.findFirst({
       where: { isActive: true, OR: [{ username: query }, { email: query }] },
-      select: { id: true, firstName: true, lastName: true, username: true, profile: { select: { duprDoubles: true, duprSingles: true } } },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        username: true,
+        profile: { select: { duprDoubles: true, duprSingles: true } },
+        duprConnection: { select: { doublesRating: true, singlesRating: true } },
+      },
     });
     if (!player) return fail("No active player account matches that username or email. Ask them to sign up first.");
     if (team.members.some((m) => m.userId === player.id)) return fail("That player is already on this team.");
@@ -215,15 +232,15 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
     if (team.leagueDivision && (team.leagueDivision.ratingMin != null || team.leagueDivision.ratingMax != null)) {
       const category = ratingDisciplineForLeague(team.leagueDivision.league.format);
       const disc = disciplineLabel(category);
-      const playerRating = disciplineRating(player.profile, category);
+      const playerRating = disciplineRating({ dupr: player.duprConnection, profile: player.profile }, category);
       if (playerRating == null) {
-        return fail(`${player.firstName} ${player.lastName} has no ${disc} rating. Ask them to add it to their profile, or choose another player.`);
+        return fail(`${player.firstName} ${player.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account, or choose another player.`);
       }
       if (players.length + 1 >= division.teamSize) {
-        const ratings = players.map((m) => disciplineRating(m.user.profile, category));
+        const ratings = players.map((m) => disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, category));
         const missing = players.find((m, i) => ratings[i] == null);
         if (missing) {
-          return fail(`${missing.user.firstName} ${missing.user.lastName} has no ${disc} rating. Add it to their profile before completing this roster.`);
+          return fail(`${missing.user.firstName} ${missing.user.lastName} has no connected DUPR ${disc} rating. Ask them to connect their DUPR account before completing this roster.`);
         }
         const average = teamAverageRating([...(ratings as number[]), playerRating]);
         const rangeError = average == null ? null : ratingRangeError(average, team.leagueDivision.ratingMin, team.leagueDivision.ratingMax, ratingSubject(division.teamSize));

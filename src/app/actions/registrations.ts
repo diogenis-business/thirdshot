@@ -13,7 +13,7 @@ import { refundPolicySnapshotText } from "@/lib/refunds";
 import { AppError } from "@/lib/rbac";
 import { fail, type ActionState } from "@/lib/action-state";
 import type { CurrentUser } from "@/lib/auth";
-import { disciplineLabel, ratingDisciplineForLeague, ratingRangeError, ratingSubject } from "@/lib/ratings";
+import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, type RatingDiscipline } from "@/lib/ratings";
 import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
 import {
   activeWaiverForClub,
@@ -86,21 +86,11 @@ async function findPartner(query: string, primaryUserId: string) {
       isActive: true,
       OR: [{ username: value }, { email: value }],
     },
-    include: { profile: true },
+    include: { profile: true, duprConnection: { select: { doublesRating: true, singlesRating: true } } },
   });
   if (!partner) throw new AppError("We could not find a player with that username or email. Ask them to create a free account first.");
   if (partner.id === primaryUserId) throw new AppError("You cannot list yourself as your own partner.");
   return partner;
-}
-
-function disciplineRating(
-  user: { profile?: { duprDoubles?: number | null; duprSingles?: number | null; skillLevel?: string | null } | null },
-  category: string,
-): number | null {
-  const p = user.profile;
-  if (!p) return null;
-  if (category === "SINGLES") return p.duprSingles ?? p.duprDoubles ?? null;
-  return p.duprDoubles ?? p.duprSingles ?? null;
 }
 
 async function assertFreeOfDivision(
@@ -191,14 +181,20 @@ export async function registerTournamentAction(_prev: ActionState, formData: For
       if (!gate.ok) throw new AppError(gate.message);
     }
 
-    // Skill / rating eligibility check for the division's discipline.
+    // Skill / rating eligibility check for the division's discipline, from connected DUPR ratings.
     if (division.skillMin != null || division.skillMax != null) {
-      const primaryRating = disciplineRating(user, division.category);
-      const partnerRating = partner ? disciplineRating(partner, division.category) : null;
+      const category: RatingDiscipline = division.category === "SINGLES" ? "SINGLES" : "DOUBLES";
+      const disc = disciplineLabel(category);
+      const primaryRating = disciplineRating({ dupr: user.duprConnection, profile: user.profile }, category);
+      const partnerRating = partner ? disciplineRating({ dupr: partner.duprConnection, profile: partner.profile }, category) : null;
       const teamRating =
         teamSize > 1 && partner ? (primaryRating != null && partnerRating != null ? (primaryRating + partnerRating) / 2 : null) : primaryRating;
       if (teamRating == null) {
-        throw new AppError("Add your doubles/singles rating to your profile before entering a skill-bounded division.");
+        throw new AppError(
+          teamSize > 1 && partner
+            ? `Both players need a connected DUPR account with a ${disc} rating before entering a skill-bounded division.`
+            : `Connect your DUPR account with a ${disc} rating before entering a skill-bounded division.`,
+        );
       }
       if (division.skillMin != null && teamRating < division.skillMin - 0.0001) {
         throw new AppError(`Team average rating ${teamRating.toFixed(2)} is below the minimum of ${division.skillMin.toFixed(2)} for this division.`);
@@ -393,22 +389,22 @@ export async function registerLeagueAction(_prev: ActionState, formData: FormDat
     if (division.ratingMin != null || division.ratingMax != null) {
       const category = ratingDisciplineForLeague(league.format);
       const disc = disciplineLabel(category);
-      const primaryRating = disciplineRating(user, category);
-      const partnerRating = partner ? disciplineRating(partner, category) : null;
+      const primaryRating = disciplineRating({ dupr: user.duprConnection, profile: user.profile }, category);
+      const partnerRating = partner ? disciplineRating({ dupr: partner.duprConnection, profile: partner.profile }, category) : null;
       const checkedNow = teamSize === 1 || (teamSize === 2 && !!partner);
       if (!checkedNow) {
         if (primaryRating == null) {
-          throw new AppError(`Add your ${disc} rating to your profile before entering a division with a team rating range.`);
+          throw new AppError(`Connect your DUPR account with a ${disc} rating before entering a division with a team rating range.`);
         }
       } else if (teamSize === 1) {
         if (primaryRating == null) {
-          throw new AppError(`Add your ${disc} rating to your profile before entering a division with a team rating range.`);
+          throw new AppError(`Connect your DUPR account with a ${disc} rating before entering a division with a team rating range.`);
         }
         const rangeError = ratingRangeError(primaryRating, division.ratingMin, division.ratingMax, ratingSubject(division.teamSize));
         if (rangeError) throw new AppError(`${rangeError} Choose another division.`);
       } else {
         if (primaryRating == null || partnerRating == null) {
-          throw new AppError(`Both players need a ${disc} rating on their profile before entering a division with a team rating range.`);
+          throw new AppError(`Both players need a connected DUPR account with a ${disc} rating before entering a division with a team rating range.`);
         }
         const rangeError = ratingRangeError((primaryRating + partnerRating) / 2, division.ratingMin, division.ratingMax);
         if (rangeError) throw new AppError(`${rangeError} Choose another division or partner.`);

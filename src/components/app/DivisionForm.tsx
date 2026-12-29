@@ -114,7 +114,7 @@ export function DivisionForm({ tournamentId, division, submitLabel }: { tourname
             <span className="opt">Optional</span>
           </label>
           <input className="input" id={`d-smax-${p?.id || "new"}`} name="skillMax" type="number" min="1.5" max="8" step="0.01" defaultValue={p?.skillMax ?? ""} placeholder="e.g. 4.00" />
-          <span className="hint">Team average rating must sit inside the range.</span>
+          <span className="hint">Team average rating from connected DUPR accounts must sit inside the range.</span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`d-amin-${p?.id || "new"}`}>

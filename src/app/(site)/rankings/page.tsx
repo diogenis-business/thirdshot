@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Award, Trophy } from "lucide-react";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { fmtDate, fullName } from "@/lib/format";
+import { disciplineRating, disciplineReliability, type RatingDiscipline } from "@/lib/ratings";
 import { Avatar, Badge, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { FilterBar } from "@/components/FilterBar";
 
@@ -20,7 +20,8 @@ export default async function RankingsPage({
   const category = firstParam(sp.category) === "singles" ? "singles" : "doubles";
   const clubSlug = firstParam(sp.club) || "";
 
-  const [clubs, matches] = await Promise.all([
+  const discipline: RatingDiscipline = category === "singles" ? "SINGLES" : "DOUBLES";
+  const [clubs, matches, users] = await Promise.all([
     prisma.club.findMany({ where: { isPublished: true }, orderBy: { name: "asc" }, select: { slug: true, name: true, state: true } }),
     prisma.match.findMany({
       where: { status: "COMPLETED", winnerTeamId: { not: null } },
@@ -31,6 +32,21 @@ export default async function RankingsPage({
         completedAt: true,
         teamA: { select: { members: { select: { userId: true } } } },
         teamB: { select: { members: { select: { userId: true } } } },
+      },
+    }),
+    prisma.user.findMany({
+      where: {
+        isActive: true,
+        ...(clubSlug ? { clubMemberships: { some: { status: "ACTIVE", club: { slug: clubSlug } } } } : {}),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        username: true,
+        profile: { select: { avatarUrl: true, city: true, state: true, duprDoubles: true, duprSingles: true, duprReliability: true } },
+        duprConnection: { select: { doublesRating: true, singlesRating: true, doublesReliability: true, singlesReliability: true } },
+        clubMemberships: { where: { status: "ACTIVE" }, include: { club: { select: { name: true, slug: true } } }, take: 1 },
       },
     }),
   ]);
@@ -55,46 +71,26 @@ export default async function RankingsPage({
     }
   }
 
-  const profileWhere: Prisma.PlayerProfileWhereInput = {
-    ...(category === "doubles" ? { duprDoubles: { not: null } } : { duprSingles: { not: null } }),
-    user: {
-      isActive: true,
-      ...(clubSlug ? { clubMemberships: { some: { status: "ACTIVE", club: { slug: clubSlug } } } } : {}),
-    },
-  };
-  const profiles = await prisma.playerProfile.findMany({
-    where: profileWhere,
-    include: {
-      user: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          username: true,
-          profile: { select: { avatarUrl: true } },
-          clubMemberships: { where: { status: "ACTIVE" }, include: { club: { select: { name: true, slug: true } } }, take: 1 },
+  const rows = users
+    .flatMap((u) => {
+      const source = { dupr: u.duprConnection, profile: u.profile };
+      const rating = disciplineRating(source, discipline);
+      if (rating == null) return [];
+      const rec = records.get(u.id) || { wins: 0, losses: 0, lastPlayed: null };
+      return [
+        {
+          user: u,
+          rating,
+          reliability: disciplineReliability(source, discipline),
+          city: u.profile?.city ?? null,
+          state: u.profile?.state ?? null,
+          wins: rec.wins,
+          losses: rec.losses,
+          played: rec.wins + rec.losses,
+          winPct: rec.wins + rec.losses > 0 ? rec.wins / (rec.wins + rec.losses) : 0,
+          lastPlayed: rec.lastPlayed,
         },
-      },
-    },
-  });
-
-  const rows = profiles
-    .map((p) => {
-      const rating = category === "doubles" ? p.duprDoubles ?? 0 : p.duprSingles ?? 0;
-      const rec = records.get(p.userId) || { wins: 0, losses: 0, lastPlayed: null };
-      return {
-        user: p.user,
-        rating,
-        reliability: p.duprReliability,
-        duprId: p.duprId,
-        city: p.city,
-        state: p.state,
-        wins: rec.wins,
-        losses: rec.losses,
-        played: rec.wins + rec.losses,
-        winPct: rec.wins + rec.losses > 0 ? rec.wins / (rec.wins + rec.losses) : 0,
-        lastPlayed: rec.lastPlayed,
-      };
+      ];
     })
     .sort((a, b) => b.rating - a.rating || b.wins - a.wins || b.winPct - a.winPct || fullName(a.user).localeCompare(fullName(b.user)));
 
@@ -158,7 +154,7 @@ export default async function RankingsPage({
                 { value: "singles", label: "Singles" },
               ],
             },
-            { type: "static", label: "Ranking basis", text: "Profile rating, then wins" },
+            { type: "static", label: "Ranking basis", text: "Official DUPR rating, then wins" },
           ]}
         />
 
@@ -248,13 +244,13 @@ export default async function RankingsPage({
           </div>
         ) : (
           <EmptyState icon={<Trophy />} title="No rated players in this view" action={<Link href="/rankings" className="btn btn-primary btn-sm">Remove filters</Link>}>
-            Try another club or discipline. Ratings appear here when players add their doubles or singles rating to their profile.
+            Try another club or discipline. Ratings appear here when players connect their DUPR account.
           </EmptyState>
         )}
 
         <p className="small muted mt-3">
-          Ratings are the DUPR-style doubles and singles values players or organizers record on their profiles. Win and loss totals come from completed
-          matches on ThirdShot. Last completed match in this dataset: {matches[0]?.completedAt ? fmtDate(matches[0].completedAt, "long") : "—"}.
+          Ratings are the official DUPR doubles and singles ratings from connected DUPR accounts. Win and loss totals come from completed matches on
+          ThirdShot. Last completed match in this dataset: {matches[0]?.completedAt ? fmtDate(matches[0].completedAt, "long") : "—"}.
         </p>
         <div style={{ height: 24 }} />
       </div>

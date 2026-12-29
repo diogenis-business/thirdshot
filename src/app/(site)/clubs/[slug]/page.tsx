@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRangeCompact, fmtTime, fullName, label as pretty, money } from "@/lib/format";
+import { disciplineRating, disciplineReliability } from "@/lib/ratings";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import { ShareButton } from "@/components/client/ShareButton";
@@ -62,6 +63,7 @@ export default async function ClubDetailPage({
               username: true,
               createdAt: true,
               profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true, duprReliability: true, skillLevel: true, city: true, state: true, headline: true } },
+              duprConnection: { select: { doublesRating: true, singlesRating: true, doublesReliability: true, singlesReliability: true } },
             },
           },
         },
@@ -89,16 +91,20 @@ export default async function ClubDetailPage({
   const now = new Date();
   const base = `/clubs/${club.slug}`;
   const tabHref = (t: TabKey) => `${base}${t === "overview" ? "" : `?tab=${t}`}`;
+  type ClubMemberUser = (typeof club.memberships)[number]["user"];
+  const doublesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
+  const singlesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "SINGLES");
+  const doublesReliabilityOf = (u: ClubMemberUser) => disciplineReliability({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
   const activeMembers = club.memberships.filter((m) => m.role === "MEMBER");
   const leaderboard = [...activeMembers]
-    .filter((m) => m.user.profile?.duprDoubles != null)
-    .sort((a, b) => (b.user.profile?.duprDoubles || 0) - (a.user.profile?.duprDoubles || 0))
+    .filter((m) => doublesOf(m.user) != null)
+    .sort((a, b) => (doublesOf(b.user) || 0) - (doublesOf(a.user) || 0))
     .slice(0, 5);
   const membersSorted = [...club.memberships].sort((a, b) => {
     const order: Record<string, number> = { OWNER: 0, ADMIN: 1, STAFF: 2, MEMBER: 3 };
     const roleDiff = (order[a.role] ?? 9) - (order[b.role] ?? 9);
     if (roleDiff !== 0) return roleDiff;
-    return (b.user.profile?.duprDoubles || 0) - (a.user.profile?.duprDoubles || 0) || fullName(a.user).localeCompare(fullName(b.user));
+    return (doublesOf(b.user) || 0) - (doublesOf(a.user) || 0) || fullName(a.user).localeCompare(fullName(b.user));
   });
   const upcomingTournaments = club.tournaments.filter((t) => t.endDate >= now && t.status !== "COMPLETED");
   const upcomingEvents = club.events.filter((e) => e.endsAt >= now);
@@ -330,7 +336,7 @@ export default async function ClubDetailPage({
                   </Link>
                 </div>
                 {leaderboard.length === 0 ? (
-                  <p className="small muted">Members who add a doubles rating appear on the club leaderboard.</p>
+                  <p className="small muted">Members with a connected DUPR account and a doubles rating appear on the club leaderboard.</p>
                 ) : (
                   <div className="mini-list">
                     {leaderboard.map((m, i) => (
@@ -342,8 +348,8 @@ export default async function ClubDetailPage({
                           <span>{m.user.profile?.city || club.city}, {m.user.profile?.state || club.state} · @{m.user.username}</span>
                         </div>
                         <div className="mini-item-side">
-                          <strong>{m.user.profile?.duprDoubles?.toFixed(2)}</strong>
-                          <span>Doubles rating</span>
+                          <strong>{doublesOf(m.user)?.toFixed(2)}</strong>
+                          <span>Doubles DUPR</span>
                         </div>
                       </Link>
                     ))}
@@ -452,7 +458,7 @@ export default async function ClubDetailPage({
                 <span className="eyebrow">Member directory</span>
                 <h2 style={{ fontSize: 24, marginTop: 3 }}>{club._count.memberships} active members</h2>
               </div>
-              <span className="small muted">Ratings are profile fields set by players or organizers.</span>
+              <span className="small muted">Ratings are the official DUPR ratings from connected DUPR accounts.</span>
             </div>
             {membersSorted.length === 0 ? (
               <EmptyState icon={<Users />} title="No members yet">Members appear here when they join through the club.</EmptyState>
@@ -484,9 +490,9 @@ export default async function ClubDetailPage({
                         <td>
                           <Badge tone={m.role === "OWNER" ? "lime" : m.role === "MEMBER" ? "neutral" : "green"}>{pretty(m.role)}{m.title ? ` · ${m.title}` : ""}</Badge>
                         </td>
-                        <td className="num"><strong>{m.user.profile?.duprDoubles?.toFixed(2) ?? "—"}</strong></td>
-                        <td className="num">{m.user.profile?.duprSingles?.toFixed(2) ?? "—"}</td>
-                        <td className="small muted">{m.user.profile?.duprReliability ? `${Math.round(m.user.profile.duprReliability * 100)}%` : "—"}</td>
+                        <td className="num"><strong>{doublesOf(m.user)?.toFixed(2) ?? "—"}</strong></td>
+                        <td className="num">{singlesOf(m.user)?.toFixed(2) ?? "—"}</td>
+                        <td className="small muted">{doublesReliabilityOf(m.user) ? `${Math.round((doublesReliabilityOf(m.user) as number) * 100)}%` : "—"}</td>
                         <td className="small muted">{fmtDate(m.joinedAt, "short")}</td>
                       </tr>
                     ))}

@@ -107,7 +107,7 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
         </div>
         <div className="field span-2">
           <span className="hint">
-            Rating range: checks the average rating of the full roster (the player's own rating for singles). Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range.
+            Rating range: checks the average of the full roster's official DUPR ratings from connected DUPR accounts (the player's own rating for singles). Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range.
           </span>
         </div>
         <div className="field">

@@ -65,12 +65,25 @@ export default async function HomePage() {
       prisma.tournament.count({ where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] }, endDate: { gte: startOfToday } } }),
       prisma.league.count({ where: { status: { in: ["PUBLISHED", "REGISTRATION_CLOSED", "IN_PROGRESS"] } } }),
     ]),
-    prisma.playerProfile.findMany({
-      where: { duprDoubles: { not: null }, user: { isActive: true } },
-      orderBy: { duprDoubles: "desc" },
-      take: 4,
-      include: { user: true },
-    }),
+    // Top-rated players for the hero avatar stack: official DUPR doubles ratings. The demo site has
+    // no DUPR connections, so there it uses the demo club ratings.
+    (async () => {
+      if (process.env.DEMO_DATA === "true") {
+        return prisma.playerProfile.findMany({
+          where: { duprDoubles: { not: null }, user: { isActive: true } },
+          orderBy: { duprDoubles: "desc" },
+          take: 4,
+          include: { user: true },
+        });
+      }
+      const connections = await prisma.duprConnection.findMany({
+        where: { doublesRating: { not: null }, user: { isActive: true } },
+        orderBy: { doublesRating: "desc" },
+        take: 4,
+        include: { user: true },
+      });
+      return connections.map((c) => ({ user: c.user }));
+    })(),
   ]);
 
   const [playerCount, clubCount, upcomingCount, leagueCount] = counts;
@@ -105,7 +118,7 @@ export default async function HomePage() {
             <div className="hero-proof">
               <div className="avatar-stack">
                 {players.map((p) => (
-                  <Avatar key={p.id} person={p.user} size="sm" />
+                  <Avatar key={p.user.id} person={p.user} size="sm" />
                 ))}
               </div>
               <span>

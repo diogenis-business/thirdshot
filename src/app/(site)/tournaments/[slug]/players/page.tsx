@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { ArrowLeft, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { fmtDateRange, fullName, label as pretty, teamName } from "@/lib/format";
+import { disciplineRating, type RatingDiscipline } from "@/lib/ratings";
 import { Avatar, Badge, EmptyState, StatusBadge, Tabs } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
 
@@ -22,8 +23,8 @@ export default async function TournamentPlayersPage({ params }: { params: Promis
             where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT", "WAITLISTED"] } },
             orderBy: [{ createdAt: "asc" }],
             include: {
-              user: { select: { firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true } } } },
-              team: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true } } } } } } } },
+              user: { select: { firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true } }, duprConnection: { select: { doublesRating: true, singlesRating: true } } } },
+              team: { include: { members: { include: { user: { select: { firstName: true, lastName: true, username: true, profile: { select: { avatarUrl: true, duprDoubles: true, duprSingles: true } }, duprConnection: { select: { doublesRating: true, singlesRating: true } } } } } } } },
             },
           },
         },
@@ -86,7 +87,7 @@ export default async function TournamentPlayersPage({ params }: { params: Promis
         ) : (
           <div className="stack-lg">
             {tournament.divisions.map((division) => {
-              const ratingKey = division.category === "SINGLES" ? "duprSingles" : "duprDoubles";
+              const discipline: RatingDiscipline = division.category === "SINGLES" ? "SINGLES" : "DOUBLES";
               return (
                 <div key={division.id}>
                   <div className="row-between mb-2" style={{ flexWrap: "wrap" }}>
@@ -120,7 +121,9 @@ export default async function TournamentPlayersPage({ params }: { params: Promis
                         <tbody>
                           {division.registrations.map((reg) => {
                             const members = reg.team.members;
-                            const ratings = members.map((m) => m.user.profile?.[ratingKey]).filter((v): v is number => typeof v === "number");
+                            const ratings = members
+                              .map((m) => disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, discipline))
+                              .filter((v): v is number => typeof v === "number");
                             const avg = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
                             return (
                               <tr key={reg.id}>

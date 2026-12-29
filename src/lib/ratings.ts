@@ -4,18 +4,65 @@ export const RATING_LIMITS = { min: 1.5, max: 8 } as const;
 
 export type RatingDiscipline = "DOUBLES" | "SINGLES";
 
-export type RatingProfile = { duprDoubles?: number | null; duprSingles?: number | null } | null | undefined;
+/** Official DUPR ratings saved from a connected DUPR account. */
+export type DuprRatings =
+  | {
+      doublesRating?: number | null;
+      singlesRating?: number | null;
+      doublesReliability?: number | null;
+      singlesReliability?: number | null;
+    }
+  | null
+  | undefined;
+
+/** Club ratings typed on the profile. The demo site uses them when there is no DUPR connection. */
+export type ClubRatings = { duprDoubles?: number | null; duprSingles?: number | null; duprReliability?: number | null } | null | undefined;
+
+export type RatingSource = { dupr?: DuprRatings; profile?: ClubRatings } | null | undefined;
 
 /** Fixed-team leagues use the doubles rating; singles leagues use the singles rating. */
 export function ratingDisciplineForLeague(leagueFormat: string): RatingDiscipline {
   return leagueFormat === "SINGLES" ? "SINGLES" : "DOUBLES";
 }
 
-/** The player's rating for the discipline. Falls back to the other rating when the main one is missing. */
-export function disciplineRating(profile: RatingProfile, discipline: RatingDiscipline): number | null {
+/** The demo site never calls DUPR, so its demo club ratings stand in for official ratings there. */
+function demoFallbackAllowed() {
+  return process.env.DEMO_DATA === "true";
+}
+
+/**
+ * The player's official DUPR rating for the discipline, from their connected DUPR account.
+ * Falls back to the other official rating when the main one is missing. On the demo site only
+ * (DEMO_DATA=true), the demo club rating stands in when no official rating exists.
+ */
+export function disciplineRating(player: RatingSource, discipline: RatingDiscipline): number | null {
+  if (!player) return null;
+  const dupr = player.dupr;
+  const official =
+    discipline === "SINGLES"
+      ? dupr?.singlesRating ?? dupr?.doublesRating ?? null
+      : dupr?.doublesRating ?? dupr?.singlesRating ?? null;
+  if (official != null) return official;
+  if (!demoFallbackAllowed()) return null;
+  const profile = player.profile;
   if (!profile) return null;
-  if (discipline === "SINGLES") return profile.duprSingles ?? profile.duprDoubles ?? null;
-  return profile.duprDoubles ?? profile.duprSingles ?? null;
+  return discipline === "SINGLES"
+    ? profile.duprSingles ?? profile.duprDoubles ?? null
+    : profile.duprDoubles ?? profile.duprSingles ?? null;
+}
+
+/** Reliability for the official DUPR rating used for the discipline, or null when there is none. */
+export function disciplineReliability(player: RatingSource, discipline: RatingDiscipline): number | null {
+  if (!player) return null;
+  const dupr = player.dupr;
+  if (dupr) {
+    const main = discipline === "SINGLES" ? dupr.singlesReliability : dupr.doublesReliability;
+    if (main != null) return main;
+    const other = discipline === "SINGLES" ? dupr.doublesReliability : dupr.singlesReliability;
+    if (other != null) return other;
+  }
+  if (!demoFallbackAllowed()) return null;
+  return player.profile?.duprReliability ?? null;
 }
 
 export function disciplineLabel(discipline: RatingDiscipline) {

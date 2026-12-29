@@ -10,7 +10,7 @@ import { PoolMatchesToggle } from "@/components/client/PoolMatchesToggle";
 type PlayerLite = {
   firstName: string;
   lastName: string;
-  profile?: { duprDoubles: number | null; duprSingles: number | null } | null;
+  duprConnection?: { doublesRating?: number | null; singlesRating?: number | null } | null;
 };
 
 type TeamLite = {
@@ -82,7 +82,7 @@ function TeamRow({
   const players = (team?.members ?? []).map((m, i) => ({
     key: i,
     name: `${m.user.firstName || ""} ${m.user.lastName || ""}`.trim(),
-    rating: disciplineRating(m.user.profile, singles ? "SINGLES" : "DOUBLES"),
+    rating: disciplineRating({ dupr: m.user.duprConnection }, singles ? "SINGLES" : "DOUBLES"),
   }));
   const nickname = team?.name?.trim() || null;
   const fallback = team && !nickname && players.length === 0 ? teamDisplayName(team) : null;
@@ -110,7 +110,7 @@ function TeamRow({
                   {p.rating != null ? (
                     <span
                       className="bracket-rating"
-                      title={`${singles ? "Singles" : "Doubles"} rating ${p.rating.toFixed(2)}`}
+                      title={`${singles ? "Singles" : "Doubles"} DUPR rating ${p.rating.toFixed(2)}`}
                     >
                       {p.rating.toFixed(2)}
                     </span>

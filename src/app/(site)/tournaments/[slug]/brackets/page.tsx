@@ -29,8 +29,8 @@ export default async function TournamentBracketsPage({ params }: { params: Promi
                 include: {
                   games: { orderBy: { gameNumber: "asc" } },
                   court: { select: { name: true } },
-                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
-                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, profile: { select: { duprDoubles: true, duprSingles: true } } } } } } } },
+                  teamA: { include: { members: { include: { user: { select: { firstName: true, lastName: true, duprConnection: { select: { doublesRating: true, singlesRating: true } } } } } } } },
+                  teamB: { include: { members: { include: { user: { select: { firstName: true, lastName: true, duprConnection: { select: { doublesRating: true, singlesRating: true } } } } } } } },
                 },
               },
             },
