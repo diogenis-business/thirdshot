@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { Camera, ExternalLink, MapPin, Settings, Trash2 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { duprClientSetup, hasBasicEntitlement, hasPremiumEntitlement, readStoredEntitlements } from "@/lib/dupr";
 import { fmtDate, fullName } from "@/lib/format";
 import { Avatar, Badge, PageHead } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { SubmitButton } from "@/components/client/SubmitButton";
+import { DuprConnect } from "@/components/client/DuprConnect";
 import { removeAvatarAction, updateProfileAction, uploadAvatarAction } from "@/app/actions/profile";
+import { disconnectDuprAction, syncDuprAction } from "@/app/actions/dupr";
 
 export const metadata = { title: "Profile" };
 
@@ -16,6 +20,9 @@ export default async function ProfilePage() {
   const user = await requireUser("/profile");
   const p = user.profile;
   const publicHref = `/players/${user.username}`;
+  const setup = duprClientSetup();
+  const duprConn = setup ? await prisma.duprConnection.findUnique({ where: { userId: user.id } }) : null;
+  const duprEntitlements = duprConn ? readStoredEntitlements(duprConn.entitlementsJson) : null;
 
   return (
     <>
@@ -90,11 +97,78 @@ export default async function ProfilePage() {
             </div>
           </div>
 
+          {setup ? (
+            <div className="card card-pad" id="dupr">
+              <div className="card-head">
+                <div>
+                  <span className="eyebrow">DUPR</span>
+                  <h3 style={{ marginTop: 3 }}>Official DUPR rating</h3>
+                </div>
+                <Badge tone={duprConn ? "green" : "neutral"}>{duprConn ? "Connected" : "Not connected"}</Badge>
+              </div>
+              {duprConn ? (
+                <>
+                  <p className="small muted" style={{ lineHeight: 1.55 }}>
+                    Your results can be sent to DUPR with this account. DUPR ID <strong className="mono">{duprConn.duprId}</strong>
+                    {duprConn.duprName ? ` · ${duprConn.duprName}` : ""}.
+                  </p>
+                  <div className="rating-grid mt-3">
+                    <div className="rating-box">
+                      <span>DUPR doubles</span>
+                      <strong>{duprConn.doublesRating?.toFixed(2) ?? "—"}</strong>
+                    </div>
+                    <div className="rating-box">
+                      <span>DUPR singles</span>
+                      <strong>{duprConn.singlesRating?.toFixed(2) ?? "—"}</strong>
+                    </div>
+                    <div className="rating-box">
+                      <span>Rated play</span>
+                      <strong>{duprEntitlements ? (hasBasicEntitlement(duprEntitlements) ? "Eligible" : "Restricted") : "—"}</strong>
+                    </div>
+                  </div>
+                  <p className="tiny muted mt-2" style={{ lineHeight: 1.5 }}>
+                    {duprConn.lastSyncedAt ? `Last updated ${fmtDate(duprConn.lastSyncedAt, "long")} · ` : ""}
+                    Rating updates arrive from DUPR automatically.{" "}
+                    {duprEntitlements && hasPremiumEntitlement(duprEntitlements) ? "DUPR+ member. " : ""}
+                    {duprConn.webhookSubscribed ? "Rating updates are on." : "Rating updates are not subscribed yet. Use Refresh DUPR rating."}
+                  </p>
+                  <div className="row-wrap mt-2" style={{ gap: 8 }}>
+                    <ActionForm
+                      action={syncDuprAction}
+                      submitLabel="Refresh DUPR rating"
+                      pendingText="Checking…"
+                      submitClassName="btn btn-outline btn-sm"
+                    />
+                    <ActionForm
+                      action={disconnectDuprAction}
+                      submitLabel="Disconnect DUPR account"
+                      pendingText="Disconnecting…"
+                      submitClassName="btn btn-ghost btn-sm"
+                      confirmTitle="Disconnect DUPR account?"
+                      confirmMessage="Your results will no longer be sent with your DUPR ID, and your DUPR rating will be removed from your profile."
+                      confirmLabel="Disconnect"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="small muted" style={{ lineHeight: 1.55 }}>
+                    Connect your DUPR account to show your official DUPR rating and let organizers send your match results to DUPR.
+                    You sign in on DUPR&apos;s own page. Typed DUPR IDs are not accepted because DUPR requires this sign-in.
+                  </p>
+                  <div className="mt-2">
+                    <DuprConnect ssoUrl={setup.ssoUrl} allowedOrigins={setup.allowedOrigins} />
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
           <div className="card card-pad">
             <div className="card-head">
               <div>
                 <span className="eyebrow">Player details</span>
-                <h3 style={{ marginTop: 3 }}>Ratings, style & bio</h3>
+                <h3 style={{ marginTop: 3 }}>Club ratings, style & bio</h3>
               </div>
               <span className="small muted">Visible on your public profile</span>
             </div>
@@ -119,23 +193,23 @@ export default async function ProfilePage() {
 
                 <div className="field">
                   <label className="label" htmlFor="duprDoubles">
-                    <span>Doubles rating</span>
-                    <span className="opt">DUPR or club rating</span>
+                    <span>Club doubles rating</span>
+                    <span className="opt">Used when no DUPR account is connected</span>
                   </label>
                   <input className="input" id="duprDoubles" name="duprDoubles" type="number" step="0.01" min="1.5" max="8" defaultValue={p?.duprDoubles ?? ""} placeholder="3.75" />
-                  <span className="hint">Used for doubles, mixed and team-average eligibility.</span>
+                  <span className="hint">Used for doubles, mixed and team-average checks on ThirdShot. Official DUPR ratings come from your connected DUPR account.</span>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="duprSingles">
-                    <span>Singles rating</span>
+                    <span>Club singles rating</span>
                     <span className="opt">Optional</span>
                   </label>
                   <input className="input" id="duprSingles" name="duprSingles" type="number" step="0.01" min="1.5" max="8" defaultValue={p?.duprSingles ?? ""} placeholder="3.50" />
-                  <span className="hint">Used for singles divisions and singles rankings.</span>
+                  <span className="hint">Used for singles divisions and singles rankings on ThirdShot.</span>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="duprReliability">
-                    <span>Reliability</span>
+                    <span>Club reliability</span>
                     <span className="opt">Percent</span>
                   </label>
                   <input
@@ -151,14 +225,6 @@ export default async function ProfilePage() {
                   />
                   <span className="hint">How confident you are in the rating, 0–100%.</span>
                 </div>
-                <div className="field">
-                  <label className="label" htmlFor="duprId">
-                    <span>DUPR ID</span>
-                    <span className="opt">Optional</span>
-                  </label>
-                  <input className="input" id="duprId" name="duprId" maxLength={40} defaultValue={p?.duprId || ""} placeholder="e.g. 12345678" />
-                </div>
-
                 <div className="field">
                   <label className="label" htmlFor="skillLevel">Self-rated skill level</label>
                   <select className="select" id="skillLevel" name="skillLevel" defaultValue={p?.skillLevel || "3.5"}>
@@ -226,12 +292,12 @@ export default async function ProfilePage() {
             <p className="small muted mt-2" style={{ lineHeight: 1.5 }}>{p?.headline || "No headline yet."}</p>
             <div className="rating-grid mt-3">
               <div className="rating-box">
-                <span>Doubles</span>
-                <strong>{p?.duprDoubles?.toFixed(2) ?? "—"}</strong>
+                <span>{duprConn ? "DUPR doubles" : "Club doubles"}</span>
+                <strong>{(duprConn ? duprConn.doublesRating : p?.duprDoubles)?.toFixed(2) ?? "—"}</strong>
               </div>
               <div className="rating-box">
-                <span>Singles</span>
-                <strong>{p?.duprSingles?.toFixed(2) ?? "—"}</strong>
+                <span>{duprConn ? "DUPR singles" : "Club singles"}</span>
+                <strong>{(duprConn ? duprConn.singlesRating : p?.duprSingles)?.toFixed(2) ?? "—"}</strong>
               </div>
               <div className="rating-box">
                 <span>Skill</span>
@@ -248,8 +314,9 @@ export default async function ProfilePage() {
             <span className="eyebrow">How it is used</span>
             <ul className="tick-list mt-2">
               <li>Divisions with a skill range check your team average before accepting an entry.</li>
-              <li>Doubles rating is used for doubles and mixed; singles rating for singles divisions.</li>
-              <li>Rankings use the best rating available for each discipline.</li>
+              <li>Club doubles rating is used for doubles and mixed; club singles rating for singles divisions.</li>
+              <li>Rankings use the best club rating available for each discipline.</li>
+              <li>When you connect DUPR, your official DUPR rating shows on your public profile.</li>
               <li>Your email and phone are never shown on your public profile.</li>
             </ul>
           </div>

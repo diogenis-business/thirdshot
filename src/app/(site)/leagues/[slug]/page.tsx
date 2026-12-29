@@ -566,6 +566,11 @@ export default async function LeagueDetailPage({
                       <ShieldCheck size={15} className="muted" /> <span>Commissioner: {league.commissioner ? fullName(league.commissioner) : league.club.name}</span>
                     </div>
                   ) : null}
+                  {league.duprSubmit ? (
+                    <div className="row">
+                      <ShieldCheck size={15} className="muted" /> <span>Results are sent to DUPR for players who connected a DUPR account</span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </aside>

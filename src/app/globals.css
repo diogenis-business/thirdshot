@@ -1472,3 +1472,7 @@ a.prep-step:hover { background: var(--surface-2); color: var(--forest); }
 .fill-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--forest-3); }
 .push-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .dash-period { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+/* DUPR sign-in dialog and result errors. */
+.dupr-modal { max-width: 560px; width: 100%; padding: 18px; }
+.dupr-frame { width: 100%; height: min(70vh, 620px); min-height: 420px; border: 1px solid var(--line); border-radius: 12px; background: #fff; display: block; }
+.dupr-error { color: #b42318; margin-top: 8px; line-height: 1.45; }

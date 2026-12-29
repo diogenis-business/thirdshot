@@ -1,4 +1,5 @@
 import { GENDERS, LEAGUE_FORMATS, US_STATES } from "@/lib/constants";
+import { duprEnabled } from "@/lib/dupr";
 import { addDays, toDateInput, toDateTimeInput } from "@/lib/format";
 import { dollarsInput } from "@/lib/manage";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -36,9 +37,12 @@ export function LeagueForm({
     passFees: boolean;
     nightSignupEnabled: boolean;
     dropInFeeCents: number;
+    duprSubmit: boolean;
+    duprMatchType: string;
     divisions?: Array<{ teamSize: number }>;
   };
 }) {
+  const duprOn = duprEnabled();
   const now = new Date();
   // Older leagues may store ROUND_ROBIN. Show the live format that matches what they run.
   const formatDefault = league
@@ -189,6 +193,25 @@ export function LeagueForm({
             <strong>Pass the card processing fee to players.</strong> Adds 2.9% + $0.30 of the team fee after any discount to the player&apos;s total at checkout. Leave unticked and the club covers it.
           </span>
         </label>
+        {duprOn ? (
+          <>
+            <label className="check span-2">
+              <input type="checkbox" name="duprSubmit" defaultChecked={league?.duprSubmit ?? false} />
+              <span>
+                <strong>Send results to DUPR.</strong> Completed singles and doubles matches go to DUPR when a score is saved. Every
+                player in a match needs a connected DUPR account. Check, resend or remove results on the DUPR tab. Off by default.
+              </span>
+            </label>
+            <div className="field">
+              <label className="label" htmlFor="l-dupr-type">DUPR match type</label>
+              <select className="select" id="l-dupr-type" name="duprMatchType" defaultValue={league?.duprMatchType === "RALLY" ? "RALLY" : "SIDEOUT"}>
+                <option value="SIDEOUT">Sideout scoring</option>
+                <option value="RALLY">Rally scoring</option>
+              </select>
+              <span className="hint">Use sideout scoring for standard pickleball. Choose rally only when a point is scored on every rally.</span>
+            </div>
+          </>
+        ) : null}
         {isAdmin ? (
           <label className="check span-2">
             <input type="checkbox" name="isFeatured" defaultChecked={league?.isFeatured ?? false} />

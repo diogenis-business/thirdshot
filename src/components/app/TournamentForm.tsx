@@ -1,4 +1,5 @@
 import { US_STATES } from "@/lib/constants";
+import { duprEnabled } from "@/lib/dupr";
 import { addDays, toDateInput, toDateTimeInput } from "@/lib/format";
 import { dollarsInput } from "@/lib/manage";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -41,8 +42,11 @@ export function TournamentForm({
     isFeatured: boolean;
     waiverRequired: boolean;
     passFees: boolean;
+    duprSubmit: boolean;
+    duprMatchType: string;
   };
 }) {
+  const duprOn = duprEnabled();
   const now = new Date();
   const defaultStart = toDateInput(addDays(now, 30));
   const defaultEnd = toDateInput(addDays(now, 31));
@@ -208,6 +212,25 @@ export function TournamentForm({
             <strong>Pass the card processing fee to players.</strong> Adds 2.9% + $0.30 of the entry price after any discount to the player&apos;s total at checkout. Leave unticked and the club covers it.
           </span>
         </label>
+        {duprOn ? (
+          <>
+            <label className="check span-2">
+              <input type="checkbox" name="duprSubmit" defaultChecked={tournament?.duprSubmit ?? false} />
+              <span>
+                <strong>Send results to DUPR.</strong> Completed singles and doubles matches go to DUPR when a score is saved. Every
+                player in a match needs a connected DUPR account. Check, resend or remove results on the DUPR tab. Off by default.
+              </span>
+            </label>
+            <div className="field">
+              <label className="label" htmlFor="t-dupr-type">DUPR match type</label>
+              <select className="select" id="t-dupr-type" name="duprMatchType" defaultValue={tournament?.duprMatchType === "RALLY" ? "RALLY" : "SIDEOUT"}>
+                <option value="SIDEOUT">Sideout scoring</option>
+                <option value="RALLY">Rally scoring</option>
+              </select>
+              <span className="hint">Use sideout scoring for standard pickleball. Choose rally only when a point is scored on every rally.</span>
+            </div>
+          </>
+        ) : null}
         {isAdmin ? (
           <label className="check span-2">
             <input type="checkbox" name="isFeatured" defaultChecked={tournament?.isFeatured ?? false} />

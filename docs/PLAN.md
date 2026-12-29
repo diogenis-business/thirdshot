@@ -97,6 +97,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/manage/tournaments/[id]/schedule` — matches, court/time assignment, manual match creation, draw controls
 - `/manage/tournaments/[id]/brackets` — visual brackets, generate draws, score links
 - `/manage/tournaments/[id]/results` — computed final standings, publish/complete
+- `/manage/tournaments/[id]/dupr` — DUPR results (shown when DUPR is on): per-match status and reason, send, update in DUPR, retry, send all eligible, remove
 - `/manage/leagues` — leagues for managed clubs
 - `/manage/leagues/new` — create league
 - `/manage/leagues/[id]` — edit league (including pass-card-fees switch), divisions, status, pricing card for price tiers and discount codes
@@ -105,6 +106,7 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 - `/manage/leagues/[id]/sessions` — session CRUD
 - `/manage/leagues/[id]/schedule` — generate schedule, assign courts/times, add matches, scoring links
 - `/manage/leagues/[id]/standings` — computed standings and player stats, complete league
+- `/manage/leagues/[id]/dupr` — DUPR results for the league (shown when DUPR is on)
 - `/manage/clubs` — managed clubs and create action
 - `/manage/clubs/new` — create a club (creator becomes owner)
 - `/manage/club` — active managed club overview (switch via cookie if multiple)
@@ -114,12 +116,12 @@ Reviewed on 18 December 2026. CourtCut (courtcut.com) is a pickleball event plat
 ### Platform administration
 
 - `/admin` — analytics
-- `/admin/users`, `/admin/clubs`, `/admin/tournaments`, `/admin/leagues`, `/admin/subscriptions`, `/admin/messages`
+- `/admin/users`, `/admin/clubs`, `/admin/tournaments`, `/admin/leagues`, `/admin/subscriptions`, `/admin/messages`, `/admin/dupr` (DUPR setup: webhook registration, connected players, submission counts)
 
 ### Checkout and APIs
 
 - `/checkout/[paymentId]`, `/checkout/success`
-- `/api/webhooks/stripe`, `/api/health`
+- `/api/webhooks/stripe`, `/api/health`, `/api/dupr/webhook` (DUPR rating events), `/api/dupr/sso` (saves a DUPR sign-in)
 
 ## 3. Feature breakdown by role
 
@@ -164,10 +166,11 @@ See `prisma/schema.prisma` for the executable schema. Core relationships:
 - **LeagueSession 1–N Match**; **Court 1–N Match**
 - **Bracket 1–N Match**; **Match 1–N MatchGame**; match self-relations for winner/loser progression (`nextMatch`, `loserNextMatch`)
 - **Payment** links a user to an optional tournament registration, league registration, club event registration or subscription; it also stores the pricing breakdown: `subtotalCents`, `discountCents`, `discountCode`, `discountCodeId` (optional DiscountCode), `processingFeeCents`, `passFees`, and `policyText` with `policyAcceptedAt` (the exact rules and refund policy wording the payer accepted, saved at registration)
+- **DuprConnection** (one per user: DUPR ID, encrypted access and refresh tokens with expiry, doubles and singles ratings, cached entitlements for up to 24 hours, webhook flag), **DuprMatchSubmission** (one per match: identifier, version, status, DUPR match code, last error, last request JSON) and **DuprSetting** (registered webhook URL and time); **Tournament** and **League** carry `duprSubmit` (off by default) and `duprMatchType` (`SIDEOUT` or `RALLY`); **User** has one optional DuprConnection and **Match** has one optional DuprMatchSubmission
 - **Subscription** belongs to a club and keeps payment history
 - **ContactMessage** stores contact form submissions
 
-Totals: 30 tables. Pricing rules live in `src/lib/pricing.ts` (pure rules shared with the register form) and `src/lib/pricing-server.ts` (database quotes, discount use counting and release). Card processing fee is 2.9% + $0.30 of the entry price after discount. Policy wording lives in `src/lib/policies.ts`. Receipt loading and access rules live in `src/lib/receipts.ts`: the payer, a platform admin, or a manager of the event's club can open a receipt. Waiver rules live in `src/lib/waivers.ts`: a club waiver with per-event switch, versioned text, typed-name signatures, and a parent/guardian co-sign for players under 18. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
+Totals: 39 tables. Pricing rules live in `src/lib/pricing.ts` (pure rules shared with the register form) and `src/lib/pricing-server.ts` (database quotes, discount use counting and release). Card processing fee is 2.9% + $0.30 of the entry price after discount. Policy wording lives in `src/lib/policies.ts`. Receipt loading and access rules live in `src/lib/receipts.ts`: the payer, a platform admin, or a manager of the event's club can open a receipt. Waiver rules live in `src/lib/waivers.ts`: a club waiver with per-event switch, versioned text, typed-name signatures, and a parent/guardian co-sign for players under 18. Monetary values are integer cents. Statuses are strings validated by server-side Zod schemas so the schema can move to PostgreSQL without enum migration.
 
 ## 5. Application architecture
 
@@ -194,7 +197,7 @@ Totals: 30 tables. Pricing rules live in `src/lib/pricing.ts` (pure rules shared
 
 What CourtCut has that ThirdShot did not have, in priority order. Replays are left out on purpose. Status as of 26 December 2026.
 
-1. **DUPR link** — check team average DUPR at sign-up, lock a player's rating at entry, send results to DUPR when an event ends. *Status: planned, waiting on DUPR onboarding.*
+1. **DUPR link** — check team average DUPR at sign-up, lock a player's rating at entry, send results to DUPR when an event ends. *Status: integration built (29 December 2026). UAT keys received; the live UAT test waits for the keys in the site environment. Migration `20261229020000_dupr_integration` adds `DuprConnection`, `DuprMatchSubmission`, `DuprSetting`, and `duprSubmit` / `duprMatchType` on tournaments and leagues. Players connect a DUPR account by DUPR sign-in (SSO iframe) on Profile. Tokens are stored encrypted and refreshed; ratings update through the DUPR webhook (`/api/dupr/webhook`); the official rating shows on Profile and on public player profiles. The typed DUPR ID field is removed and the manual numbers are labelled club ratings. Organizers turn on "Send results to DUPR" per tournament or league. Completed singles and doubles matches go to DUPR when a score is saved. The DUPR tab lists each match with its status, reason or last error, and has send, update in DUPR, retry, send all eligible and remove actions. Each event switch is off by default. DUPR stays off unless `DUPR_ENABLED=true` plus the client key and secret are set, and the demo site never calls DUPR. Platform admins register the rating webhook and request fresh ratings at `/admin/dupr`. Rules live in `src/lib/dupr.ts` (pure, tested in `tests/dupr.test.ts`, 32 tests) and `src/lib/dupr-server.ts`. Not tested yet against the live UAT API. Not built: DUPR+ only (premium) events, DUPR club (`CLUB`) submissions, bulk upload, team tie matches, and using official DUPR ratings for rankings and division checks. See `docs/DUPR_INTEGRATION_PLAN.md` and `docs/DUPR_COMPLIANCE.md`.*
 2. **Email and SMS messages** — court calls, players with a balance due, waitlist and division updates, league night updates. ThirdShot has in-app notices only. *Status: started (28 December 2026). Email uses Resend (free plan, no SDK; batch API in `src/lib/email.ts`). The first email is the Prep Wizard start-time notice: each notice also goes by email when the player has an email address; players with no email address get the in-app notice only; the result shows sent, failed and skipped counts. Needs `RESEND_API_KEY` and optionally `EMAIL_FROM`; without the key, email is off and the in-app notices still go out. Not built yet: email for the other notices, every SMS, and the daily send cap.*
 3. **Discounts and price tiers** — early-bird prices with an end time, discount codes, refund rules in tiers, and the choice to pass card fees to players. *Status: done (price tiers, discount codes, fee pass-through, and refund rules in tiers built and tested). Each price tier has a refund percent (0–100) for a cancel while it is the current price. The last tier's rule continues after it ends; events with no tiers refund in full. The rule sets the default refund when an organizer cancels a paid entry (the organizer can untick it to keep the payment). Rules show on the registration page, the receipt (saved with the payment) and the organizer pricing card. Part refunds are stored on the payment (`refundedCents`, `refundPercent`). Tested in demo payment mode only.*
 4. **Receipts and balances** — itemized receipt with card, policies accepted and refunds, a PDF file, and a "Pay balance" button on event pages. *Status: done (receipt page with policies, waiver, refunds and balance due; print/save as PDF through the browser, a downloadable HTML receipt file, and a server-made PDF file at `/api/receipts/[paymentId]/pdf` for card and demo payments; Pay balance button on My tournaments, My leagues, the receipt and the public tournament, league and club event pages; Stripe emails an official receipt to card payers at checkout. That email applies in live Stripe mode only, not in demo mode. Stripe test mode does not email customers automatically). The PDF is made on demand from the payment record with the free `pdfkit` library and embeds the free Noto Sans SC font (SIL Open Font License), so names and policy text in Latin, Cyrillic and Chinese scripts show correctly. There are no part payments: balance due is the full entry total or zero.*

@@ -1,6 +1,6 @@
 # ThirdShot — Optional DUPR Result Submission: Integration Plan
 
-Status: draft for review. Nothing in this document is built yet.
+Status: phases 1–2 built on 29 December 2026 (see section 9). UAT keys received; the live UAT test waits for the keys in the site environment.
 Written: 22 December 2026.
 
 References:
@@ -197,3 +197,18 @@ Suggested first release scope: tournaments and leagues, singles and doubles, `SI
 3. First event type to support: tournaments only, or leagues too, from the start?
 4. Submit automatically when a score is saved, or only when the organizer clicks Submit?
 5. Should players see "Submitted to DUPR" on their match history and public pages?
+
+---
+
+## 9. Built on 29 December 2026 (phases 1–2)
+
+What was built, and the choices taken on the open questions:
+
+- **Manual DUPR fields.** The typed DUPR ID field is removed and the profile action no longer saves it. The manual doubles and singles numbers and reliability are labelled **club ratings**. The official DUPR rating comes from the connection and shows on Profile and on the public player profile. Old seeded `duprId` values stay in the database but are no longer shown or used.
+- **First event types.** Tournaments and leagues both have a **Send results to DUPR** switch (off by default) and a DUPR match type (Sideout or Rally).
+- **When matches send.** Automatically after a score is saved, when DUPR is on and the event switch is on. The organizer can also send, update in DUPR, retry, send all eligible and remove matches from the DUPR tab of the event.
+- **Source.** `PARTNER`, no DUPR club ID. No club link.
+- **Data.** Migration `20261229020000_dupr_integration` adds `DuprConnection`, `DuprMatchSubmission`, `DuprSetting`, and `duprSubmit` / `duprMatchType` on `Tournament` and `League`. Applied to the production and demo databases (22 migrations).
+- **Code.** `src/lib/dupr.ts` (pure rules and HTTP client), `src/lib/dupr-server.ts` (database side), `src/components/client/DuprConnect.tsx` (SSO dialog), `src/components/app/DuprResultsPanel.tsx`, `/manage/tournaments/[id]/dupr`, `/manage/leagues/[id]/dupr`, `/admin/dupr`, `/api/dupr/webhook`, `/api/dupr/sso`, `src/app/actions/dupr.ts`. The profile page, public player profile, tournament and league forms, score completion, manage tabs and admin navigation were updated.
+- **Tests.** `tests/dupr.test.ts` (32 tests, fake fetch) and `tsc --noEmit` pass. The production build passes.
+- **Not verified.** No live call to DUPR UAT has been made yet: the Client Key and Client Secret are not in the site environment. The SSO iframe exchange, rating webhook delivery and real match create/update/delete must be tested after the keys are added. See `docs/DUPR_COMPLIANCE.md` for the test steps and the remaining gaps (premium-only events, club link, team ties, official ratings in rankings).

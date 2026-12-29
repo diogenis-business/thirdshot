@@ -194,6 +194,11 @@ export default async function TournamentDetailPage({
                   </>
                 ) : null}
               </div>
+              {tournament.duprSubmit ? (
+                <p className="small muted" style={{ marginTop: 12 }}>
+                  Results from this tournament are sent to DUPR for players who connected a DUPR account.
+                </p>
+              ) : null}
             </div>
 
             <div>

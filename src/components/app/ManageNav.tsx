@@ -1,4 +1,5 @@
 import { Tabs } from "@/components/ui";
+import { duprEnabled } from "@/lib/dupr";
 
 export function TournamentTabs({ id, active }: { id: string; active: string }) {
   const base = `/manage/tournaments/${id}`;
@@ -13,6 +14,7 @@ export function TournamentTabs({ id, active }: { id: string; active: string }) {
         { href: `${base}/console`, label: "Match day", active: active === "console" },
         { href: `${base}/brackets`, label: "Brackets", active: active === "brackets" },
         { href: `${base}/results`, label: "Results", active: active === "results" },
+        ...(duprEnabled() ? [{ href: `${base}/dupr`, label: "DUPR", active: active === "dupr" }] : []),
       ]}
     />
   );
@@ -30,6 +32,7 @@ export function LeagueTabs({ id, active }: { id: string; active: string }) {
         { href: `${base}/sessions`, label: "Sessions", active: active === "sessions" },
         { href: `${base}/schedule`, label: "Schedule", active: active === "schedule" },
         { href: `${base}/standings`, label: "Standings", active: active === "standings" },
+        ...(duprEnabled() ? [{ href: `${base}/dupr`, label: "DUPR", active: active === "dupr" }] : []),
       ]}
     />
   );

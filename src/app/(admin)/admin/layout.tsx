@@ -17,6 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/tournaments", label: "Tournaments", icon: "trophy" },
     { href: "/admin/leagues", label: "Leagues", icon: "lists" },
     { href: "/admin/subscriptions", label: "Subscriptions", icon: "billing" },
+    { href: "/admin/dupr", label: "DUPR", icon: "network" },
     { href: "/admin/messages", label: "Messages", icon: "mail", badge: newMessages || undefined },
     { section: "Workspace", href: "/manage", label: "Organizer workspace", icon: "dashboard", exact: true },
     { section: "Player", href: "/dashboard", label: "Player dashboard", icon: "home", exact: true },

@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { validateMatchScores, type GameScore, type ScoringRules } from "./scoring";
 import { teamDisplayName } from "./team-utils";
 import { autoAssignTournament } from "./court-calls";
+import { autoSendMatchToDupr } from "./dupr-server";
 
 type MatchWithContext = Prisma.MatchGetPayload<{
   include: {
@@ -183,6 +184,10 @@ export async function completeMatch(
       }
     }
   }
+
+  // DUPR: send or update the result when DUPR is on and the event is switched on.
+  // A DUPR problem is saved on the submission and never blocks the local result.
+  await autoSendMatchToDupr(matchId);
 
   return { winnerTeamId, winnerName };
 }

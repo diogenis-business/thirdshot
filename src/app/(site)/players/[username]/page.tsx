@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { CalendarDays, MapPin, Pencil, Swords, Trophy, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { duprEnabled } from "@/lib/dupr";
 import { fmtDate, fmtDateTime, fullName, label as pretty, teamDisplayName } from "@/lib/format";
 import { gamesSummary } from "@/lib/scoring";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge } from "@/components/ui";
@@ -37,6 +38,7 @@ export default async function PlayerProfilePage({
     where: { username },
     include: {
       profile: true,
+      duprConnection: true,
       clubMemberships: { where: { status: "ACTIVE" }, include: { club: true }, orderBy: { joinedAt: "asc" } },
       tournamentRegs: {
         orderBy: { createdAt: "desc" },
@@ -101,6 +103,9 @@ export default async function PlayerProfilePage({
   const winPct = played ? wins / played : 0;
   const isOwn = viewer?.id === player.id;
   const profile = player.profile;
+  const duprConn = duprEnabled() ? player.duprConnection : null;
+  const doublesShown = duprConn?.doublesRating ?? profile?.duprDoubles ?? null;
+  const singlesShown = duprConn?.singlesRating ?? profile?.duprSingles ?? null;
   const location = [profile?.city, profile?.state].filter(Boolean).join(", ");
 
   return (
@@ -123,8 +128,8 @@ export default async function PlayerProfilePage({
               {profile?.skillLevel ? ` · ${profile.skillLevel} level` : ""}
             </p>
             <div className="pill-row mt-2">
-              {profile?.duprDoubles != null ? <Badge tone="lime">{profile.duprDoubles.toFixed(2)} doubles</Badge> : null}
-              {profile?.duprSingles != null ? <Badge tone="outline">{profile.duprSingles.toFixed(2)} singles</Badge> : null}
+              {doublesShown != null ? <Badge tone="lime">{doublesShown.toFixed(2)} {duprConn ? "DUPR" : "club"} doubles</Badge> : null}
+              {singlesShown != null ? <Badge tone="outline">{singlesShown.toFixed(2)} {duprConn ? "DUPR" : "club"} singles</Badge> : null}
               {profile?.lookingForPartner ? <Badge tone="outline">Open to partner requests</Badge> : null}
               {player.clubMemberships[0] ? <Badge tone="outline">{player.clubMemberships[0].club.name}</Badge> : null}
             </div>
@@ -299,27 +304,52 @@ export default async function PlayerProfilePage({
         <aside className="detail-side">
           <div className="side-box">
             <span className="eyebrow">Ratings</span>
-            <h3 style={{ marginTop: 4 }}>DUPR-style profile ratings</h3>
-            <div className="rating-grid mt-2">
-              <div className="rating-box">
-                <span>Doubles</span>
-                <strong>{profile?.duprDoubles?.toFixed(2) ?? "—"}</strong>
-                <small>Rating</small>
-              </div>
-              <div className="rating-box">
-                <span>Singles</span>
-                <strong>{profile?.duprSingles?.toFixed(2) ?? "—"}</strong>
-                <small>Rating</small>
-              </div>
-              <div className="rating-box">
-                <span>Reliability</span>
-                <strong>{profile?.duprReliability ? `${Math.round(profile.duprReliability * 100)}%` : "—"}</strong>
-                <small>Confidence</small>
-              </div>
-            </div>
-            <p className="tiny muted mt-2">
-              {profile?.duprId ? `DUPR ID ${profile.duprId} · ` : ""}These are profile fields recorded on ThirdShot, not an official governing-body rating.
-            </p>
+            <h3 style={{ marginTop: 4 }}>{duprConn ? "DUPR ratings" : "Club ratings"}</h3>
+            {duprConn ? (
+              <>
+                <div className="rating-grid mt-2">
+                  <div className="rating-box">
+                    <span>Doubles</span>
+                    <strong>{duprConn.doublesRating?.toFixed(2) ?? "—"}</strong>
+                    <small>DUPR</small>
+                  </div>
+                  <div className="rating-box">
+                    <span>Singles</span>
+                    <strong>{duprConn.singlesRating?.toFixed(2) ?? "—"}</strong>
+                    <small>DUPR</small>
+                  </div>
+                  <div className="rating-box">
+                    <span>Club doubles</span>
+                    <strong>{profile?.duprDoubles?.toFixed(2) ?? "—"}</strong>
+                    <small>ThirdShot</small>
+                  </div>
+                </div>
+                <p className="tiny muted mt-2">
+                  Official ratings from this player&apos;s connected DUPR account{duprConn.duprId ? ` (${duprConn.duprId})` : ""}. They update when DUPR sends a rating change.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="rating-grid mt-2">
+                  <div className="rating-box">
+                    <span>Doubles</span>
+                    <strong>{profile?.duprDoubles?.toFixed(2) ?? "—"}</strong>
+                    <small>Club</small>
+                  </div>
+                  <div className="rating-box">
+                    <span>Singles</span>
+                    <strong>{profile?.duprSingles?.toFixed(2) ?? "—"}</strong>
+                    <small>Club</small>
+                  </div>
+                  <div className="rating-box">
+                    <span>Reliability</span>
+                    <strong>{profile?.duprReliability ? `${Math.round(profile.duprReliability * 100)}%` : "—"}</strong>
+                    <small>Club</small>
+                  </div>
+                </div>
+                <p className="tiny muted mt-2">This player has not connected a DUPR account. These ratings are recorded on ThirdShot.</p>
+              </>
+            )}
           </div>
 
           <div className="side-box">

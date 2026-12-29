@@ -1,0 +1,132 @@
+# ThirdShot — DUPR partner compliance summary and review guide
+
+Status: 29 December 2026. Covers the UAT integration built on this date. Not yet tested against the live DUPR UAT API (the keys are not in the site environment yet).
+
+Platform link: <https://thirdshot-app.vercel.app>
+
+References:
+
+- Partner API docs: <https://dupr.gitbook.io/dupr-raas>
+- Integration checklist: <https://dupr.gitbook.io/dupr-raas/integration-checklist/sso-login>
+- Review process: <https://dupr.gitbook.io/dupr-raas#steps-for-integration-review>
+
+## 1. How to turn on DUPR on the site
+
+Environment variables (Vercel project settings, Production):
+
+| Name | Value |
+| --- | --- |
+| `DUPR_ENABLED` | `true` |
+| `DUPR_ENV` | `uat` (test) or `prod` (production keys) |
+| `DUPR_CLIENT_KEY` | Client Key from the DUPR secure link |
+| `DUPR_CLIENT_SECRET` | Client Secret from the DUPR secure link |
+| `DUPR_TOKEN_KEY` | Recommended: 64 hex characters (for example `openssl rand -hex 32`) for token encryption. Without it, a key is derived from the client secret. |
+| `DUPR_WEBHOOK_URL` | Optional. Default is `APP_URL` + `/api/dupr/webhook`. |
+
+The Client ID is not used by this integration. The demo site has `DEMO_DATA=true`, so it never calls DUPR even when keys exist.
+
+With the keys in place:
+
+1. Sign in as platform admin and open `/admin/dupr`.
+2. Click **Register webhook**. DUPR calls the URL during registration; the site answers `200 OK` on GET and POST `/api/dupr/webhook`.
+3. Click **Request fresh ratings for connected players** after the webhook is registered. Each new connection is also subscribed automatically.
+
+## 2. Requirement map
+
+### SSO Login (all users)
+
+- A player connects from **Profile → DUPR → Connect DUPR account**. The button opens a dialog with the DUPR iframe: `https://uat.dupr.gg/login-external-app/<base64 clientKey>` (UAT) or `https://dashboard.dupr.com/login-external-app/<base64 clientKey>` (production).
+- The browser listens for DUPR's postMessage, then sends the user token and refresh token to `/api/dupr/sso`. The server checks the token with `GET /public/user/info`, reads entitlements from `POST /subscription/active`, reads the rating from `GET /user/v1.0/{duprId}`, and saves the link.
+- Tokens are encrypted with AES-256-GCM (`DUPR_TOKEN_KEY`). The plain tokens are never stored or sent to the page.
+- Access tokens refresh through `GET /auth/v2.0/refresh` with the `x-refresh-token` header. The rotated refresh token is saved. If the refresh token has expired, the player is asked to connect again.
+- **Disconnect DUPR account** unsubscribes the player from rating updates and deletes the saved tokens and ratings.
+- Typed DUPR IDs are not accepted anywhere. The old DUPR ID field is removed from the profile form; manual rating numbers are labelled **club ratings**. Manual club ratings are not official DUPR ratings and are not sent to DUPR.
+- A DUPR ID can be linked to only one ThirdShot account at a time.
+
+### Ratings and webhooks
+
+- The connected player's official DUPR doubles and singles ratings show on **Profile** and on the public player profile (`/players/[username]`). The profile card also shows the eligibility state and the last update time.
+- The webhook endpoint is `POST /api/dupr/webhook`. It accepts the `RATING` and `RATING_SEED` events (envelope `clientId`, `event`, `message`; `message.duprId`, `name`, `timestamp`, `rating`, `metrics`) and updates the player's ratings by DUPR ID. It answers `200 OK` quickly, including for the registration handshake.
+- Each connected player is subscribed to the `RATING` topic on connect with `POST /user/v1.0/subscribe/webhook-event` (`{ duprIds, topic: "RATING" }`). DUPR's seed event provides the current rating. `RATING_SEED` events with null ratings clear the rating.
+- The **Refresh DUPR rating** button on Profile re-reads the rating from DUPR and subscribes again, which asks DUPR for a fresh seed.
+- The webhook has no signature header (DUPR publishes none); the handler only changes ratings for DUPR IDs already stored by a completed SSO sign-in.
+
+### User gating (entitlements)
+
+- Entitlements are read from `POST /subscription/active` with the player's user token and stored as `{ tournaments, merchandise }`. Unknown resource keys are ignored. They are cached for at most 24 hours.
+- Before a match is sent, any entitlement cache older than 24 hours is refreshed. If a player's `BASIC_L1` is missing, the match is blocked with the player's name and the reason ("not eligible for rated DUPR play"). If eligibility cannot be checked, the match is blocked with "DUPR eligibility for … has not been checked".
+- `PREMIUM_L1` is stored and shown as "DUPR+ member" on Profile. **Not built:** premium-only event gating (`PREMIUM_L1` required to register). This is required for full partner status. It is the main open item before the production review.
+
+### Match upload and management
+
+- Only club owners, admins, staff with the tournament or league permission, and platform admins can send, update or remove matches. Normal players cannot submit matches.
+- The organizer turns on **Send results to DUPR** on a tournament or league (off by default) and chooses the DUPR match type (Sideout or Rally). The public event page then states that results are sent to DUPR.
+- Completed singles and doubles matches are sent automatically when a score is saved, when DUPR is on and the event switch is on. A DUPR failure never blocks saving the local result; the error is saved on the match and shown on the DUPR tab.
+- The **DUPR** tab (`/manage/tournaments/[id]/dupr`, `/manage/leagues/[id]/dupr`) lists each completed match with its status (Sent, Failed, Not sent, Removed), DUPR match code, eligibility reason or last error, and these actions: Send to DUPR, Update in DUPR, Retry send, Send all eligible, Remove from DUPR.
+- Create uses `POST /match/v1.0/create` with `matchSource: "PARTNER"`, no `clubId`, `matchPlayType` `TOURNAMENT` or `LEAGUE`, and the team scores per game. Only played games are included, in order, numbered from game 1.
+- Update uses `POST /match/v1.0/update` with the saved numeric `matchCode` in `matchId` and the original identifier.
+- Remove uses `DELETE /match/v1.0/delete` with the saved `matchCode` and the original identifier.
+- Identifiers have the form `thirdshot-<matchId>-<version>`. Every new create uses a higher version, so an identifier is never reused after a delete, a failed send or a removal.
+- Checks before a send: match status is COMPLETED; event switch is on; teams have 1 player each (singles) or 2 each (doubles); no substitutes counted; no player appears twice; every player has a connected DUPR account with a DUPR ID and `BASIC_L1`; at least one game and at most 5; game numbers start at 1 with no gaps; every game has a winner; the match date is not in the future. The match date is the UTC date of `completedAt`.
+- **Not sent:** team tie matches (custom team ties and MiLP v4) because the players change from game to game; matches with more than 2 players a team; bulk upload; historical matches from before the switch was turned on (use **Send all eligible** to send completed matches of an opted-in event).
+
+### Club integration
+
+Not used. Matches are submitted as `PARTNER` with no `clubId`. ThirdShot clubs are not linked to DUPR clubs, and no DUPR club membership calls are made.
+
+### Support requirement
+
+- Public contact page: `/contact` (stored messages are handled by the platform admin inbox at `/admin/messages`).
+- Each public event page shows the organizer contact details. The DUPR results page and the admin DUPR page link to the contact page for match disputes.
+- A player can edit or remove a result through their organizer, or contact support through `/contact`.
+
+## 3. Test steps for the DUPR review team
+
+Test accounts: ThirdShot needs four accounts whose email addresses match the four DUPR UAT test users that DUPR verifies. Each player then connects DUPR from Profile.
+
+1. Open <https://thirdshot-app.vercel.app> and sign in with one of the test accounts.
+2. Open **Profile → DUPR → Connect DUPR account**. Sign in with the matching DUPR UAT user on DUPR's page and accept the consent screen. The dialog closes and the profile shows the DUPR ID, doubles and singles ratings, and "Eligible" for rated play.
+3. Sign in as an organizer (club owner or admin), open a tournament and turn on **Send results to DUPR** on the Overview tab. Leave the match type as Sideout unless your test uses rally scoring.
+4. Have four connected test players in a doubles division (or two for singles). Enter and save a final score in the bracket or schedule.
+5. Open the **DUPR** tab of the tournament. The match shows **Sent** with a DUPR match code. Check the match in DUPR UAT.
+6. Change the score and save it again. The DUPR tab offers **Update in DUPR** (and updates automatically on the save). Check that the match changed in DUPR.
+7. Click **Remove** on a sent row. The row shows **Removed** and the match is removed at DUPR. **Send again to DUPR** sends it with a new identifier.
+8. To see a rating change webhook, submit a match where a connected test player plays and wait for DUPR to post `RATING` to `/api/dupr/webhook`; the player's profile rating updates.
+
+Unit tests: `npm test -- tests/dupr.test.ts` covers payload building, eligibility checks, webhook parsing, entitlements, token encryption/branding, SSO URL and the HTTP client calls (create, update, delete, webhook registration, rating subscription, user info, entitlements, token refresh, 429 retry). These tests use a fake fetch; they do not call DUPR.
+
+## 4. Open items before production keys
+
+1. **Premium events** (`PREMIUM_L1` gating) are not built yet (see User gating).
+2. **Live UAT check** is not done yet. It starts when the UAT keys are saved as Freebuff project secrets and in the site environment.
+3. **Four UAT test emails** must be sent to DUPR so they can create the four DUPR UAT users. Use emails the team can open, log out of DUPR between each verification link, and remember the links last 30 minutes. A UAT club can be requested if needed; ThirdShot does not use DUPR club submission, so a club is only needed if DUPR wants to test club roles.
+4. Official DUPR ratings are shown on profiles, but division rating checks, team average checks and rankings still use the manual club ratings (`PlayerProfile.duprDoubles` / `duprSingles`). Moving those reads to the connected DUPR rating is a follow-up change.
+5. Resetting a draw deletes local matches. Remove sent matches on the DUPR tab first; the DUPR records are not deleted automatically by a draw reset.
+6. Webhook bodies are not signed, so the endpoint cannot prove a caller is DUPR; it only updates players already linked by SSO.
+
+## 5. Draft email to DUPR (tech@mydupr.com)
+
+Subject: ThirdShot — UAT integration review request
+
+Hello DUPR team,
+
+ThirdShot is ready for the UAT integration review.
+
+- Platform link: https://thirdshot-app.vercel.app
+- Test accounts: (list the four ThirdShot test accounts with their email addresses here; use the same email addresses sent for the DUPR UAT users)
+- Test club: not required for our integration (we submit as PARTNER without a clubId)
+
+How we meet the checklist:
+
+- SSO Login: all players connect through the DUPR iframe on Profile. Manual DUPR IDs are not allowed. Tokens are encrypted at rest, refreshed, and removed on disconnect.
+- Ratings and Webhooks: the official DUPR rating shows on Profile and the public player profile. We registered the RATING webhook at https://thirdshot-app.vercel.app/api/dupr/webhook and subscribe players on connect (RATING, with the seed event).
+- User Gating: we read entitlements from /subscription/active, cache them for at most 24 hours, and block a match when a player's BASIC_L1 is missing. Premium-only events are planned; please advise if this must be in place before UAT sign-off.
+- Match Upload and Management: organizers send results from the DUPR tab of a tournament or league. Create, update and delete are supported for singles and doubles (PARTNER source). Players cannot submit matches. Matches are sent automatically when a score is saved, and failures can be retried.
+- Club integration: not used; matches are submitted with matchSource PARTNER and no clubId.
+- Support: players and organizers can reach our support team through the contact page at https://thirdshot-app.vercel.app/contact.
+
+Step-by-step test directions are in docs/DUPR_COMPLIANCE.md section 3 (included below as needed).
+
+Thank you,
+
+ThirdShot

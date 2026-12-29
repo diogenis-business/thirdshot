@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { DIVISION_CATEGORIES, GENDERS } from "@/lib/constants";
+import { duprEnabled } from "@/lib/dupr";
 import { parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageTournament, assertClubArea } from "@/lib/rbac";
 import { PRIZE_PLACES, prizeFieldName } from "@/lib/prizes";
@@ -71,6 +72,9 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
   const isFeatured = formData.get("isFeatured") === "on";
   const waiverRequired = formData.get("waiverRequired") === "on";
   const passFees = formData.get("passFees") === "on";
+  const duprSubmit = formData.get("duprSubmit") === "on";
+  const duprMatchType = formData.get("duprMatchType") === "RALLY" ? "RALLY" : "SIDEOUT";
+  const duprOn = duprEnabled();
 
   if (name.length < 3) return fail("Tournament name must be at least 3 characters.");
   if (!startDate || !endDate) return fail("Enter both a start date and an end date.");
@@ -93,6 +97,7 @@ export async function saveTournamentAction(_prev: ActionState, formData: FormDat
       name, summary, description, prizeInfo, rulesInfo, startDate, endDate, regOpensAt, regClosesAt,
       venueName, address, city, state, prizePoolCents, registrationFeeCents, ball, contactName, contactEmail, contactPhone,
       directorId, waiverRequired, passFees, isFeatured: user.role === "PLATFORM_ADMIN" ? isFeatured : undefined,
+      ...(duprOn ? { duprSubmit, duprMatchType } : {}),
     };
 
     if (tournamentId) {
