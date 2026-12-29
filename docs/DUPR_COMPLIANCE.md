@@ -84,7 +84,7 @@ Not used. Matches are submitted as `PARTNER` with no `clubId`. ThirdShot clubs a
 
 ## 3. Test steps for the DUPR review team
 
-Test accounts: the four ThirdShot accounts match the four DUPR UAT test users (emails `diogenis.test1@gmail.com`, `diogenis.test2@gmail.com`, `diogenis.work@gmail.com`, `diogenis.inbox@gmail.com`). Ask ThirdShot for the test password. Each player then connects DUPR from Profile.
+Test accounts: the four ThirdShot accounts match the four DUPR UAT test users (emails `diogenis.test1@gmail.com`, `diogenis.test2@gmail.com`, `diogenis.work@gmail.com`, `diogenis.inbox@gmail.com`). The shared test password is in the review email (section 5). Each player then connects DUPR from Profile.
 
 1. Open <https://thirdshot-app.vercel.app> and sign in with one of the test accounts.
 2. Open **Profile → DUPR → Connect DUPR account**. Sign in with the matching DUPR UAT user on DUPR's page and accept the consent screen. The dialog closes and the profile shows the DUPR ID, doubles and singles ratings, and "Eligible" for rated play.
@@ -108,28 +108,53 @@ Unit tests: `npm test -- tests/dupr.test.ts` covers payload building, eligibilit
 6. Webhook bodies are not signed, so the endpoint cannot prove a caller is DUPR; it only updates players already linked by SSO.
 7. **Remove right after a send or update**: DUPR UAT can answer a delete with a temporary server error when the match was just created or changed. The site tries the delete up to 3 times, then asks the organizer to try again in a moment. A match already deleted at DUPR is recorded as Removed, and a later send creates a new match with the next identifier version.
 
-## 5. Draft email to DUPR (tech@mydupr.com)
+## 5. Review email to DUPR (tech@mydupr.com) — final UAT results
 
-Subject: ThirdShot — UAT integration review request
+To: tech@mydupr.com
+Subject: ThirdShot — UAT integration review request (final UAT results)
 
 Hello DUPR team,
 
-ThirdShot is ready for the UAT integration review.
+ThirdShot is ready for the UAT integration review. We completed live UAT tests on 29 December 2026, including the premium (DUPR+ members only) allowed and blocked paths.
 
 - Platform link: https://thirdshot-app.vercel.app
-- Test accounts: (list the four ThirdShot test accounts with their email addresses here; use the same email addresses sent for the DUPR UAT users)
-- Test club: not required for our integration (we submit as PARTNER without a clubId). The UAT test club from DUPR is not used.
+- Test accounts (same email addresses as the DUPR UAT users; password for all four: Ts-ueoEKLBB):
+  - User 1: diogenis.test1@gmail.com — DUPR UAT club director; holds BASIC_L1 only (no PREMIUM_L1)
+  - User 2: diogenis.test2@gmail.com — DUPR+ in UAT: BASIC_L1, PREMIUM_L1, VERIFIED_L1
+  - User 3: diogenis.work@gmail.com — holds BASIC_L1 only (no PREMIUM_L1)
+  - User 4: diogenis.inbox@gmail.com — holds BASIC_L1 only (no PREMIUM_L1)
+- Test club: not required for our integration (we submit as PARTNER without a clubId). The UAT test club from DUPR (ID 5286532964) is not used.
 
 How we meet the checklist:
 
 - SSO Login: all players connect through the DUPR iframe on Profile. Manual DUPR IDs are not allowed. Tokens are encrypted at rest, refreshed, and removed on disconnect.
 - Ratings and Webhooks: the official DUPR rating shows on Profile and the public player profile. We registered the RATING webhook at https://thirdshot-app.vercel.app/api/dupr/webhook and subscribe players on connect (RATING, with the seed event).
-- User Gating: we read entitlements from /subscription/active, cache them for at most 24 hours, and block a match when a player's BASIC_L1 is missing. Premium events are supported: organizers can mark a tournament or league DUPR+ members only; players without PREMIUM_L1 are blocked from registering, single-night sign-ups, team entry and substitute entry, with stale entitlements refreshed first, and DUPR+ members are allowed.
+- User Gating: we read entitlements from /subscription/active and cache them for at most 24 hours. A match is blocked when a player's BASIC_L1 is missing. For premium events, organizers can mark a tournament or league DUPR+ members only. Every player entering (player, partner, added team member or substitute, and single-night league players) must hold PREMIUM_L1 in tournaments. Saved entitlements older than 24 hours are refreshed from DUPR before the check. A player without PREMIUM_L1 is blocked, and so is an entry that cannot be checked.
 - Match Upload and Management: organizers send results from the DUPR tab of a tournament or league. Create, update and delete are supported for singles and doubles (PARTNER source). Players cannot submit matches. Matches are sent automatically when a score is saved, and failures can be retried.
 - Club integration: not used; matches are submitted with matchSource PARTNER and no clubId.
 - Support: players and organizers can reach our support team through the contact page at https://thirdshot-app.vercel.app/contact.
 
-Step-by-step test directions are in docs/DUPR_COMPLIANCE.md section 3 (included below as needed).
+Final UAT results (29 December 2026, site keys in Production, production database):
+
+- SSO login: all four UAT users connected from Profile through the DUPR sign-in page. Their links, ratings and entitlements saved. Tokens are encrypted and refreshed.
+- Rating webhook: registered at https://thirdshot-app.vercel.app/api/dupr/webhook; DUPR's registration call received 200. After match results were sent, RATING events updated the saved ratings (singles 3.55 and 3.45; doubles winners 3.61 and losers 3.39), and the public player profiles show them.
+- Match create, update and delete: a singles match (DUPR match code 5264715573, identifier version 4) and a doubles match (DUPR match code 5449543949, identifier version 1) were accepted with matchSource PARTNER and no clubId. Updates changed the same match. Deletes removed it. Each new create used the next identifier version; no identifier was reused.
+- Premium events — blocked path: with a tournament set to DUPR+ members only, Users 1, 3 and 4 were refused at registration with "… is not a DUPR+ member. This event is for DUPR+ members only." A player whose saved entitlements were older than 24 hours was refreshed from /subscription/active first, then blocked. A player without a connected DUPR account was blocked. A doubles entry with User 2 and User 3 was blocked because of User 3.
+- Premium events — allowed path: User 2 completed the DUPR+ signup in UAT with a Stripe test card. After a refresh, User 2's entitlements were BASIC_L1, PREMIUM_L1 and VERIFIED_L1 in tournaments. The event register form accepted User 2's UAT Singles entry and saved a confirmed registration. The same form refused User 3 with the block message above. The test entry was removed afterwards.
+- The same check covers league registration, single-night league sign-ups, organizer-added entries, team additions and substitutes.
+
+Quick test steps:
+
+1. Sign in at https://thirdshot-app.vercel.app with a test account and connect DUPR from Profile → Connect DUPR account.
+2. As an organizer, open a tournament or league, turn on Send results to DUPR, and tick DUPR+ members only.
+3. The public event page states that the event is for DUPR+ members only. A player without PREMIUM_L1 (Users 1, 3 or 4) is refused at registration; User 2 is accepted.
+4. Completed matches appear on the event's DUPR tab with Send, Update and Remove actions.
+
+Notes:
+
+- The unpublished test club, the draft test event (DUPR UAT Test Event, divisions UAT Singles and UAT Doubles) and the test matches remain in the production database for the review.
+- UAT asks User 1 (the club director) to set up an authenticator app. Until that is done, DUPR answers user-token calls for that account with HTTP 428 STRONG_MFA_SETUP_REQUIRED. ThirdShot blocks an entry it cannot check ("DUPR+ eligibility … could not be checked") and does not allow it.
+- Detailed test directions are in our compliance document section 3; we can send it on request.
 
 Thank you,
 
