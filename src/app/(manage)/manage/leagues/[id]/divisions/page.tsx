@@ -13,6 +13,7 @@ import { LEAGUE_FORMATS } from "@/lib/constants";
 import { LEAGUE_FINALS_OPTIONS, finalsSettingLabel } from "@/lib/league-finals";
 import { CUSTOM_TIE_GAME_OPTIONS, TIE_FORMATS, tieFormatLabel } from "@/lib/team-ties";
 import { ratingRangeLabel, ratingSubject } from "@/lib/ratings";
+import { ratingSourceMode } from "@/lib/dupr";
 
 export const metadata = { title: "League divisions" };
 
@@ -107,7 +108,11 @@ function DivisionFields({ leagueId, leagueFormat, division, submitLabel }: { lea
         </div>
         <div className="field span-2">
           <span className="hint">
-            Rating range: checks the average of the full roster's official DUPR ratings from connected DUPR accounts (the player's own rating for singles). Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range.
+            {ratingSourceMode() === "dupr"
+              ? "Rating range: checks the average of the full roster's official DUPR ratings from connected DUPR accounts (the player's own rating for singles). Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range."
+              : ratingSourceMode() === "demo"
+                ? "Rating range: checks the average of the roster's demo club ratings (the player's own rating for singles). The demo site uses demo club ratings, because it does not call DUPR. Fixed-team leagues use the doubles rating; singles leagues use the singles rating. Leave both blank for an open division. A change is blocked when a full team falls outside the new range."
+                : "Rating range: DUPR is off, so official DUPR ratings are hidden and a change with a range is blocked until DUPR is turned on. Leave both blank for an open division."}
           </span>
         </div>
         <div className="field">

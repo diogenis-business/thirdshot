@@ -4,6 +4,7 @@ import { ArrowRight, Check, CircleAlert } from "lucide-react";
 import { ActionForm } from "@/components/client/ActionForm";
 import { Badge, InfoNote } from "@/components/ui";
 import { fmtDate, money } from "@/lib/format";
+import { ratingSourceMode } from "@/lib/dupr";
 import { savePrepMaxTeamsAction } from "@/app/actions/manage-prep";
 import type {
   PrepAgeIssue,
@@ -257,10 +258,17 @@ export function RatingPanel({
   rows: PrepRatingIssue[];
   hasRanges: boolean;
 }) {
+  const ratingSource = ratingSourceMode();
+  const intro =
+    ratingSource === "dupr"
+      ? "Compares each full team's average official DUPR rating with its division's rating range. Ratings come from connected DUPR accounts; a player with no rating shows as missing."
+      : ratingSource === "demo"
+        ? "Compares each full team's average club rating with its division's rating range. The demo site uses demo club ratings, because it does not call DUPR. A player with no rating shows as missing."
+        : "DUPR is off, so rating checks have no ratings until DUPR is turned on.";
   const head = (
     <PanelHead
       title="Rating Check"
-      intro="Compares each full team's average official DUPR rating with its division's rating range. Ratings come from connected DUPR accounts; a player with no rating shows as missing."
+      intro={intro}
       link={{ href: `/manage/tournaments/${tournamentId}/teams`, label: "Open teams" }}
     />
   );

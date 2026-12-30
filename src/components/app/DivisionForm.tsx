@@ -2,6 +2,7 @@ import { DIVISION_CATEGORIES, GENDERS, TOURNAMENT_FORMATS } from "@/lib/constant
 import { dollarsInput } from "@/lib/manage";
 import { ActionForm } from "@/components/client/ActionForm";
 import { saveDivisionAction } from "@/app/actions/manage-tournaments";
+import { ratingSourceMode } from "@/lib/dupr";
 
 export type DivisionFormValues = {
   id: string;
@@ -24,6 +25,13 @@ export type DivisionFormValues = {
 
 export function DivisionForm({ tournamentId, division, submitLabel }: { tournamentId: string; division?: DivisionFormValues; submitLabel: string }) {
   const p = division;
+  const ratingSource = ratingSourceMode();
+  const ratingRangeHint =
+    ratingSource === "dupr"
+      ? "Team average rating from connected DUPR accounts must sit inside the range."
+      : ratingSource === "demo"
+        ? "Team average rating from demo club ratings must sit inside the range. The demo site does not call DUPR."
+        : "DUPR is off, so rating checks have no ratings until DUPR is turned on.";
   return (
     <ActionForm action={saveDivisionAction} submitLabel={submitLabel} pendingText="Saving division…" submitClassName="btn btn-primary">
       <input type="hidden" name="tournamentId" value={tournamentId} />
@@ -114,7 +122,7 @@ export function DivisionForm({ tournamentId, division, submitLabel }: { tourname
             <span className="opt">Optional</span>
           </label>
           <input className="input" id={`d-smax-${p?.id || "new"}`} name="skillMax" type="number" min="1.5" max="8" step="0.01" defaultValue={p?.skillMax ?? ""} placeholder="e.g. 4.00" />
-          <span className="hint">Team average rating from connected DUPR accounts must sit inside the range.</span>
+          <span className="hint">{ratingRangeHint}</span>
         </div>
         <div className="field">
           <label className="label" htmlFor={`d-amin-${p?.id || "new"}`}>

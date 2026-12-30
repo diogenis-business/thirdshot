@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { diffPct, fmtDateTime, label as pretty, roundTitle, teamDisplayName } from "@/lib/format";
 import { disciplineRating } from "@/lib/ratings";
+import { ratingSourceMode } from "@/lib/dupr";
 import { playoffSeedMap } from "@/lib/bracket-plans";
 import { buildKnockoutTree, type KnockoutNode } from "@/lib/bracket-tree";
 import { computeEliminationResult, computeStandings } from "@/lib/standings";
@@ -86,6 +87,7 @@ function TeamRow({
     rating: disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, singles ? "SINGLES" : "DOUBLES"),
   }));
   const nickname = team?.name?.trim() || null;
+  const ratingTooltipLabel = ratingSourceMode() === "dupr" ? "DUPR rating" : "club rating";
   const fallback = team && !nickname && players.length === 0 ? teamDisplayName(team) : null;
   const label = seed ?? team?.seed ?? null;
 
@@ -111,7 +113,7 @@ function TeamRow({
                   {p.rating != null ? (
                     <span
                       className="bracket-rating"
-                      title={`${singles ? "Singles" : "Doubles"} DUPR rating ${p.rating.toFixed(2)}`}
+                      title={`${singles ? "Singles" : "Doubles"} ${ratingTooltipLabel} ${p.rating.toFixed(2)}`}
                     >
                       {p.rating.toFixed(2)}
                     </span>

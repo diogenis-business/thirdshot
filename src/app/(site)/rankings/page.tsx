@@ -254,7 +254,11 @@ export default async function RankingsPage({
           </div>
         ) : (
           <EmptyState icon={<Trophy />} title="No rated players in this view" action={<Link href="/rankings" className="btn btn-primary btn-sm">Remove filters</Link>}>
-            Try another club or discipline. Ratings appear here when players connect their DUPR account.
+            {ratingSource === "dupr"
+              ? "Try another club or discipline. Ratings appear here when players connect their DUPR account."
+              : ratingSource === "demo"
+                ? "Try another club or discipline. Demo club ratings appear here for players with a rating."
+                : "Try another club or discipline. DUPR is off, so no official ratings show."}
           </EmptyState>
         )}
 

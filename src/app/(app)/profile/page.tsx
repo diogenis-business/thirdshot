@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Camera, ExternalLink, MapPin, Settings, Trash2 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { duprClientSetup, hasBasicEntitlement, hasPremiumEntitlement, readStoredEntitlements } from "@/lib/dupr";
+import { duprClientSetup, hasBasicEntitlement, hasPremiumEntitlement, ratingSourceMode, readStoredEntitlements } from "@/lib/dupr";
 import { fmtDate, fullName } from "@/lib/format";
 import { Avatar, Badge, PageHead } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
@@ -23,6 +23,31 @@ export default async function ProfilePage() {
   const setup = duprClientSetup();
   const duprConn = setup ? await prisma.duprConnection.findUnique({ where: { userId: user.id } }) : null;
   const duprEntitlements = duprConn ? readStoredEntitlements(duprConn.entitlementsJson) : null;
+  const ratingSource = ratingSourceMode();
+  const doublesHint =
+    ratingSource === "dupr"
+      ? "Shown on your profile as a club rating when no DUPR account is connected. Rating checks, team averages and rankings use official DUPR ratings."
+      : ratingSource === "demo"
+        ? "Shown on your profile as a club rating. On the demo site, rating checks, team averages and rankings use demo club ratings."
+        : "Shown on your profile as a club rating. DUPR is off, so rating checks do not use it until DUPR is turned on.";
+  const usageItems =
+    ratingSource === "dupr"
+      ? [
+          "Divisions with a rating range check the official DUPR rating (player rating or team average) before accepting an entry.",
+          "Rankings, team averages and rating checks use your official DUPR doubles or singles rating from your connected DUPR account.",
+          "Club ratings show on your profile when no DUPR account is connected.",
+          "When you connect DUPR, your official DUPR rating shows on your dashboard and public profile.",
+        ]
+      : ratingSource === "demo"
+        ? [
+            "Divisions with a rating range check the club rating (player rating or team average) before accepting an entry.",
+            "Rankings, team averages and rating checks use your club doubles or singles rating. The demo site does not call DUPR.",
+            "Club ratings show on your profile.",
+          ]
+        : [
+            "DUPR is off, so divisions with a rating range and rankings have no ratings until DUPR is turned on.",
+            "Club ratings show on your profile.",
+          ];
 
   return (
     <>
@@ -197,7 +222,7 @@ export default async function ProfilePage() {
                     <span className="opt">Shown when no DUPR account is connected</span>
                   </label>
                   <input className="input" id="duprDoubles" name="duprDoubles" type="number" step="0.01" min="1.5" max="8" defaultValue={p?.duprDoubles ?? ""} placeholder="3.75" />
-                  <span className="hint">Shown on your profile as a club rating when no DUPR account is connected. Rating checks, team averages and rankings use official DUPR ratings.</span>
+                  <span className="hint">{doublesHint}</span>
                 </div>
                 <div className="field">
                   <label className="label" htmlFor="duprSingles">
@@ -313,10 +338,9 @@ export default async function ProfilePage() {
           <div className="side-box">
             <span className="eyebrow">How it is used</span>
             <ul className="tick-list mt-2">
-              <li>Divisions with a rating range check the official DUPR rating (player rating or team average) before accepting an entry.</li>
-              <li>Rankings, team averages and rating checks use your official DUPR doubles or singles rating from your connected DUPR account.</li>
-              <li>Club ratings show on your profile when no DUPR account is connected.</li>
-              <li>When you connect DUPR, your official DUPR rating shows on your dashboard and public profile.</li>
+              {usageItems.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
               <li>Your email and phone are never shown on your public profile.</li>
             </ul>
           </div>

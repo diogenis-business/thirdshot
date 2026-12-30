@@ -15,7 +15,7 @@ import {
 import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRangeCompact, fmtTime, fullName, label as pretty, money } from "@/lib/format";
 import { disciplineRating, disciplineReliability } from "@/lib/ratings";
-import { duprEnabled } from "@/lib/dupr";
+import { ratingSourceMode } from "@/lib/dupr";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import { ShareButton } from "@/components/client/ShareButton";
@@ -96,11 +96,20 @@ export default async function ClubDetailPage({
   const doublesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
   const singlesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "SINGLES");
   const doublesReliabilityOf = (u: ClubMemberUser) => disciplineReliability({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
-  const membersRatingHint = duprEnabled()
-    ? "Ratings are the official DUPR ratings from connected DUPR accounts."
-    : process.env.DEMO_DATA === "true"
-      ? "Demo club ratings are shown. The demo site does not call DUPR."
-      : "DUPR is off, so official DUPR ratings are hidden. Club ratings stay on player profiles.";
+  const ratingSource = ratingSourceMode();
+  const membersRatingHint =
+    ratingSource === "dupr"
+      ? "Ratings are the official DUPR ratings from connected DUPR accounts."
+      : ratingSource === "demo"
+        ? "Demo club ratings are shown. The demo site does not call DUPR."
+        : "DUPR is off, so official DUPR ratings are hidden. Club ratings stay on player profiles.";
+  const leaderboardRatingLabel = ratingSource === "dupr" ? "Doubles DUPR" : ratingSource === "demo" ? "Demo club doubles" : "Club doubles";
+  const leaderboardEmptyText =
+    ratingSource === "dupr"
+      ? "Members with a connected DUPR account and a doubles rating appear on the club leaderboard."
+      : ratingSource === "demo"
+        ? "Members with a doubles club rating appear on the club leaderboard."
+        : "DUPR is off, so the club leaderboard has no ratings.";
   const activeMembers = club.memberships.filter((m) => m.role === "MEMBER");
   const leaderboard = [...activeMembers]
     .filter((m) => doublesOf(m.user) != null)
@@ -342,7 +351,7 @@ export default async function ClubDetailPage({
                   </Link>
                 </div>
                 {leaderboard.length === 0 ? (
-                  <p className="small muted">Members with a connected DUPR account and a doubles rating appear on the club leaderboard.</p>
+                  <p className="small muted">{leaderboardEmptyText}</p>
                 ) : (
                   <div className="mini-list">
                     {leaderboard.map((m, i) => (
@@ -355,7 +364,7 @@ export default async function ClubDetailPage({
                         </div>
                         <div className="mini-item-side">
                           <strong>{doublesOf(m.user)?.toFixed(2)}</strong>
-                          <span>Doubles DUPR</span>
+                          <span>{leaderboardRatingLabel}</span>
                         </div>
                       </Link>
                     ))}
