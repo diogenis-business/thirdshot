@@ -7,6 +7,8 @@ import { rulesAcceptanceText } from "./policies";
 import { money } from "./format";
 import { refundPolicySnapshotText } from "./refunds";
 import { rosterPlayers } from "./roster";
+import { hasSentDuprMatches } from "./dupr-server";
+import { AppError } from "./rbac";
 
 export type EntryKind = "tournament" | "league";
 
@@ -62,6 +64,9 @@ export async function removeTeamFromDrawOrSchedule(
   if (kind === "tournament") {
     const division = await prisma.division.findUnique({ where: { id: divisionId }, select: { teamSize: true } });
     if (!division) return "";
+    if (await hasSentDuprMatches({ divisionId })) {
+      throw new AppError("This draw has matches sent to DUPR. Remove them on the DUPR tab first, then reset the draw.");
+    }
     if ((await countCompleteTeams({ tournamentDivisionId: divisionId }, division.teamSize)) >= 2) {
       const rebuilt = await generateTournamentDraw(divisionId, { reset: true });
       return ` The draw was rebuilt without them (${rebuilt.matches} match${rebuilt.matches === 1 ? "" : "es"}).`;
@@ -79,6 +84,9 @@ export async function removeTeamFromDrawOrSchedule(
   }
   const division = await prisma.leagueDivision.findUnique({ where: { id: divisionId }, select: { teamSize: true, leagueId: true } });
   if (!division) return "";
+  if (await hasSentDuprMatches({ leagueDivisionId: divisionId })) {
+    throw new AppError("This schedule has matches sent to DUPR. Remove them on the DUPR tab first, then reset the schedule.");
+  }
   if ((await countCompleteTeams({ leagueDivisionId: divisionId }, division.teamSize)) >= 2) {
     const rebuilt = await generateLeagueSchedule(division.leagueId, divisionId, { reset: true });
     return ` The schedule was rebuilt without them (${rebuilt.matches} match${rebuilt.matches === 1 ? "" : "es"}).`;

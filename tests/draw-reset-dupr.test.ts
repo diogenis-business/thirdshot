@@ -6,6 +6,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { generateTournamentDraw, resetLeaguePlayoffs } from "@/lib/draws";
+import { removeTeamFromDrawOrSchedule } from "@/lib/registration-admin";
 import { resetDb, seedRow, tableRows } from "./helpers/fakeDb";
 
 function seedTournamentDivision() {
@@ -21,6 +22,7 @@ function seedTournamentDivision() {
       { id: "team_2", name: "Team B", seed: 2, status: "ACTIVE", members: [{ userId: "u2", user: { firstName: "Blair", lastName: "Player" } }] },
     ],
   });
+  seedRow("bracket", { id: "brk_old", divisionId: "div_1" });
   seedRow("match", { id: "match_1", divisionId: "div_1", status: "SCHEDULED", bracketId: "brk_old" });
 }
 
@@ -66,6 +68,48 @@ describe("tournament draw reset with DUPR matches", () => {
     const result = await generateTournamentDraw("div_1", { reset: true });
 
     expect(result.matches).toBeGreaterThan(0);
+  });
+});
+
+describe("team removal when fewer than two complete teams remain", () => {
+  function seedTeams(divisionField: "tournamentDivisionId" | "leagueDivisionId", divisionId: string, removedStatus: string) {
+    seedRow("team", { id: "team_1", [divisionField]: divisionId, status: "ACTIVE", members: [{ userId: "u1", role: "PLAYER" }] });
+    seedRow("team", { id: "team_2", [divisionField]: divisionId, status: removedStatus, members: [{ userId: "u2", role: "PLAYER" }] });
+  }
+
+  it("does not delete tournament matches sent to DUPR when the draw would be removed", async () => {
+    seedTeams("tournamentDivisionId", "div_1", "WITHDRAWN");
+    seedSubmission("SUBMITTED", "1234567890");
+
+    await expect(removeTeamFromDrawOrSchedule("tournament", "div_1", "team_2", "rebuild")).rejects.toThrow(
+      "This draw has matches sent to DUPR. Remove them on the DUPR tab first, then reset the draw.",
+    );
+    expect(tableRows("match").some((row) => row.id === "match_1")).toBe(true);
+    expect(tableRows("bracket").some((row) => row.id === "brk_old")).toBe(true);
+  });
+
+  it("removes the tournament draw when no match was sent to DUPR and fewer than two complete teams remain", async () => {
+    seedTeams("tournamentDivisionId", "div_1", "WITHDRAWN");
+    seedSubmission("REMOVED", "1234567890");
+
+    const note = await removeTeamFromDrawOrSchedule("tournament", "div_1", "team_2", "rebuild");
+
+    expect(note).toBe(" The draw was removed because fewer than two complete teams remain.");
+    expect(tableRows("match").some((row) => row.id === "match_1")).toBe(false);
+    expect(tableRows("bracket")).toHaveLength(0);
+  });
+
+  it("does not delete league matches sent to DUPR when the schedule would be removed", async () => {
+    seedRow("league", { id: "lge_2", name: "Test League 2" });
+    seedRow("leagueDivision", { id: "ldiv_2", leagueId: "lge_2", teamSize: 1 });
+    seedTeams("leagueDivisionId", "ldiv_2", "WITHDRAWN");
+    seedRow("match", { id: "lm_1", leagueId: "lge_2", leagueDivisionId: "ldiv_2", status: "SCHEDULED", bracketId: null });
+    seedRow("duprMatchSubmission", { id: "sub_l", matchId: "lm_1", matchCode: "5555555555", status: "SUBMITTED" });
+
+    await expect(removeTeamFromDrawOrSchedule("league", "ldiv_2", "team_2", "rebuild")).rejects.toThrow(
+      "This schedule has matches sent to DUPR. Remove them on the DUPR tab first, then reset the schedule.",
+    );
+    expect(tableRows("match").some((row) => row.id === "lm_1")).toBe(true);
   });
 });
 
