@@ -13,7 +13,7 @@ import { AppError } from "./rbac";
 export type EntryKind = "tournament" | "league";
 
 export type TeamRemovalPlan =
-  | { ok: false; reason: "TEAM_PLAYED" | "DIVISION_STARTED" }
+  | { ok: false; reason: "TEAM_PLAYED" | "DIVISION_STARTED" | "DUPR_SENT" }
   | { ok: true; mode: "none" | "rebuild" | "cancel" };
 
 /**
@@ -21,6 +21,8 @@ export type TeamRemovalPlan =
  * - TEAM_PLAYED: the team has started or finished matches and must stay in the draw or schedule.
  * - DIVISION_STARTED: a tournament team has unplayed matches, but other matches in the division
  *   have started, so the draw cannot be rebuilt without it.
+ * - DUPR_SENT: the draw or schedule would be rebuilt or deleted, but the division has a match
+ *   sent to DUPR that was not removed there, so the removal is refused before any change.
  * - mode "none": the team has no unplayed matches.
  * - mode "rebuild": no match in the division has started, so rebuild the draw or schedule without the team.
  * - mode "cancel": league only; other matches have started, so cancel this team's unplayed matches.
@@ -37,7 +39,14 @@ export async function planTeamRemoval(kind: EntryKind, divisionId: string, teamI
   const divisionPlayed = await prisma.match.count({
     where: kind === "tournament" ? { divisionId, ...playedWhere } : { leagueDivisionId: divisionId, ...playedWhere },
   });
-  if (divisionPlayed === 0) return { ok: true, mode: "rebuild" };
+  if (divisionPlayed === 0) {
+    const sent =
+      kind === "tournament"
+        ? await hasSentDuprMatches({ divisionId })
+        : await hasSentDuprMatches({ leagueDivisionId: divisionId });
+    if (sent) return { ok: false, reason: "DUPR_SENT" };
+    return { ok: true, mode: "rebuild" };
+  }
   return kind === "tournament" ? { ok: false, reason: "DIVISION_STARTED" } : { ok: true, mode: "cancel" };
 }
 
@@ -106,7 +115,10 @@ export type EntryPaymentOutcome = {
 };
 
 /** Error text when a team cannot leave its draw or schedule. Pass the last sentence for the action. */
-export function teamRemovalBlockedMessage(reason: "TEAM_PLAYED" | "DIVISION_STARTED", nextStep: string): string {
+export function teamRemovalBlockedMessage(reason: "TEAM_PLAYED" | "DIVISION_STARTED" | "DUPR_SENT", nextStep: string): string {
+  if (reason === "DUPR_SENT") {
+    return `This draw or schedule has matches sent to DUPR. Remove them on the DUPR tab first. ${nextStep}`;
+  }
   return reason === "TEAM_PLAYED"
     ? `This team has already started or finished matches. ${nextStep}`
     : `Other matches in this division have already started or finished, so the draw cannot be rebuilt without this team. ${nextStep}`;
