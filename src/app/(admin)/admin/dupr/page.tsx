@@ -5,7 +5,7 @@ import { Badge, PageHead } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { registerDuprWebhookAction, subscribeDuprPlayersAction } from "@/app/actions/dupr";
 import { hasPremiumEntitlement } from "@/lib/dupr";
-import { loadDuprAdminData } from "@/lib/dupr-server";
+import { ENTITLEMENT_MAX_AGE_MS, loadDuprAdminData } from "@/lib/dupr-server";
 
 export const metadata = { title: "Admin · DUPR" };
 
@@ -13,6 +13,7 @@ export default async function AdminDuprPage() {
   await requirePlatformAdmin();
   const data = await loadDuprAdminData();
   const webhookCurrent = !!data.webhook && data.webhook.webhookUrl === data.configuredWebhookUrl;
+  const now = Date.now();
 
   return (
     <>
@@ -110,7 +111,12 @@ export default async function AdminDuprPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.connections.map((row) => (
+                    {data.connections.map((row) => {
+                      const entitlementsStale =
+                        !!row.entitlements &&
+                        !!row.entitlementsFetchedAt &&
+                        now - row.entitlementsFetchedAt.getTime() > ENTITLEMENT_MAX_AGE_MS;
+                      return (
                       <tr key={row.userId}>
                         <td>
                           <strong>{row.name}</strong>
@@ -131,6 +137,7 @@ export default async function AdminDuprPage() {
                               {hasPremiumEntitlement(row.entitlements) ? (
                                 <Badge tone="lime">DUPR+</Badge>
                               ) : null}
+                              {entitlementsStale ? <Badge tone="amber">Stale</Badge> : null}
                               <div>
                                 <span className="muted">Tournaments:</span>{" "}
                                 {row.entitlements.tournaments.length > 0 ? row.entitlements.tournaments.join(", ") : "—"}
@@ -146,7 +153,8 @@ export default async function AdminDuprPage() {
                         </td>
                         <td className="small muted nowrap">{row.entitlementsFetchedAt ? fmtDateTime(row.entitlementsFetchedAt) : "—"}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
