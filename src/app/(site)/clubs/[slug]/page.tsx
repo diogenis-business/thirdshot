@@ -15,6 +15,7 @@ import {
 import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateRangeCompact, fmtTime, fullName, label as pretty, money } from "@/lib/format";
 import { disciplineRating, disciplineReliability } from "@/lib/ratings";
+import { duprEnabled } from "@/lib/dupr";
 import { Avatar, Badge, ClubMark, EmptyState, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { LeagueCard, TournamentCard, type PublicLeagueCard, type PublicTournamentCard } from "@/components/site/EventCards";
 import { ShareButton } from "@/components/client/ShareButton";
@@ -95,6 +96,11 @@ export default async function ClubDetailPage({
   const doublesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
   const singlesOf = (u: ClubMemberUser) => disciplineRating({ dupr: u.duprConnection, profile: u.profile }, "SINGLES");
   const doublesReliabilityOf = (u: ClubMemberUser) => disciplineReliability({ dupr: u.duprConnection, profile: u.profile }, "DOUBLES");
+  const membersRatingHint = duprEnabled()
+    ? "Ratings are the official DUPR ratings from connected DUPR accounts."
+    : process.env.DEMO_DATA === "true"
+      ? "Demo club ratings are shown. The demo site does not call DUPR."
+      : "DUPR is off, so official DUPR ratings are hidden. Club ratings stay on player profiles.";
   const activeMembers = club.memberships.filter((m) => m.role === "MEMBER");
   const leaderboard = [...activeMembers]
     .filter((m) => doublesOf(m.user) != null)
@@ -458,7 +464,7 @@ export default async function ClubDetailPage({
                 <span className="eyebrow">Member directory</span>
                 <h2 style={{ fontSize: 24, marginTop: 3 }}>{club._count.memberships} active members</h2>
               </div>
-              <span className="small muted">Ratings are the official DUPR ratings from connected DUPR accounts.</span>
+              <span className="small muted">{membersRatingHint}</span>
             </div>
             {membersSorted.length === 0 ? (
               <EmptyState icon={<Users />} title="No members yet">Members appear here when they join through the club.</EmptyState>
