@@ -828,6 +828,8 @@ export type DuprAdminData = {
     singlesRating: number | null;
     webhookSubscribed: boolean;
     lastSyncedAt: Date | null;
+    entitlements: dupr.DuprEntitlements | null;
+    entitlementsFetchedAt: Date | null;
     connectedAt: Date;
   }>;
 };
@@ -861,6 +863,8 @@ export async function loadDuprAdminData(): Promise<DuprAdminData> {
       singlesRating: row.singlesRating,
       webhookSubscribed: row.webhookSubscribed,
       lastSyncedAt: row.lastSyncedAt,
+      entitlements: dupr.readStoredEntitlements(row.entitlementsJson),
+      entitlementsFetchedAt: row.entitlementsFetchedAt,
       connectedAt: row.connectedAt,
     })),
   };

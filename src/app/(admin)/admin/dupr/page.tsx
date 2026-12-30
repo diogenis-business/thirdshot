@@ -4,6 +4,7 @@ import { fmtDateTime } from "@/lib/format";
 import { Badge, PageHead } from "@/components/ui";
 import { ActionForm } from "@/components/client/ActionForm";
 import { registerDuprWebhookAction, subscribeDuprPlayersAction } from "@/app/actions/dupr";
+import { hasPremiumEntitlement } from "@/lib/dupr";
 import { loadDuprAdminData } from "@/lib/dupr-server";
 
 export const metadata = { title: "Admin · DUPR" };
@@ -104,6 +105,8 @@ export default async function AdminDuprPage() {
                       <th className="num">Singles</th>
                       <th>Rating updates</th>
                       <th>Last update</th>
+                      <th>Saved entitlements</th>
+                      <th>Entitlements checked</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -122,6 +125,26 @@ export default async function AdminDuprPage() {
                           </Badge>
                         </td>
                         <td className="small muted nowrap">{row.lastSyncedAt ? fmtDateTime(row.lastSyncedAt) : "—"}</td>
+                        <td className="small">
+                          {row.entitlements ? (
+                            <>
+                              {hasPremiumEntitlement(row.entitlements) ? (
+                                <Badge tone="lime">DUPR+</Badge>
+                              ) : null}
+                              <div>
+                                <span className="muted">Tournaments:</span>{" "}
+                                {row.entitlements.tournaments.length > 0 ? row.entitlements.tournaments.join(", ") : "—"}
+                              </div>
+                              <div>
+                                <span className="muted">Merchandise:</span>{" "}
+                                {row.entitlements.merchandise.length > 0 ? row.entitlements.merchandise.join(", ") : "—"}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="muted">Not saved</span>
+                          )}
+                        </td>
+                        <td className="small muted nowrap">{row.entitlementsFetchedAt ? fmtDateTime(row.entitlementsFetchedAt) : "—"}</td>
                       </tr>
                     ))}
                   </tbody>
