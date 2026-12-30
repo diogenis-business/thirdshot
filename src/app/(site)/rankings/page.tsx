@@ -3,6 +3,7 @@ import { Award, Trophy } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { fmtDate, fullName } from "@/lib/format";
 import { disciplineRating, disciplineReliability, type RatingDiscipline } from "@/lib/ratings";
+import { ratingSourceMode } from "@/lib/dupr";
 import { Avatar, Badge, EmptyState, Tabs, firstParam } from "@/components/ui";
 import { FilterBar } from "@/components/FilterBar";
 
@@ -21,6 +22,13 @@ export default async function RankingsPage({
   const clubSlug = firstParam(sp.club) || "";
 
   const discipline: RatingDiscipline = category === "singles" ? "SINGLES" : "DOUBLES";
+  const ratingSource = ratingSourceMode();
+  const ratingHint =
+    ratingSource === "dupr"
+      ? "Ratings are the official DUPR doubles and singles ratings from connected DUPR accounts."
+      : ratingSource === "demo"
+        ? "Ratings are demo club ratings. The demo site does not call DUPR."
+        : "DUPR is off, so official DUPR ratings are hidden. Club ratings stay on player profiles.";
   const [clubs, matches, users] = await Promise.all([
     prisma.club.findMany({ where: { isPublished: true }, orderBy: { name: "asc" }, select: { slug: true, name: true, state: true } }),
     prisma.match.findMany({
@@ -249,8 +257,7 @@ export default async function RankingsPage({
         )}
 
         <p className="small muted mt-3">
-          Ratings are the official DUPR doubles and singles ratings from connected DUPR accounts. Win and loss totals come from completed matches on
-          ThirdShot. Last completed match in this dataset: {matches[0]?.completedAt ? fmtDate(matches[0].completedAt, "long") : "—"}.
+          {ratingHint} Win and loss totals come from completed matches on ThirdShot. Last completed match in this dataset: {matches[0]?.completedAt ? fmtDate(matches[0].completedAt, "long") : "—"}.
         </p>
         <div style={{ height: 24 }} />
       </div>
