@@ -21,6 +21,7 @@ import { computeEliminationResult, computeStandings } from "@/lib/standings";
 import { finalsSettingLabel, isPlayoffMatch, playoffMatchLabel } from "@/lib/league-finals";
 import { isTieDivision, tieFormatLabel } from "@/lib/team-ties";
 import { disciplineLabel, disciplineRating, hasRatingRange, ratingDisciplineForLeague, ratingRangeError, ratingRangeLabel, ratingSubject, teamAverageRating } from "@/lib/ratings";
+import { ratingSourceMode } from "@/lib/dupr";
 import { rosterPlayers, substituteMembers } from "@/lib/roster";
 import { Avatar, Badge, ClubMark, EmptyState, InfoNote, StatusBadge, Tabs, firstParam } from "@/components/ui";
 import { PublicEventBadge } from "@/components/site/EventCards";
@@ -103,6 +104,17 @@ export default async function LeagueDetailPage({
   const tab: TabKey = rawTab === "clubs" && !interClub ? "schedule" : rawTab;
   const ratingCategory = ratingDisciplineForLeague(league.format);
   const ratingDisciplineText = disciplineLabel(ratingCategory);
+  const ratingSource = ratingSourceMode();
+  const ratingRangeText =
+    ratingSource === "dupr"
+      ? singlesLeague
+        ? `Divisions with a rating range check the player's own official DUPR ${ratingDisciplineText} rating from a connected DUPR account, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they connect DUPR.`
+        : `Divisions with a rating range check the average of the roster's official DUPR ratings from connected DUPR accounts. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they connect DUPR. Solo entries and short rosters are checked when the roster is full.`
+      : ratingSource === "demo"
+        ? singlesLeague
+          ? "Divisions with a rating range check the player's own club rating. The demo site uses demo club ratings, because it does not call DUPR."
+          : "Divisions with a rating range check the average of the roster's club ratings. The demo site uses demo club ratings, because it does not call DUPR. Solo entries and short rosters are checked when the roster is full."
+        : "DUPR is off, so players cannot enter a division with a rating range until DUPR is turned on.";
 
   const user = await getCurrentUser();
   const perms = user ? await getClubPermissions(user, league.clubId) : null;
@@ -333,13 +345,7 @@ export default async function LeagueDetailPage({
                   {league.divisions.some(isTieDivision) ? (
                     <p>Divisions set to a custom team tie or MiLP v4 play ties of several games. Their table counts match wins first, then head-to-head, games won, point differential and points scored.</p>
                   ) : null}
-                  {league.divisions.some(hasRatingRange) ? (
-                    <p>
-                      {singlesLeague
-                        ? `Divisions with a rating range check the player's own official DUPR ${ratingDisciplineText} rating from a connected DUPR account, and fall back to the other rating when the main one is missing. A player without a rating cannot enter until they connect DUPR.`
-                        : `Divisions with a rating range check the average of the roster's official DUPR ratings from connected DUPR accounts. This league uses the ${ratingDisciplineText} rating, and falls back to the other rating when it is missing. A player without a rating cannot enter until they connect DUPR. Solo entries and short rosters are checked when the roster is full.`}
-                    </p>
-                  ) : null}
+                  {league.divisions.some(hasRatingRange) ? <p>{ratingRangeText}</p> : null}
                   {interClub ? (
                     <p>
                       Inter-club league: every team represents a home club. Teams apply with their home club, captain and partner, and the commissioner reviews each application before the team joins the schedule. Each club has its own dashboard under the Clubs tab. Substitutes may come from any club and do not count toward team size or the team rating.

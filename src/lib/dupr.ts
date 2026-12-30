@@ -61,6 +61,14 @@ export function duprEnabled(): boolean {
   return duprConfig() !== null;
 }
 
+export type RatingSourceMode = "dupr" | "demo" | "off";
+
+/** Which rating source the rating checks and hints describe: official DUPR, demo club ratings, or DUPR off. */
+export function ratingSourceMode(): RatingSourceMode {
+  if (duprEnabled()) return "dupr";
+  return process.env.DEMO_DATA === "true" ? "demo" : "off";
+}
+
 /** The DUPR sign-in page for the iframe. The client key is Base64 encoded; the secret is never part of this URL. */
 export function duprSsoUrl(cfg: Pick<DuprConfig, "ssoBase" | "clientKey">): string {
   return `${cfg.ssoBase}/login-external-app/${Buffer.from(cfg.clientKey, "utf8").toString("base64")}`;

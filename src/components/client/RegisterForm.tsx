@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { Check, CircleAlert, CreditCard, RotateCcw, TicketPercent, Users } from "lucide-react";
 import type { ActionState } from "@/lib/action-state";
+import type { RatingSourceMode } from "@/lib/dupr";
 import { cardProcessingFeeCents } from "@/lib/pricing";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { cn, money } from "@/lib/format";
@@ -59,9 +60,29 @@ type Props = {
   applyMode?: boolean;
   /** Clubs the captain belongs to, for the home club choice in apply mode. */
   clubs?: Array<{ id: string; name: string }>;
+  /** Which rating source the rating hint describes. */
+  ratingSource?: RatingSourceMode;
 };
 
-export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, pricing, waiver, waiverSigned, isMinor, applyMode = false, clubs = [] }: Props) {
+/** Hint under the division choice for a division with a rating range. */
+function rangeHint(label: string, source: RatingSourceMode): string {
+  const player = label.startsWith("Player");
+  if (source === "dupr") {
+    return player
+      ? `${label}: your own rating must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR.`
+      : `${label}: the average rating of the full roster must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR. A solo or short roster is checked when the roster is full.`;
+  }
+  if (source === "demo") {
+    return player
+      ? `${label}: your own rating must be inside this range. The demo site uses demo club ratings, because it does not call DUPR.`
+      : `${label}: the average rating of the full roster must be inside this range. The demo site uses demo club ratings, because it does not call DUPR. A solo or short roster is checked when the roster is full.`;
+  }
+  return player
+    ? `${label}: your own rating must be inside this range. DUPR is off, so official DUPR ratings are hidden and this division cannot take entries until DUPR is turned on.`
+    : `${label}: the average rating of the full roster must be inside this range. DUPR is off, so official DUPR ratings are hidden and this division cannot take entries until DUPR is turned on. A solo or short roster is checked when the roster is full.`;
+}
+
+export function RegisterForm({ action, kind, eventId, eventName, divisions, defaultDivisionId, pricing, waiver, waiverSigned, isMinor, applyMode = false, clubs = [], ratingSource = "dupr" }: Props) {
   const needsWaiver = !!waiver && !waiverSigned;
   const [state, formAction, pending] = useActionState(action, null);
   const initial = divisions.find((d) => d.id === defaultDivisionId)?.id || divisions[0]?.id || "";
@@ -207,11 +228,7 @@ export function RegisterForm({ action, kind, eventId, eventName, divisions, defa
             />
           ) : null}
           {selected.ratingLabel ? (
-            <p className="tiny muted" style={{ marginTop: 8 }}>
-              {selected.ratingLabel.startsWith("Player")
-                ? `${selected.ratingLabel}: your own rating must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR.`
-                : `${selected.ratingLabel}: the average rating of the full roster must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR. A solo or short roster is checked when the roster is full.`}
-            </p>
+            <p className="tiny muted" style={{ marginTop: 8 }}>{rangeHint(selected.ratingLabel, ratingSource)}</p>
           ) : null}
         </div>
 

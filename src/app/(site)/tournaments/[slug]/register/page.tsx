@@ -12,6 +12,7 @@ import { ClubMark, EmptyState, firstParam } from "@/components/ui";
 import { RegisterForm, type RegisterDivisionOption } from "@/components/client/RegisterForm";
 import { registerTournamentAction } from "@/app/actions/registrations";
 import { eventWaiverState, isMinorUser } from "@/lib/waivers";
+import { ratingSourceMode } from "@/lib/dupr";
 
 export const metadata = { title: "Register for tournament" };
 
@@ -26,6 +27,7 @@ export default async function TournamentRegisterPage({
   const sp = await searchParams;
   const nextPath = `/tournaments/${slug}/register${firstParam(sp.division) ? `?division=${encodeURIComponent(firstParam(sp.division) as string)}` : ""}`;
   const user = await requireUser(nextPath);
+  const ratingSource = ratingSourceMode();
 
   const tournament = await prisma.tournament.findUnique({
     where: { slug },
@@ -164,6 +166,7 @@ export default async function TournamentRegisterPage({
                   waiver={waiverState.waiver}
                   waiverSigned={waiverState.signed}
                   isMinor={minor}
+                  ratingSource={ratingSource}
                 />
               </div>
             </div>

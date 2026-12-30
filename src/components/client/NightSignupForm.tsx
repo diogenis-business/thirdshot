@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { CalendarDays, Check, CircleAlert, CreditCard } from "lucide-react";
 import type { ActionState } from "@/lib/action-state";
+import type { RatingSourceMode } from "@/lib/dupr";
 import { nightSignupQuote, seasonSavingsLabel } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { cn, money } from "@/lib/format";
@@ -30,7 +31,27 @@ type Props = {
   waiver?: { title: string; body: string; version: number } | null;
   waiverSigned?: boolean;
   isMinor?: boolean;
+  /** Which rating source the rating hint describes. */
+  ratingSource?: RatingSourceMode;
 };
+
+/** Hint under the division choice for a division with a rating range. */
+function rangeHint(label: string, source: RatingSourceMode): string {
+  const player = label.startsWith("Player");
+  if (source === "dupr") {
+    return player
+      ? `${label}: your own rating must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR.`
+      : `${label}: single-night players need a connected DUPR account with an official rating. The range applies to full-season team rosters, not to single-night players.`;
+  }
+  if (source === "demo") {
+    return player
+      ? `${label}: your own rating must be inside this range. The demo site uses demo club ratings, because it does not call DUPR.`
+      : `${label}: single-night players need a rating on their profile. The demo site uses demo club ratings, because it does not call DUPR. The range applies to full-season team rosters, not to single-night players.`;
+  }
+  return player
+    ? `${label}: your own rating must be inside this range. DUPR is off, so official DUPR ratings are hidden and this division cannot take entries until DUPR is turned on.`
+    : `${label}: single-night players need an official DUPR rating. DUPR is off, so entries are blocked until DUPR is turned on. The range applies to full-season team rosters, not to single-night players.`;
+}
 
 /** Single-night sign-up form: pick one or more league nights and pay the drop-in fee for each. */
 export function NightSignupForm({
@@ -46,6 +67,7 @@ export function NightSignupForm({
   waiver,
   waiverSigned,
   isMinor,
+  ratingSource = "dupr",
 }: Props) {
   const needsWaiver = !!waiver && !waiverSigned;
   const [state, formAction, pending] = useActionState(action, null);
@@ -99,11 +121,7 @@ export function NightSignupForm({
             <input type="hidden" name="divisionId" value={divisions[0]?.id || ""} />
           )}
           {selectedDivision?.ratingLabel ? (
-            <p className="tiny muted" style={{ marginTop: 8 }}>
-              {selectedDivision.ratingLabel.startsWith("Player")
-                ? `${selectedDivision.ratingLabel}: your own rating must be inside this range. Ratings are official DUPR ratings from connected DUPR accounts. A player without a rating cannot enter until they connect DUPR.`
-                : `${selectedDivision.ratingLabel}: single-night players need a connected DUPR account with an official rating. The range applies to full-season team rosters, not to single-night players.`}
-            </p>
+            <p className="tiny muted" style={{ marginTop: 8 }}>{rangeHint(selectedDivision.ratingLabel, ratingSource)}</p>
           ) : null}
         </div>
 

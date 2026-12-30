@@ -15,6 +15,7 @@ import { eventWaiverState, isMinorUser } from "@/lib/waivers";
 import { registerLeagueAction, registerLeagueNightsAction } from "@/app/actions/registrations";
 import { ratingRangeLabel, ratingSubject } from "@/lib/ratings";
 import { appliedCountsByDivision } from "@/lib/interclub-server";
+import { ratingSourceMode } from "@/lib/dupr";
 
 export const metadata = { title: "Register for league" };
 
@@ -73,6 +74,7 @@ export default async function LeagueRegisterPage({
   const formatLabel = leagueFormatLabel(league.format, league.divisions[0]?.teamSize);
   const singlesLeague = formatLabel === "Singles league";
   const interClub = league.format === "INTER_CLUB";
+  const ratingSource = ratingSourceMode();
   // Inter-club leagues: a team applies on behalf of a club the captain belongs to.
   const clubs = interClub
     ? (
@@ -241,6 +243,7 @@ export default async function LeagueRegisterPage({
                     waiver={waiverState.waiver}
                     waiverSigned={waiverState.signed}
                     isMinor={minor}
+                    ratingSource={ratingSource}
                   />
                 ) : (
                   <RegisterForm
@@ -256,6 +259,7 @@ export default async function LeagueRegisterPage({
                     isMinor={minor}
                     applyMode={interClub}
                     clubs={clubs}
+                    ratingSource={ratingSource}
                   />
                 )}
               </div>
