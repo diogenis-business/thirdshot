@@ -29,6 +29,8 @@ export default async function RankingsPage({
       : ratingSource === "demo"
         ? "Ratings are demo club ratings. The demo site does not call DUPR."
         : "DUPR is off, so official DUPR ratings are hidden. Club ratings stay on player profiles.";
+  const rankingBasis =
+    ratingSource === "dupr" ? "Official DUPR rating, then wins" : ratingSource === "demo" ? "Demo club rating, then wins" : "DUPR is off";
   const [clubs, matches, users] = await Promise.all([
     prisma.club.findMany({ where: { isPublished: true }, orderBy: { name: "asc" }, select: { slug: true, name: true, state: true } }),
     prisma.match.findMany({
@@ -162,7 +164,7 @@ export default async function RankingsPage({
                 { value: "singles", label: "Singles" },
               ],
             },
-            { type: "static", label: "Ranking basis", text: "Official DUPR rating, then wins" },
+            { type: "static", label: "Ranking basis", text: rankingBasis },
           ]}
         />
 
