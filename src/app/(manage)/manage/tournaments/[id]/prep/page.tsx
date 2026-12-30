@@ -40,7 +40,7 @@ import {
 import { playerConflicts, simulatedPlayerMatches } from "@/lib/prep-sim";
 import { fmtDate } from "@/lib/format";
 
-export const metadata = { title: "Prep Wizard" };
+export const metadata = { title: "Event Planner" };
 
 // Steps that read the simulator choices (day, courts, teams per division) from the link.
 const SIM_STEP_IDS: PrepStepId[] = ["simulator", "timeline", "conflicts", "start-times", "notify"];

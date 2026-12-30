@@ -21,7 +21,7 @@ not a clock start time. The division start time appears on the TV display.
 
 Give the tournament director one screen for match day: what is live on each court, which
 match is next from any division or pool, and a timer per court. No fixed timetable is
-written to matches; the Prep Wizard stays a plan.
+written to matches; the Event Planner stays a plan.
 
 ## 2. Phase 1 — built
 

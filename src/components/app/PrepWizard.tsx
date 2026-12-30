@@ -61,7 +61,7 @@ export function PrepWizard({
     <>
       <PageHead
         eyebrow={eyebrow}
-        title="Prep Wizard"
+        title="Event Planner"
         actions={
           <Link href={overview} className="btn btn-outline btn-sm">
             <ArrowLeft size={14} /> Exit
@@ -69,7 +69,7 @@ export function PrepWizard({
         }
       />
       <div className="prep-wizard">
-        <nav className="prep-rail" aria-label="Prep Wizard steps">
+        <nav className="prep-rail" aria-label="Event Planner steps">
           {steps.map((s) => {
             const cls = cn("prep-step", `is-${s.status}`);
             const inner = (

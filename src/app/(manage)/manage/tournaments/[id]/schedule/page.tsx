@@ -76,7 +76,7 @@ export default async function TournamentSchedulePage({
               <ArrowLeft size={14} /> Overview
             </Link>
             <Link href={`/manage/tournaments/${tournament.id}/prep`} className="btn btn-outline btn-sm">
-              Prep Wizard
+              Event Planner
             </Link>
             <Link href={`/manage/tournaments/${tournament.id}/console`} className="btn btn-outline btn-sm">
               <Play size={14} /> Match day console

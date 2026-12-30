@@ -135,7 +135,7 @@ export async function renderPrepTimelinePdf(input: PrepTimelinePdfInput): Promis
   /* --------------------------------- Header -------------------------------- */
 
   newPage();
-  text("THIRDSHOT · PREP WIZARD · TIMELINE", MARGIN, y, 7.5, { bold: true, color: MUTED });
+  text("THIRDSHOT · EVENT PLANNER · TIMELINE", MARGIN, y, 7.5, { bold: true, color: MUTED });
   y += 13;
   text(fit(input.tournamentName, CONTENT_W, 17, true), MARGIN, y, 17, { bold: true });
   y += 23;
@@ -309,7 +309,7 @@ export async function renderPrepTimelinePdf(input: PrepTimelinePdfInput): Promis
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0;
-    text(`ThirdShot · Prep Wizard · ${fit(input.tournamentName, 420, 7)}`, MARGIN, PAGE_H - 24, 7, { color: MUTED });
+    text(`ThirdShot · Event Planner · ${fit(input.tournamentName, 420, 7)}`, MARGIN, PAGE_H - 24, 7, { color: MUTED });
     const label = `Page ${i - range.start + 1} of ${range.count}`;
     doc.font("regular").fontSize(7);
     text(label, PAGE_W - MARGIN - doc.widthOfString(label), PAGE_H - 24, 7, { color: MUTED });

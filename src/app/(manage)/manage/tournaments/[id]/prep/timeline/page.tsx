@@ -8,7 +8,7 @@ import { TimelinePanel, type PrepSimControlsData } from "@/components/app/PrepSc
 import { fmtDate } from "@/lib/format";
 import { loadPrepDaySetup } from "@/lib/prep-data";
 
-export const metadata = { title: "Timeline · Prep Wizard" };
+export const metadata = { title: "Timeline · Event Planner" };
 
 /** Full-page timeline: the same day grid as the wizard step, without the step rail. */
 export default async function PrepTimelineFullPage({
@@ -50,7 +50,7 @@ export default async function PrepTimelineFullPage({
         title="Timeline"
         actions={
           <Link href={`/manage/tournaments/${data.tournament.id}/prep?step=timeline&${query}`} className="btn btn-outline btn-sm">
-            <ArrowLeft size={14} /> Prep Wizard
+            <ArrowLeft size={14} /> Event Planner
           </Link>
         }
       />

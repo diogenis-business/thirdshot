@@ -1,5 +1,7 @@
 # ThirdShot — Prep Wizard Plan (Tournaments)
 
+Renamed: the user-facing name is now "Event Planner" (30 December 2026). Code names (`PrepWizard`, `/prep` routes) and this file name stay the same.
+
 Status: Phase 1 built (28 December 2026): wizard shell, steps 1–6 and 11, Overview and Schedule links, tests. Phase 2 built (28 December 2026): migration `20261228020000_prep_wizard_times` adds `Tournament.dayStart`, `Division.startTime`, `Division.matchMinutes`; steps 7–10 (Simulator, Timeline, Player Conflicts, Start Times) work; tests in `tests/prep-sim.test.ts`. Phase 3 built (28 December 2026): Timeline has Export PDF (`/manage/tournaments/[id]/prep/timeline-pdf`) and Open Full-Page Timeline (`/manage/tournaments/[id]/prep/timeline`); step 12 Notify Participants sends in-app notices with each division's planned start time. Email copies added (28 December 2026): each notice also goes by email through Resend when the player has an email address; players with no email address get the in-app notice only. The result shows sent, failed and skipped counts. Without `RESEND_API_KEY`, email is off and the in-app notices still go out. SMS is not built. Tests in `tests/prep-timeline-pdf.test.ts`, `tests/prep-sim.test.ts` and `tests/prep-email.test.ts`.
 Written: 28 December 2026.
 
@@ -117,7 +119,7 @@ Notes:
   `requireTournamentManager`. Focused wizard layout: step rail on the left,
   step panel on the right, Exit top right, Back / Next at the bottom. No
   `TournamentTabs` bar inside the wizard.
-- Entry points: a "Prep Wizard" button in the Overview "Run the event" box, and
+- Entry points: an "Event Planner" button in the Overview "Run the event" box, and
   a smaller link on the Schedule page.
 - Fix links go to the existing pages: Teams `?division=`, Registrations
   `?status=PENDING_PAYMENT`, Divisions.

@@ -398,7 +398,7 @@ export default async function TournamentConsolePage({
         Live matches on a court without a number can be assigned on the match page. Audio court calls and the referee kiosk come in
         later phases.
         <Link href={`/manage/tournaments/${tournament.id}/prep`} className="link" style={{ marginLeft: 6 }}>
-          Plan the day in the Prep Wizard <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />
+          Plan the day in the Event Planner <ArrowRight size={12} style={{ verticalAlign: "-1px" }} />
         </Link>
       </p>
     </>
