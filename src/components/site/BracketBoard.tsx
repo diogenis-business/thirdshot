@@ -11,6 +11,7 @@ type PlayerLite = {
   firstName: string;
   lastName: string;
   duprConnection?: { doublesRating?: number | null; singlesRating?: number | null } | null;
+  profile?: { duprDoubles?: number | null; duprSingles?: number | null } | null;
 };
 
 type TeamLite = {
@@ -82,7 +83,7 @@ function TeamRow({
   const players = (team?.members ?? []).map((m, i) => ({
     key: i,
     name: `${m.user.firstName || ""} ${m.user.lastName || ""}`.trim(),
-    rating: disciplineRating({ dupr: m.user.duprConnection }, singles ? "SINGLES" : "DOUBLES"),
+    rating: disciplineRating({ dupr: m.user.duprConnection, profile: m.user.profile }, singles ? "SINGLES" : "DOUBLES"),
   }));
   const nickname = team?.name?.trim() || null;
   const fallback = team && !nickname && players.length === 0 ? teamDisplayName(team) : null;
