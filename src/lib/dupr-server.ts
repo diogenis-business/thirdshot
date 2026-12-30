@@ -436,22 +436,37 @@ async function refreshEntitlementsForUser(userId: string): Promise<void> {
 
 export type DuprPremiumGate = { ok: true } | { ok: false; message: string };
 
+type DuprEntitlementKind = "basic" | "premium";
+
 /**
- * Check that players can enter a DUPR+ members only event (registration, team entry, substitute).
+ * Check that every player holds an entitlement before they enter an event.
+ * "premium": players need PREMIUM_L1 (DUPR+ members only events).
+ * "basic": players need BASIC_L1 (events that send results to DUPR); passes when DUPR is off.
  * The saved entitlements are refreshed from DUPR first when they are older than 24 hours.
  */
-export async function checkDuprPremiumPlayers(players: Array<{ userId: string; name: string }>): Promise<DuprPremiumGate> {
+async function checkDuprEntitlementPlayers(
+  players: Array<{ userId: string; name: string }>,
+  kind: DuprEntitlementKind,
+): Promise<DuprPremiumGate> {
   const cfg = dupr.duprConfig();
-  if (!cfg) return { ok: false, message: "DUPR is not turned on for this site, so DUPR+ membership cannot be checked." };
+  if (!cfg) {
+    if (kind === "basic") return { ok: true };
+    return { ok: false, message: "DUPR is not turned on for this site, so DUPR+ membership cannot be checked." };
+  }
+  const hasEntitlement = kind === "premium" ? dupr.hasPremiumEntitlement : dupr.hasBasicEntitlement;
+  const blockReason = (name: string, connected: boolean, value: boolean | null) =>
+    kind === "premium"
+      ? dupr.duprPremiumBlockReason({ name, connected, premium: value })
+      : dupr.duprBasicBlockReason({ name, connected, basic: value });
   for (const player of players) {
     const conn = await prisma.duprConnection.findUnique({ where: { userId: player.userId } });
     if (!conn) {
-      const reason = dupr.duprPremiumBlockReason({ name: player.name, connected: false, premium: null });
+      const reason = blockReason(player.name, false, null);
       return { ok: false, message: reason ?? `${player.name} has not connected a DUPR account.` };
     }
     const stale = isStale(conn.entitlementsFetchedAt);
     const stored = dupr.readStoredEntitlements(conn.entitlementsJson);
-    let premium: boolean | null = stale ? null : stored ? dupr.hasPremiumEntitlement(stored) : null;
+    let eligible: boolean | null = stale ? null : stored ? hasEntitlement(stored) : null;
     if (stale) {
       try {
         const accessToken = await validAccessToken(cfg, conn);
@@ -460,16 +475,40 @@ export async function checkDuprPremiumPlayers(players: Array<{ userId: string; n
           where: { id: conn.id },
           data: { entitlementsJson: JSON.stringify(entitlements), entitlementsFetchedAt: new Date() },
         });
-        premium = dupr.hasPremiumEntitlement(entitlements);
+        eligible = hasEntitlement(entitlements);
       } catch (error) {
-        console.error("DUPR premium entitlement refresh failed for", player.userId, dupr.duprErrorMessage(error));
-        premium = null;
+        console.error(`DUPR ${kind} entitlement refresh failed for`, player.userId, dupr.duprErrorMessage(error));
+        eligible = null;
       }
     }
-    const reason = dupr.duprPremiumBlockReason({ name: player.name, connected: true, premium });
+    const reason = blockReason(player.name, true, eligible);
     if (reason) return { ok: false, message: reason };
   }
   return { ok: true };
+}
+
+/** Check that players can enter a DUPR+ members only event (registration, team entry, substitute). */
+export async function checkDuprPremiumPlayers(players: Array<{ userId: string; name: string }>): Promise<DuprPremiumGate> {
+  return checkDuprEntitlementPlayers(players, "premium");
+}
+
+/** Check that players can enter an event that sends results to DUPR (they need BASIC_L1). Passes when DUPR is off. */
+export async function checkDuprBasicPlayers(players: Array<{ userId: string; name: string }>): Promise<DuprPremiumGate> {
+  return checkDuprEntitlementPlayers(players, "basic");
+}
+
+/**
+ * True when a tournament division or a league division has a match that was sent to DUPR and was
+ * not removed there. A draw, schedule or finals reset must not delete those local matches.
+ */
+export async function hasSentDuprMatches(where: { divisionId?: string; leagueDivisionId?: string }): Promise<boolean> {
+  const matches = await prisma.match.findMany({ where, select: { id: true } });
+  if (matches.length === 0) return false;
+  const sent = await prisma.duprMatchSubmission.findFirst({
+    where: { matchId: { in: matches.map((match) => match.id) }, matchCode: { not: null }, status: { not: "REMOVED" } },
+    select: { id: true },
+  });
+  return !!sent;
 }
 
 function connectedPlayersNeedingRefresh(match: DuprMatchRow): string[] {

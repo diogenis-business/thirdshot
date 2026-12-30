@@ -7,6 +7,7 @@ import {
   createDuprMatch,
   decryptDuprToken,
   deleteDuprMatch,
+  duprBasicBlockReason,
   duprConfig,
   duprErrorMessage,
   duprIdentifier,
@@ -633,5 +634,34 @@ describe("DUPR+ premium-only gate", () => {
   it("takes PREMIUM_L1 from the tournaments resource only", () => {
     expect(hasPremiumEntitlement({ tournaments: ["BASIC_L1"], merchandise: ["PREMIUM_L1"] })).toBe(false);
     expect(hasPremiumEntitlement({ tournaments: ["BASIC_L1", "PREMIUM_L1"], merchandise: [] })).toBe(true);
+  });
+});
+
+describe("BASIC_L1 entry gate for events that send results to DUPR", () => {
+  it("blocks a player who has not connected DUPR", () => {
+    expect(duprBasicBlockReason({ name: "Ana Silva", connected: false, basic: null })).toBe(
+      "Ana Silva has not connected a DUPR account. Results for this event are sent to DUPR.",
+    );
+  });
+
+  it("blocks a player without BASIC_L1", () => {
+    expect(duprBasicBlockReason({ name: "Ana Silva", connected: true, basic: false })).toBe(
+      "Ana Silva is not eligible for rated DUPR play (BASIC_L1 is missing).",
+    );
+  });
+
+  it("blocks when eligibility could not be checked", () => {
+    expect(duprBasicBlockReason({ name: "Ana Silva", connected: true, basic: null })).toBe(
+      "DUPR eligibility for Ana Silva could not be checked. Try again in a moment.",
+    );
+  });
+
+  it("allows a player with BASIC_L1", () => {
+    expect(duprBasicBlockReason({ name: "Ana Silva", connected: true, basic: true })).toBeNull();
+  });
+
+  it("takes BASIC_L1 from the tournaments resource only", () => {
+    expect(hasBasicEntitlement({ tournaments: [], merchandise: ["BASIC_L1"] })).toBe(false);
+    expect(hasBasicEntitlement({ tournaments: ["BASIC_L1"], merchandise: [] })).toBe(true);
   });
 });

@@ -15,6 +15,7 @@ import { addDays } from "./format";
 import { propagateTournamentDivision } from "./matches";
 import { isTieDivision } from "./team-ties";
 import { rosterPlayers } from "./roster";
+import { hasSentDuprMatches } from "./dupr-server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -132,6 +133,9 @@ export async function generateTournamentDraw(
     );
   }
 
+  if (opts.reset && (await hasSentDuprMatches({ divisionId }))) {
+    throw new Error("This draw has matches sent to DUPR. Remove them on the DUPR tab first, then reset the draw.");
+  }
   const played = await prisma.match.count({
     where: { divisionId, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
   });
@@ -267,6 +271,9 @@ export async function generateLeagueSchedule(
   const eligible = orderTeams(division.teams.filter((t) => rosterPlayers(t.members).length >= division.teamSize));
   if (eligible.length < 2) throw new Error("Add at least two complete teams before generating a schedule.");
 
+  if (opts.reset && (await hasSentDuprMatches({ leagueDivisionId: divisionId }))) {
+    throw new Error("This schedule has matches sent to DUPR. Remove them on the DUPR tab first, then reset the schedule.");
+  }
   const played = await prisma.match.count({
     where: { leagueDivisionId: divisionId, bracketId: null, status: { in: ["IN_PROGRESS", "COMPLETED"] } },
   });
@@ -448,6 +455,9 @@ export async function resetLeaguePlayoffs(leagueId: string, divisionId: string):
     include: { matches: { select: { id: true, status: true } } },
   });
   if (!bracket) throw new Error("This division has no playoff bracket to reset.");
+  if (await hasSentDuprMatches({ leagueDivisionId: divisionId })) {
+    throw new Error("These finals have matches sent to DUPR. Remove them on the DUPR tab first, then reset the finals.");
+  }
   const started = bracket.matches.filter((m) => m.status === "IN_PROGRESS" || m.status === "COMPLETED").length;
   if (started > 0) throw new Error("A playoff match has already started or finished. Reopen those results first, then reset the playoffs.");
   await prisma.bracket.delete({ where: { id: bracket.id } });

@@ -25,7 +25,7 @@ import {
 } from "@/lib/registration-admin";
 import type { CurrentUser } from "@/lib/auth";
 import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating } from "@/lib/ratings";
-import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
+import { checkDuprBasicPlayers, checkDuprPremiumPlayers } from "@/lib/dupr-server";
 import { SUB_ROLE, rosterPlayers } from "@/lib/roster";
 
 async function loadTeam(teamId: string, user: CurrentUser) {
@@ -233,6 +233,13 @@ export async function addTeamMemberAction(_prev: ActionState, formData: FormData
       if (!gate.ok) return fail(gate.message);
     }
 
+    // Events that send results to DUPR: the added player needs BASIC_L1 (checked when DUPR is on).
+    const sendsToDupr = team.tournamentDivision?.tournament.duprSubmit ?? team.leagueDivision?.league.duprSubmit ?? false;
+    if (sendsToDupr) {
+      const gate = await checkDuprBasicPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
+      if (!gate.ok) return fail(gate.message);
+    }
+
     // League divisions with a team rating range: every added player needs a rating and
     // the full roster average must fit the range when this player completes the roster.
     if (team.leagueDivision && (team.leagueDivision.ratingMin != null || team.leagueDivision.ratingMax != null)) {
@@ -329,6 +336,11 @@ export async function addTeamSubstituteAction(_prev: ActionState, formData: Form
     // DUPR+ members only: a substitute also plays in the event, so they need PREMIUM_L1.
     if (team.leagueDivision.league.duprPremiumOnly) {
       const gate = await checkDuprPremiumPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
+      if (!gate.ok) return fail(gate.message);
+    }
+    // Events that send results to DUPR: a substitute also plays in the event, so they need BASIC_L1.
+    if (team.leagueDivision.league.duprSubmit) {
+      const gate = await checkDuprBasicPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
       if (!gate.ok) return fail(gate.message);
     }
     let club: { id: string; name: string } | null = null;

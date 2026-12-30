@@ -22,7 +22,7 @@ import { nightSignupRefundPercent, nightStartDate } from "@/lib/night-signup";
 import { rulesAcceptanceText } from "@/lib/policies";
 import { refundPolicySnapshotText } from "@/lib/refunds";
 import { disciplineLabel, disciplineRating, ratingDisciplineForLeague, ratingRangeError, ratingSubject, teamAverageRating, type RatingDiscipline } from "@/lib/ratings";
-import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
+import { checkDuprBasicPlayers, checkDuprPremiumPlayers } from "@/lib/dupr-server";
 
 function bust() {
   revalidatePath("/", "layout");
@@ -244,6 +244,14 @@ export async function addTournamentEntryAction(_prev: ActionState, formData: For
     // DUPR+ members only: the player and partner need PREMIUM_L1 (stale checks refresh first).
     if (tournament.duprPremiumOnly) {
       const gate = await checkDuprPremiumPlayers([
+        { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) return fail(gate.message);
+    }
+    // Events that send results to DUPR: the player and partner need BASIC_L1 (checked when DUPR is on).
+    if (tournament.duprSubmit) {
+      const gate = await checkDuprBasicPlayers([
         { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
         ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
       ]);
@@ -711,6 +719,14 @@ export async function addLeagueEntryAction(_prev: ActionState, formData: FormDat
     // DUPR+ members only: the player and partner need PREMIUM_L1 (stale checks refresh first).
     if (league.duprPremiumOnly) {
       const gate = await checkDuprPremiumPlayers([
+        { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
+        ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
+      ]);
+      if (!gate.ok) return fail(gate.message);
+    }
+    // Events that send results to DUPR: the player and partner need BASIC_L1 (checked when DUPR is on).
+    if (league.duprSubmit) {
+      const gate = await checkDuprBasicPlayers([
         { userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() },
         ...(partner ? [{ userId: partner.id, name: `${partner.firstName} ${partner.lastName}`.trim() }] : []),
       ]);

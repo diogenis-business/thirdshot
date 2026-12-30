@@ -219,7 +219,8 @@ export function TournamentForm({
               <input type="checkbox" name="duprSubmit" defaultChecked={tournament?.duprSubmit ?? false} />
               <span>
                 <strong>Send results to DUPR.</strong> Completed singles and doubles matches go to DUPR when a score is saved. Every
-                player in a match needs a connected DUPR account. Check, resend or remove results on the DUPR tab. Off by default.
+                player in the event needs a connected DUPR account with BASIC_L1 eligibility. ThirdShot checks each player when they
+                register, or when an organizer adds them. Check, resend or remove results on the DUPR tab. Off by default.
               </span>
             </label>
             <div className="field">

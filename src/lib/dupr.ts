@@ -438,6 +438,14 @@ export function duprPremiumBlockReason(player: { name: string; connected: boolea
   return null;
 }
 
+/** Why a player cannot enter an event that sends results to DUPR, or null when they can. */
+export function duprBasicBlockReason(player: { name: string; connected: boolean; basic: boolean | null }): string | null {
+  if (!player.connected) return `${player.name} has not connected a DUPR account. Results for this event are sent to DUPR.`;
+  if (player.basic == null) return `DUPR eligibility for ${player.name} could not be checked. Try again in a moment.`;
+  if (!player.basic) return `${player.name} is not eligible for rated DUPR play (BASIC_L1 is missing).`;
+  return null;
+}
+
 export function readStoredEntitlements(json: string | null | undefined): DuprEntitlements | null {
   if (!json) return null;
   try {

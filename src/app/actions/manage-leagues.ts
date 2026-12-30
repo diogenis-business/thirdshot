@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { GENDERS, LEAGUE_FORMATS } from "@/lib/constants";
 import { duprEnabled } from "@/lib/dupr";
-import { checkDuprPremiumPlayers } from "@/lib/dupr-server";
+import { checkDuprBasicPlayers, checkDuprPremiumPlayers } from "@/lib/dupr-server";
 import { fmtDate, parseDateOnly, parseDateTime, slugify } from "@/lib/format";
 import { AppError, assertCanManageLeague, assertClubArea } from "@/lib/rbac";
 import { fail, ok, type ActionState } from "@/lib/action-state";
@@ -484,6 +484,11 @@ export async function addSessionSubAction(_prev: ActionState, formData: FormData
     // DUPR+ members only: a substitute also plays in the event, so they need PREMIUM_L1.
     if (league.duprPremiumOnly) {
       const gate = await checkDuprPremiumPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
+      if (!gate.ok) return fail(gate.message);
+    }
+    // Events that send results to DUPR: a substitute also plays in the event, so they need BASIC_L1.
+    if (league.duprSubmit) {
+      const gate = await checkDuprBasicPlayers([{ userId: player.id, name: `${player.firstName} ${player.lastName}`.trim() }]);
       if (!gate.ok) return fail(gate.message);
     }
     const existing = await prisma.leagueSessionSub.findUnique({ where: { sessionId_teamId: { sessionId, teamId } } });
