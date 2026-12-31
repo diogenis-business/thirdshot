@@ -207,3 +207,94 @@ Tested against the DUPR UAT API with the site keys in Production and the product
 - **BASIC_L1 entry gate for organizer add-entry paths (30 December 2026).** A separate temporary draft tournament (`BASIC Organizer Gate Event`, slug `basic-organizer-gate-event`, **Send results to DUPR** on, **DUPR+ members only** off, free entry, divisions `Organizer Gate Doubles` and `Organizer Gate Second`) and draft league (`BASIC Organizer Gate League`, slug `basic-organizer-gate-league`, **Send results to DUPR** on, **DUPR+ members only** off, free entry, divisions `Organizer Gate League Doubles` and `Organizer Gate League Second`, sessions `Organizer Night 1` (7 Jan 2027) and `Organizer Night 2` (14 Jan 2027)) were created in a temporary unpublished club (`BASIC Organizer Gate Club`) in the production database; the DUPR UAT test club, event, league and submissions were not changed. In a real browser on the live site, signed in as the organizer (the platform admin, role PLATFORM_ADMIN): (1) **Tournament manual entry** — on `/manage/tournaments/<id>/registrations`, an entry for `@diogenisbusiness` (`Diogenis Panagiotis`, no DUPR connection) in `Organizer Gate Doubles` stayed on the form and showed "Diogenis Panagiotis has not connected a DUPR account. Results for this event are sent to DUPR."; no entry was saved. Adding User 2 (`Org Gate T Allowed`) and User 4 saved `CONFIRMED` entries, `ACTIVE` teams and "You were added to a tournament" notices; the add for User 4 in `Organizer Gate Second` showed "DUPR Test User 4 added to Organizer Gate Second as a comped manual entry (partner still needed)." (2) **League manual entry** — an entry for `@diogenisbusiness` in `Organizer Gate League Doubles` showed the same no-connection message; no team or entry was saved. Entries for User 3 (`Org Gate L Team A`) and User 2 (`Org Gate L Team B`) saved `CONFIRMED` entries, `ACTIVE` teams and "You were added to a league" notices; adding User 2 in `Organizer Gate League Second` showed "Org Gate L Capture added to Organizer Gate League Second as a comped manual entry (roster still needs players)." (3) **Add player to roster** — on `/manage/leagues/<id>/teams`, adding `@diogenisbusiness` to `Org Gate L Team A` (captain User 3) showed the no-connection message and the roster stayed at 1 / 2 players. Adding User 4 (`diogenis.inbox@gmail.com`; User 2 was already on Team B) went to `/manage/leagues/<id>/teams?notice=DUPR%20Test%20User%204%20added%20to%20the%20team.` with "DUPR Test User 4 added to the team."; the page showed "Roster full", "Team avg 3.50" and "2 / 2 players", and the database saved User 4 as `PARTNER` with a "You were added to a team" notice. (4) **Set substitute on a league night** — on `/manage/leagues/<id>/sessions`, setting `@diogenisbusiness` as the substitute for `Org Gate L Team B` on `Organizer Night 1` showed the no-connection message and saved no substitute. Setting User 3 (captain of Team A) for Team B on `Organizer Night 1` showed "Substitute set for Organizer Night 1."; the page showed "Org Gate L Team B (Organizer Gate League Doubles) — sub: DUPR Test User 3 (@diogeniswork)" and "1 substitute set", and the database saved the `LeagueSessionSub` row with a "You're subbing a league night" notice. During the check, User 3's saved entitlements (fetched 29 December 2026 17:08 UTC) were older than 24 hours; the manual-entry gate refreshed them from DUPR at 18:48 UTC on 30 December 2026 and DUPR returned `BASIC_L1` only, and User 3 still passed the gate. The browser signed out. Cleanup: the 9 test notices were deleted and the temporary club, tournament, league, divisions, teams, team members, entries, sessions and night substitute were removed. Rollback of the UAT test data check: `DUPR UAT Test Event` stayed DRAFT with `duprSubmit` on, 2 teams, 1 match and 0 registrations in each division; the 2 `SUBMITTED` submissions (`5264715573`, `5449543949`), `DUPR UAT Test League` (DRAFT, 1 division, 0 registrations, 0 teams, 0 nights, 0 substitutes) and the UAT club (0 courts) were the same before and after.
 
 The unpublished test event, club and matches stay in the production database for the DUPR review. User 2 held DUPR+ (`PREMIUM_L1`, `VERIFIED_L1`) in UAT on 29 December 2026; on 30 December 2026 the saved entitlements were refreshed and DUPR returned `BASIC_L1` only. The admin DUPR page (with the saved entitlements and check time columns) and the admin user list were checked live in a real browser (above). For official ratings, the tournament registration check and the rankings page were checked live (above). On 30 December 2026 the prep rating check, brackets, tournament players page, club leaderboard and demo admin pages were opened read-only on the live and demo sites (above): the pages load and show the expected official-rating intro and demo club-rating fallback values, but no live page showed an official rating in those views because the UAT test event is draft with no draw, rating range or published club. The draw reset guard and the sent-DUPR team removal guard were checked live in a real browser on 30 December 2026 (above). The Event Planner rename was checked live in a real browser on 30 December 2026 (above), with the limit that the UAT club has 0 courts and only a one-page PDF in the empty state was seen. The timeline PDF was then checked live on a separate temporary event with 16 courts and a 2-page day (above; removed after the check): the header, grid rows and footer were seen on page 1, and the continuation label, last court row, legend, Start times table and footer were seen on page 2. The BASIC_L1 entry gate was checked live in a real browser on 30 December 2026 on a separate temporary event (above, removed after the check): the no-connection block as captain and as partner, and the allowed entry for User 2. The same gate was checked live for league registration (as captain and as partner) and single-night sign-ups on a separate temporary league (above, removed after the check): the no-connection block and the allowed entries for User 2. It was also checked live for the organizer add-entry paths (tournament manual entry, league manual entry, Add player to roster and Set substitute on a league night) on separate temporary draft events (above, removed after the check): the no-connection block and the allowed entries for Users 2, 3 and 4. Not checked live: the BASIC_L1 block for a connected player without `BASIC_L1`, a failed eligibility check at entry, and the inter-club team substitute form (no INTER_CLUB league exists). Tests: `tests/ratings.test.ts` covers the helper's official and demo rules, `tests/prep.test.ts` covers the prep rating check, `tests/dupr.test.ts` covers the BASIC_L1 block messages, `tests/dupr-basic-gate.test.ts` covers the gate in the league night substitute path, and `tests/draw-reset-dupr.test.ts` covers the draw and finals reset guards and the team removal guard.
+
+## 7. Production go-live checklist
+
+Status: plan only (31 December 2026). No production change has been made. Use this list after the DUPR review passes and DUPR gives production keys. Check each step and record the result and the date at the end.
+
+What changes with production access:
+
+- Production keys work on the live site only. The demo site has `DEMO_DATA=true` and never calls DUPR.
+- Production uses the API `https://prod.mydupr.com/api` and the sign-in page `https://dashboard.dupr.com/login-external-app/<base64 client key>`. UAT uses `uat.mydupr.com` / `uat.dupr.gg`.
+- The saved UAT links, ratings, webhook registration and test data belong to UAT. They are not valid for production and must be removed.
+
+### Step 1 — Before production keys
+
+1. Finish the DUPR review. Send the review email (section 5) and add the section 3 test steps to it. Keep the UAT test data in place until DUPR says the review passed.
+2. Ask DUPR for the production Client Key and Client Secret. Confirm the webhook URL will be `https://thirdshot-app.vercel.app/api/dupr/webhook`.
+3. Choose the people and accounts for the checks: the platform admin (`diogenis.business@gmail.com`), one organizer, and two real player accounts with real DUPR accounts (one of them should be able to hold `BASIC_L1`; for Step 7, one account without `BASIC_L1` is also useful).
+
+### Step 2 — Back up and clean the UAT test data
+
+Do this before the production values are saved, so the live site does not mix UAT and production data.
+
+1. Take a full backup of the production database first (a Neon branch or a database dump). Write down the row counts before and after.
+2. Remove the UAT test events and club:
+   - Test club `ThirdShot UAT Test Club` (slug `thirdshot-uat-test-club`).
+   - Tournament `DUPR UAT Test Event` (slug `dupr-uat-test-event`, divisions `UAT Singles` and `UAT Doubles`, 4 teams, 1 match, 2 submitted matches).
+   - League `DUPR UAT Test League` (slug `dupr-uat-test-league`, division `UAT League Doubles`).
+   - Check that no other clubs, events or real players exist in them before deleting.
+3. Remove the UAT test accounts and their DUPR data: `diogenis.test1@gmail.com`, `diogenis.test2@gmail.com`, `diogenis.work@gmail.com`, `diogenis.inbox@gmail.com`. This includes their `DuprConnection` rows (encrypted UAT tokens, ratings, entitlements), notifications and any registrations, teams or test sessions that remain. If DUPR asks for the test accounts again during the review, keep them until the review passes.
+4. Remove the `DuprMatchSubmission` rows of the test event (match codes `5264715573` and `5449543949`) and the `DuprSetting` row with key `webhook` (the old UAT registration).
+5. Check that the temporary test records from earlier checks are gone: `DUPR Guard UAT Test Event`, `Timeline PDF Check Club`, `BASIC Gate Check Club`, `BASIC Gate League Club`, `BASIC Organizer Gate Club` and the test player `Test NoDUPR`. If any remain, remove them the same way.
+6. Do not delete the platform admin account, real users, real clubs or real events. Do not run schema migrations as part of the cleanup.
+7. Optional: remove the sent UAT test matches in the DUPR UAT system, so nothing is left there.
+8. Verify: `/admin/dupr` shows 0 connected and 0 submissions, and the webhook shows as not registered. The public test URLs (`/tournaments/dupr-uat-test-event`, `/leagues/dupr-uat-test-league`, `/clubs/thirdshot-uat-test-club`) show the 404 page.
+
+### Step 3 — Set the production environment values and redeploy
+
+Vercel project `thirdshot` → Settings → Environment Variables → **Production** only. Replace the UAT values; do not keep both.
+
+| Name | Production value |
+| --- | --- |
+| `DUPR_ENABLED` | `true` |
+| `DUPR_ENV` | `prod` |
+| `DUPR_CLIENT_KEY` | Production Client Key from the DUPR secure link |
+| `DUPR_CLIENT_SECRET` | Production Client Secret from the DUPR secure link |
+| `DUPR_TOKEN_KEY` | Recommended: a new 64 hex character key (`openssl rand -hex 32`). Never write it in docs, commits or chat. |
+| `DUPR_WEBHOOK_URL` | Optional. Default is `APP_URL` + `/api/dupr/webhook`. Check that `APP_URL` is `https://thirdshot-app.vercel.app`. |
+
+1. Do not add these values to the demo project (`thirdshot-demo`) or to Preview/Development unless needed.
+2. Save the values, then trigger a new Production deployment. A saved value does not reach a running deployment until the next redeploy.
+3. Verify after the deploy: `/admin/dupr` shows **DUPR is on** and **Environment: Production**, with 0 connected and the webhook not registered. If it shows UAT, stop: `DUPR_ENV` is not set to `prod`.
+
+### Step 4 — Register the production webhook
+
+1. Sign in as the platform admin and open `/admin/dupr`.
+2. Click **Register webhook**. Registration is per DUPR environment, so the UAT registration does not carry over.
+3. Verify: the page shows **Registered**, **Environment: Production**, the URL `https://thirdshot-app.vercel.app/api/dupr/webhook` and the current registration time.
+
+### Step 5 — First real DUPR connection
+
+1. Sign in as one real player or organizer account and open **Profile → DUPR → Connect DUPR account**. The dialog must show the production DUPR sign-in page (`dashboard.dupr.com`). If it shows `uat.dupr.gg`, stop and check Step 3.
+2. Sign in and accept the consent screen. Verify on Profile: the DUPR ID, doubles and singles ratings and the eligibility state. Verify on `/admin/dupr`: 1 connected, **Subscribed**, saved entitlements and the check time.
+3. Click **Request fresh ratings for connected players**. Verify the rating stays correct and the public player profile (`/players/[username]`) shows the official rating.
+4. Log out at the end of the checks, or keep the session as needed.
+
+### Step 6 — Small live event check
+
+Use a small real event or a temporary event with one small division. Do not start with a large real event.
+
+1. Create and publish a tournament or league with **Send results to DUPR** on, free entry and one small division. Add two connected players for singles or four for doubles. (Use the real event's own registration path where possible.)
+2. Enter and save a final score. Verify: the event's **DUPR** tab shows **Sent** with a DUPR match code, and the match appears in production DUPR with match source PARTNER and no club. Check the date and game scores.
+3. Change the score and save again. Verify: the DUPR tab offers **Update in DUPR** (or updates on save) and the same match code changes in DUPR.
+4. Click **Remove** on the sent row. Verify: the row shows **Removed** and the match is removed in DUPR. Click **Send again to DUPR**. Verify: a new match code starts with the next identifier version; no identifier is reused.
+5. Wait for a `RATING` webhook event after a match. Verify: the player's Profile rating updates and `/admin/dupr` shows the submission and the new rating. If no event arrives, check the webhook registration and the site logs.
+6. Draw reset guard: with a sent match in a generated draw, click **Reset draw**. Verify: the reset is refused with the message to remove the sent matches on the DUPR tab first. After **Remove**, the reset works.
+7. Cleanup: remove the test matches at DUPR, undo the test entries and teams, and delete or unpublish the temporary event. For a real event, leave the real scores and matches in place.
+
+### Step 7 — Check the paths from section 4 that were never seen live
+
+These use the same code as the checked UAT paths, but no live check has seen them yet. Do them before the first busy rated event. If a condition cannot be made on the live site (for example no real account without `BASIC_L1`), write **not checked** and the reason.
+
+1. **Connected player missing `BASIC_L1`.** Connect a real account without `BASIC_L1` (for example an account with no DUPR membership) and try to enter an event with **Send results to DUPR** on, as the player and as a partner. Expected: refused with "… is not eligible for rated DUPR play (BASIC_L1 is missing)." No registration, team or notice is saved. Also check that the same player is blocked before a match is sent from the DUPR tab.
+2. **Failed eligibility check at entry.** Connect a real test account, then make the eligibility check fail (for example revoke ThirdShot's access on the DUPR side or let the DUPR session expire) and try to register for an event with **Send results to DUPR** on (also on an event set to **DUPR+ members only**). Expected: the entry is blocked with a message that eligibility could not be checked ("DUPR+ eligibility for … could not be checked. Try again in a moment." or the matching BASIC_L1 message), and no entry is saved. Then reconnect the account and confirm entry works again.
+3. **Inter-club team substitute form.** No `INTER_CLUB` league exists on the live site. On the first real inter-club league, or a small temporary one, try the inter-club team substitute form with: (a) a player with no DUPR connection, (b) a player missing `BASIC_L1`, (c) a player missing `PREMIUM_L1` on a **DUPR+ members only** league, and (d) an allowed connected player. Expected: (a)–(c) are blocked with the matching message and save nothing; (d) saves. Remove the temporary league and substitute afterwards.
+
+### Step 8 — After go-live
+
+1. Watch `/admin/dupr` and each rated event's **DUPR** tab for **Failed** rows and retry them. DUPR error answers include a request ID: send it to `tech@mydupr.com` if support is needed.
+2. Watch the first 24 hours of rating webhook updates on `/admin/dupr` and the connected players' profiles.
+3. Keep the public support path (`/contact`) and the organizer contact on each event page current.
+4. Rollback: to stop all DUPR calls quickly, set `DUPR_ENABLED=false` in Vercel Production and redeploy. Saving local results keeps working, the DUPR switches hide, and saved switches stay as they are. Do not return Production to UAT keys.
+5. Record the result of Steps 2–7 in section 6: the date, who checked, what was seen, and any path left as **not checked**.
