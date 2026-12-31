@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Bell, Home, LogOut } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth";
 import { Logo } from "@/components/ui";
-import { SideNav, UserMenu, type SideNavItem } from "@/components/client/NavClient";
+import { MobileDrawer, SideNav, UserMenu, type SideNavItem } from "@/components/client/NavClient";
 
 export function AppShell({
   user,
@@ -49,6 +49,17 @@ export function AppShell({
       <div className="shell-main">
         <header className="app-topbar">
           <div className="app-topbar-left">
+            <MobileDrawer
+              items={items}
+              context={context}
+              navLabel="Section navigation"
+              footer={
+                <Link href="/" className="drawer-link">
+                  <Home size={17} />
+                  <span>Public site</span>
+                </Link>
+              }
+            />
             <div className="topbar-brand">
               <Logo />
             </div>
@@ -62,7 +73,6 @@ export function AppShell({
             <UserMenu user={user} canManage={canManage} isAdmin={isAdmin} />
           </div>
         </header>
-        <SideNav items={items} variant="mobile" />
         <main className="app-content">{children}</main>
       </div>
     </div>
