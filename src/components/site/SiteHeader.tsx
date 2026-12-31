@@ -91,7 +91,10 @@ export async function SiteHeader() {
       </div>
       <header className="site-header">
         <div className="wrap site-header-inner">
-          <Logo />
+          <div className="site-header-left">
+            <MobileDrawer items={items} footer={footer} />
+            <Logo />
+          </div>
           <SiteNavLinks />
           <div className="site-actions">
             {user ? (
@@ -112,7 +115,6 @@ export async function SiteHeader() {
                 </Link>
               </>
             )}
-            <MobileDrawer items={items} footer={footer} />
           </div>
         </div>
       </header>
