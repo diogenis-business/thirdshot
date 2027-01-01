@@ -471,6 +471,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .topbar-theme .theme-select:focus, .topbar-theme .theme-select:focus-visible { outline: none; }
 .theme-select { appearance: none; border: 1px solid var(--line); background-color: var(--surface-2); border-radius: 8px; padding: 4px 26px 4px 9px; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; min-height: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2366766c' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
 .theme-select:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+/* Native option rows need their own solid colors: on Windows, browsers draw the list with the select's text and background colors, so the light-on-dark topbar select gave blank rows. */
+.theme-select option { background-color: #ffffff; color: #13251c; }
 .topbar-theme .theme-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23c9d8ce' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 7px center; }
 .user-drop-theme { display: flex; align-items: center; gap: 9px; padding: 10px 10px 8px; margin-top: 5px; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
 .user-drop-theme svg { width: 15px; height: 15px; color: var(--muted); }
