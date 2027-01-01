@@ -781,7 +781,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .bracket-team-name { font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bracket-player { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.35; }
 .bracket-player .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bracket-rating { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 5px; background: #05155e; color: #ffffff; font-size: 9.5px; font-weight: 800; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bracket-rating { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 5px; background: #3a79e0; color: #ffffff; font-size: 9.5px; font-weight: 800; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bracket-note { padding: 7px 9px; font-size: 11.5px; color: var(--muted); background: #fafaf6; }
 .bracket-champion { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: var(--lime); color: var(--lime-ink); font-size: 13.5px; }
 .bracket-champion svg { width: 18px; height: 18px; }
